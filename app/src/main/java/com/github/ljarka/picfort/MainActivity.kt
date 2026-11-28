@@ -44,6 +44,7 @@ import com.github.ljarka.picfort.core.ui.theme.AccentTheme
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.memories.MemoriesScreen
 import com.github.ljarka.picfort.network.SessionManager
+import com.github.ljarka.picfort.trash.TrashScreen
 import com.github.ljarka.picfort.ui.events.EventDetailScreen
 import com.github.ljarka.picfort.ui.events.EventFormScreen
 import com.github.ljarka.picfort.ui.events.EventsListScreen
@@ -401,15 +402,32 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     composable<Screen.Settings> {
+                                        val picfortServer = hiltViewModel<ServerStatusViewModel>()
                                         SettingsScreen(
                                             onBack = { navController.popBackStack() },
                                             onFrameClick = { navController.navigate(Screen.Frame) },
                                             onFamilyClick = { navController.navigate(Screen.FamilySettings()) },
+                                            onTrashClick = { navController.navigate(Screen.Trash) },
+                                            onCleanupClick = if (picfortServer.configured) {
+                                                { navController.navigate(Screen.Cleanup) }
+                                            } else {
+                                                null
+                                            },
                                             onExperimentalClick = {
                                                 navController.navigate(Screen.ExperimentalFeatures)
                                             },
                                             onTimelineClick = {
                                                 navController.navigate(Screen.TimelineSettings)
+                                            },
+                                        )
+                                    }
+                                    composable<Screen.Trash> {
+                                        TrashScreen(
+                                            onBack = { navController.popBackStack() },
+                                            onAssetClick = { asset, index, source ->
+                                                navController.navigate(
+                                                    ImageDetailsRoute(asset.id, AssetType.REMOTE, index, source),
+                                                )
                                             },
                                         )
                                     }

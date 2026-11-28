@@ -23,4 +23,8 @@ open class FakeCollectionsService : CollectionsService {
     override suspend fun createApiKey(body: ApiKeyCreateRequest): ApiKeyCreated = error("unused")
     override suspend fun deleteApiKey(id: String): Response<Unit> = Response.success(204, Unit)
     override suspend fun deleteTag(tagId: String): Response<Unit> = Response.success(204, Unit)
+    override suspend fun trashedAssets(body: TrashSearchRequest) = SearchResponse()
+    override suspend fun restoreTrashedAssets(body: BulkIdsRequest): Response<Unit> = Response.success(204, Unit)
+    override suspend fun restoreAllTrash(): Response<Unit> = Response.success(204, Unit)
+    override suspend fun emptyTrash(): Response<Unit> = Response.success(204, Unit)
 }

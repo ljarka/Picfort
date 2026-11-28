@@ -9,15 +9,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -31,6 +36,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,9 +49,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.ljarka.picfort.R
 import com.github.ljarka.picfort.backup.BackupQueueState
 import com.github.ljarka.picfort.backup.BackupStatus
 import com.github.ljarka.picfort.local.RequestMediaPermission
@@ -57,6 +68,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onFrameClick: () -> Unit,
     onFamilyClick: () -> Unit = {},
+    onTrashClick: (() -> Unit)? = null,
+    onCleanupClick: (() -> Unit)? = null,
     onExperimentalClick: () -> Unit = {},
     onTimelineClick: (() -> Unit)? = null,
 ) {
@@ -101,6 +114,8 @@ fun SettingsScreen(
         onBack = onBack,
         onFrameClick = onFrameClick,
         onFamilyClick = onFamilyClick,
+        onTrashClick = onTrashClick,
+        onCleanupClick = onCleanupClick,
         onExperimentalClick = onExperimentalClick,
         onTimelineClick = onTimelineClick,
         onEnable = onEnable,
@@ -139,6 +154,8 @@ fun SettingsContent(
     onBack: () -> Unit = {},
     onFrameClick: () -> Unit = {},
     onFamilyClick: () -> Unit = {},
+    onTrashClick: (() -> Unit)? = null,
+    onCleanupClick: (() -> Unit)? = null,
     onExperimentalClick: () -> Unit = {},
     onTimelineClick: (() -> Unit)? = null,
     onEnable: (Boolean) -> Unit = {},
@@ -203,6 +220,11 @@ fun SettingsContent(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
+            SettingsQuickActionsRow(
+                onTrashClick = onTrashClick,
+                onCleanupClick = onCleanupClick,
+                onFamilyClick = if (showFamily) onFamilyClick else null,
+            )
             SectionTitle("Backup")
             SwitchRow("Back up this phone", "Photos and videos are uploaded to Immich", backup.enabled, onEnable)
             SwitchRow("Only on Wi-Fi", null, backup.wifiOnly, onWifiOnly)
@@ -331,6 +353,86 @@ fun SettingsContent(
             ListItem(
                 modifier = Modifier.clickable { confirmLogout = true },
                 headlineContent = { Text("Log out", color = MaterialTheme.colorScheme.error) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsQuickActionsRow(
+    onTrashClick: (() -> Unit)?,
+    onCleanupClick: (() -> Unit)?,
+    onFamilyClick: (() -> Unit)?,
+) {
+    if (onTrashClick == null && onCleanupClick == null && onFamilyClick == null) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (onTrashClick != null) {
+            SettingsQuickActionTile(
+                icon = Icons.Default.Delete,
+                label = "Trash",
+                onClick = onTrashClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (onCleanupClick != null) {
+            SettingsQuickActionTile(
+                icon = ImageVector.vectorResource(R.drawable.ic_cleaning_services),
+                label = "Clean up",
+                onClick = onCleanupClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (onFamilyClick != null) {
+            SettingsQuickActionTile(
+                icon = ImageVector.vectorResource(R.drawable.ic_family),
+                label = "Family",
+                onClick = onFamilyClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+    HorizontalDivider(Modifier.padding(bottom = 4.dp))
+}
+
+@Composable
+private fun SettingsQuickActionTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 14.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

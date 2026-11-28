@@ -42,6 +42,10 @@ sealed interface Screen {
     @Serializable
     object Cleanup : Screen
 
+    /** Immich trash: browse, restore or permanently delete trashed assets. */
+    @Serializable
+    object Trash : Screen
+
     @Serializable
     object FamilyWall : Screen
 

@@ -30,6 +30,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `ui/timeline/DayPhotosRepository.kt` | `DayPhotosProvider` (bound in `TimelineBindingsModule`): photos of given days from the local copy; registers the viewer list under `source` (T-055) |
 | `memories/MemoriesModel.kt`, `MemoriesViewModel.kt`, `MemoriesScreen.kt` | Immich memories (`GET /api/memories`): sections Today/Saved/Earlier (`memorySections`), cover + thumbnails, viewer list `memory:<id>` (T-096) |
 | `cleanup/PhotoInsightsClient.kt`, `CleanupViewModel.kt`, `CleanupScreen.kt` | AI photo cleanup screen (Low quality, Documents, Similar bursts with AI best-shot picker) & `"Clean up (N)"` chip on Timeline backed by `/photo-insights/*` (ADR 0019, T-089) |
+| `trash/TrashViewModel.kt`, `TrashScreen.kt` | Immich trash screen: list trashed assets, full-screen viewer, restore selected/all, delete permanently/empty trash |
 | `contract/ImmichV3ContractTest.kt` | Real Immich 3.3 responses (`test/resources/immich-v3/`) read with the app's DTOs; refresh on a new major (T-062) |
 | `ui/timeline/TimelineScreenshotTest.kt` | Paparazzi snapshots: timeline layouts, empty state, album, search, details, family carousel |
 
@@ -44,6 +45,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 - `AlbumScreen(onBack, onAssetClick)`: closes itself after a delete; the albums list drops it (`deletedAlbums`)
 - `SearchScreen(onBack, onAssetClick)`
 - `MemoriesScreen(onBack, onAssetClick)` (T-096), opened from the Wall via `:app`
+- `TrashScreen(onBack, onAssetClick)`, opened from Settings quick-actions bar via `:app`
 
 ## Dependencies & Boundaries
 

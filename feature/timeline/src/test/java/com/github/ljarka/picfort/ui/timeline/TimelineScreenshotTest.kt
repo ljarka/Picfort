@@ -47,6 +47,8 @@ import com.github.ljarka.picfort.core.database.AssetType
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
+import com.github.ljarka.picfort.trash.TrashContent
+import com.github.ljarka.picfort.trash.TrashUi
 import com.github.ljarka.picfort.ui.image.AssetDetailsList
 import com.github.ljarka.picfort.ui.image.DetailsState
 import com.github.ljarka.picfort.ui.people.PeopleFilterRow
@@ -279,6 +281,29 @@ class TimelineScreenshotTest {
             onKeep = {},
             onTrashOne = {},
             onTrashSelected = {},
+            onMessageShown = {},
+        )
+    }
+
+    @Test
+    fun trash() = snap {
+        TrashContent(
+            state = TrashUi(
+                items = photos.take(12),
+                selectedIds = setOf("asset-2", "asset-5"),
+                loading = false,
+            ),
+            thumbnail = { it.id },
+            onBack = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onOpenAsset = { _, _ -> },
+            onToggleSelect = {},
+            onClearSelection = {},
+            onRestoreSelected = {},
+            onDeleteSelected = {},
+            onRestoreAll = {},
+            onEmptyTrash = {},
             onMessageShown = {},
         )
     }

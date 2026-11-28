@@ -355,7 +355,10 @@ class ScreenshotTest {
             ),
             serverUrl = "https://photos.example.com",
             picfortServer = "http://192.168.0.105:5000",
+            showFamily = true,
             wallpaperColors = false,
+            onTrashClick = {},
+            onCleanupClick = {},
             now = NOW,
             relativeTimeSpan = { _, _ -> "2 hours ago" },
         )
@@ -367,6 +370,9 @@ class ScreenshotTest {
             backup = backup,
             status = BackupStatus.Idle,
             serverUrl = "https://photos.example.com",
+            showFamily = true,
+            onTrashClick = {},
+            onCleanupClick = {},
             now = NOW,
         )
     }

@@ -107,6 +107,16 @@ data class ApiKeyCreated(val secret: String, val apiKey: ApiKeyInfo)
 @Serializable
 data class OcrSearchRequest(val ocr: String, val type: String, val size: Int)
 
+/** Trashed Immich assets query. No defaults: the app's Json skips default values. */
+@Serializable
+data class TrashSearchRequest(
+    val withDeleted: Boolean,
+    val trashedAfter: String,
+    val page: Int,
+    val size: Int,
+    val order: String,
+)
+
 /** Search filter: everything, only photos or only videos (Immich asset type, T-071). */
 enum class MediaFilter(val label: String, val immichType: String?) {
     All("All", null),
@@ -191,4 +201,20 @@ interface CollectionsService {
     /** Deletes a tag from Immich (its photos stay). 204 No Content (T-092). */
     @DELETE("/api/tags/{id}")
     suspend fun deleteTag(@Path("id") tagId: String): Response<Unit>
+
+    /** Lists trashed Immich assets via metadata search. */
+    @POST("/api/search/metadata")
+    suspend fun trashedAssets(@Body body: TrashSearchRequest): SearchResponse
+
+    /** Restores specific assets from Immich's trash. */
+    @POST("/api/trash/restore/assets")
+    suspend fun restoreTrashedAssets(@Body body: BulkIdsRequest): Response<Unit>
+
+    /** Restores every asset in Immich's trash. */
+    @POST("/api/trash/restore")
+    suspend fun restoreAllTrash(): Response<Unit>
+
+    /** Permanently deletes every asset in Immich's trash. */
+    @POST("/api/trash/empty")
+    suspend fun emptyTrash(): Response<Unit>
 }

@@ -134,6 +134,11 @@ class AssetActions @Inject constructor(
         if (ids.isNotEmpty()) assetsService.get().deleteAssets(AssetBulkDeleteRequest(ids))
     }
 
+    /** Permanently deletes Immich assets (bypasses / removes from trash). */
+    suspend fun deleteRemotePermanently(ids: List<String>) {
+        if (ids.isNotEmpty()) assetsService.get().deleteAssets(AssetBulkDeleteRequest(ids, force = true))
+    }
+
     /** System dialog asking the user to move phone photos to the phone's trash. */
     @RequiresApi(Build.VERSION_CODES.R)
     fun localTrashRequest(assets: List<SelectedAsset>): IntentSender =
