@@ -48,10 +48,10 @@ These are rendered from the app's UI code with sample photos by the [screenshot 
 - **Selection actions.** Long-press to select items, then share, download to the phone, send to the frame, or delete. Deleted items go to Immich's or the phone's trash.
 - **Albums & suggested albums.** Browse and delete your own Immich albums, and add selected items to an existing or new album. With Photo AI enabled, **Suggested albums** groups unassigned trips/events and lets you preview all photos before creating or dismissing an album.
 - **Search.** Immich smart search ("dog on the beach"), with results that page in as you scroll, All / Photos / Videos filter, and Immich tag chips. Pick people recognised by Immich (the ones in most photos above the results, everyone under "All people", found by name): photos with all of them together, alone or with the text.
-- **Optional Photo AI (Ollama, ADR 0019).** Local Vision-LLM analysis on the Picfort server (no cloud): tags photos in Immich (`ai/*`), powers **Clean up** (Low quality, Screenshots & docs, and **Similar** — detects near-duplicate photo bursts via perceptual hashing and picks the best shot), suggests albums, and lets each family member opt in their own library under **Settings → Timeline → Photo AI for my photos**.
-- **Family Wall.** A shared board for the family over a blurred backdrop of the photo currently on the frame: a **Frame photo** card with quick access to **Memories**, text posts as cards, photo posts in a grid, emoji reactions, and a row of family members to filter by person. A panel at the top shows today's date and the day's event (or the next one within 30 days). Write, pin and delete your own posts. Posts live on the Picfort server, so every phone and the frame see the same wall (ADR 0002, 0006).
+- **Optional Photo AI (Ollama).** Local Vision-LLM analysis on the Picfort server (no cloud): tags photos in Immich (`ai/*`), powers **Clean up** (Low quality, Screenshots & docs, and **Similar** — detects near-duplicate photo bursts via perceptual hashing and picks the best shot), suggests albums, and lets each family member opt in their own library under **Settings → Timeline → Photo AI for my photos**.
+- **Family Wall.** A shared board for the family over a blurred backdrop of the photo currently on the frame: a **Frame photo** card with quick access to **Memories**, text posts as cards, photo posts in a grid, emoji reactions, and a row of family members to filter by person. A panel at the top shows today's date and the day's event (or the next one within 30 days). Write, pin and delete your own posts. Posts live on the Picfort server, so every phone and the frame see the same wall.
 - **Events.** Trips, holidays and birthdays for the whole family, nearest first: ongoing trips under "Now", then by month, with "tomorrow" or "in 12 days"; past events in a second tab. Anyone can add or edit an event (dates, time, place, note, repeat every week, month or year, optionally until a date); only the person who added it can delete it. A repeating event shows its next occurrence. Birthdays from Family settings appear by themselves as "Ola's birthday · turns 9", also in the Wall's today panel. An event can say who it is for ("Swimming" → Ola, Staś): their avatars show in the list and the detail, and tapping a person above the list shows only their events. A birthday shows the photos taken on that day in every year since the birth, one section per year; tapping a year opens Photos on that day. Tap the place to open it in maps. The list updates every minute while open. Events live on the Picfort server.
-- **School timetables (& optional e-journal).** Switch on "Goes to school" for each child under **Settings → Family** (the "+" in the School row opens it); then one child at a time: "Today Ola finishes school at 13:40", then the day's activities (swimming, music). The week day by day (chips or swipe, today first), lessons with period, room and teacher, activities marked with a star. Anyone in the family can edit (✎): a bell schedule filled in from the first lesson, length and break, "Save and add next" to enter a whole day at once, "Copy lessons to…" for other days. Away from home the last timetable stays readable. An optional `:feature:school-journal` module (ADR 0017) can also display grades and messages from a self-hosted school server.
+- **School timetables (& optional e-journal).** Switch on "Goes to school" for each child under **Settings → Family** (the "+" in the School row opens it); then one child at a time: "Today Ola finishes school at 13:40", then the day's activities (swimming, music). The week day by day (chips or swipe, today first), lessons with period, room and teacher, activities marked with a star. Anyone in the family can edit (✎): a bell schedule filled in from the first lesson, length and break, "Save and add next" to enter a whole day at once, "Copy lessons to…" for other days. Away from home the last timetable stays readable. An optional `:feature:school-journal` module can also display grades and messages from a self-hosted school server.
 - **Family settings.** Under **Settings → Family** (or by long-pressing an avatar on the wall), anyone in the family can set the display name shown for each Immich user, pick their avatar from the faces Immich recognised, or hide test accounts. Names and avatars are used everywhere in the app (Wall, Shopping) and cached on the phone for offline starts.
 - **Settings.** Backup, Timeline & Photo AI, the Picfort server address, family members, and your account. Open them with ⚙ on any tab.
 - **Send to frame.** Puts the photo you're viewing on an e-paper picture frame (see below).
@@ -145,28 +145,19 @@ After an intended UI change, re-record the screenshots and commit the updated im
 ./gradlew recordPaparazziDebug
 ```
 
-## CI and releases
+## CI
 
 Every pull request and push to `main` runs [CI](.github/workflows/ci.yml):
-- **Android:** architecture boundaries, change-scope guardrail, diff secret scan, code style (ktlint), unit tests, screenshot comparison, lint and a debug APK (downloadable from the run). When screenshots differ, the diffs are uploaded as an artifact.
-- **Frame server:** the Python tests (including API contract checks) on 3.11 (Raspberry Pi OS Bookworm) and 3.13, and a build and smoke test of the Docker image.
-- **Agent KPI snapshot:** each run uploads `agent-kpi-snapshot` (`build/agent-kpi/agent-kpi.json`) with first-pass-green and stability inputs.
+- **Android:** architecture boundaries, code style (ktlint), unit tests, Paparazzi screenshot comparison, lint and a debug APK.
+- **Picfort server:** Python unit and API contract tests on Python 3.11 and 3.13, plus a Docker image build and smoke test.
 
-Dependabot opens weekly update PRs for Gradle and pip, and monthly ones for GitHub Actions.
-
-### Releasing
-
-Push a version tag and the [release workflow](.github/workflows/release.yml) tests the app, builds a signed APK and publishes it as a GitHub release, together with `docker-compose.yml` and `example.env`. It also pushes the server image to `ghcr.io/ljarka/picfort-server` (tagged with the version and `latest`):
-
-```bash
-git tag v1.0.0 && git push origin v1.0.0
-```
+Signed release APKs and multi-arch server images (`ghcr.io/ljarka/picfort-server`) are published automatically from version tags by [release.yml](.github/workflows/release.yml).
 
 ## Picfort server
 
-A small Flask service that puts Immich photos on a picture frame. It is meant to run on the device that drives the display, a Raspberry Pi with a Waveshare 13.3" e-Paper HAT+ (E). The frame downloads photos from Immich with its own API key, so controlling the frame never needs your login token. Only the Family Wall does: the app sends its Immich token on `/wall` calls, and the server asks Immich who you are (ADR 0006).
+A small Flask service that stores family data (Wall, shopping lists, events, school timetables), optionally runs local Photo AI via Ollama, and drives a picture frame (browser frame or a Raspberry Pi with a Waveshare 13.3" e-Paper HAT+ (E)). The frame downloads photos from Immich with its own API key, while family endpoints verify each caller's Immich login token.
 
-**Don't expose the Picfort server to the internet without an API key.** By default the frame endpoints have no authentication (ADR 0004): use it on your home network or over a VPN such as Tailscale. To reach it from outside through a tunnel, set `PICFORT_API_KEY` first (see [Reaching the server from outside](#reaching-the-server-from-outside), ADR 0007).
+**Don't expose the Picfort server to the internet without an API key.** By default the frame endpoints have no authentication: use it on your home network or over a VPN such as Tailscale. To reach it from outside through a tunnel, set `PICFORT_API_KEY` first (see [Reaching the server from outside](#reaching-the-server-from-outside)).
 
 ### Install with Docker (recommended)
 
@@ -334,108 +325,13 @@ It changes every 15 min to 24 h and can pause during quiet hours (for example 22
 
 ### API
 
-| Endpoint | Response |
-|---|---|
-| `GET /status` | `{"status":"ok","busy":false,"currentAsset":…,"lastError":…,"slideshow":{…}}` |
-| `GET /run?assetId=<id>` | `202` once the photo is fetched and rendered; the panel then refreshes in the background. Errors: `400` bad id, `404` asset not found, `409` still refreshing, `429` too soon (with `retry_after` and a `Retry-After` header), `502` Immich problem. |
-| `GET /current` | PNG of the last rendered frame |
-| `GET /slideshow` | `{"mode","album_id","interval_minutes","quiet_start","quiet_end","next_change_at",…}` |
-| `PUT /slideshow` | Update any of those fields (JSON). `400` with a message if invalid. |
-| `POST /next` | Show the next slideshow photo now (`409` if the slideshow is off) |
-| `GET /albums` | `[{"id","name"}]`, for choosing a slideshow album |
-| `GET /wall?limit=20` | Family Wall posts, pinned first, then newest first (`limit` 1–100) |
-| `POST /wall` | New post by the caller, `multipart/form-data`: `text` and/or `photo` (JPEG, PNG or HEIC, max 10 MB). `201` with the post; `400` neither text nor photo, `413` photo too large, `415` not a supported image. |
-| `DELETE /wall/<id>` | `204`; also deletes the photo. Own posts only (`403`), `404` if no such post. |
-| `PUT /wall/<id>/pin` | Toggles `pinned` and returns the post. Own posts only (`403`). |
-| `POST /wall/<id>/reactions`, `DELETE /wall/<id>/reactions/<emoji>` | Add or remove the caller's emoji reaction on a post. |
-| `GET /wall/photo/<file>` | The photo attached to a post (`photo_url` in the post) |
-| `GET /frame/photo` | Current frame photo metadata and preview for the Family Wall card |
-| `GET /photo-insights/status`, `GET /photo-insights/labels` | Photo AI status/counts and compact asset labels (`[id, category, sensitive]`) for the caller |
-| `GET /photo-insights/cleanup`, `POST /photo-insights/<id>/dismiss`, `DELETE /photo-insights/<id>` | Low-quality / screenshot cleanup candidates (owner-only) |
-| `GET /photo-insights/similar`, `POST /photo-insights/similar/<key>/dismiss`, `POST /photo-insights/similar/<key>/resolve` | Near-duplicate photo bursts with AI-selected best shot (owner-only) |
-| `GET /photo-insights/album-suggestions`, `POST /photo-insights/album-suggestions/<key>/created\|dismiss` | Suggested albums from unassigned location/date clusters (owner-only) |
-| `GET /photo-insights/my-library`, `PUT /photo-insights/my-library`, `DELETE /photo-insights/my-library` | Per-member Immich API key opt-in so Photo AI analyzes and tags their own library |
-| `GET /wishlist`, `POST /wishlist`, `PATCH /wishlist/<id>`, `DELETE /wishlist/<id>`, `POST /wishlist/preview` | Shared family wishlist items, reservations and link metadata preview |
+Full HTTP API documentation for the server lives in [picfort-server/API.md](picfort-server/API.md).
 
-A post looks like `{"id","author_id","author","text","photo_url","photo_width","photo_height","pinned","created"}`. `photo_width`/`photo_height` are the upright size, so the app can lay out photos before they load. The wall is stored in SQLite next to the server (ADR 0002). Every `/wall` call needs `Authorization: Bearer <Immich access token>` (an API key doesn't work). The server checks it with `GET /api/users/me` on its own `IMMICH_URL` and remembers the answer for 5 minutes. No token or a rejected one gives `401`; if Immich can't be reached, `502`. The author of a post is the user of the token.
-
-#### Shopping lists
-
-Shared lists with checkable items; everyone in the family can edit every list (T-018). Auth as `/wall`.
-
-| Endpoint | Result |
-|---|---|
-| `GET /lists` | Active lists with all their items, newest first. `?archived=1` returns the archived ones. |
-| `POST /lists` | `{"title", "items"?: [text]}` → `201` with the list. |
-| `GET /lists/<id>` | The list. Sends `ETag: "<id>-<revision>"`; with a matching `If-None-Match` it answers `304`, so polling an open list is cheap. |
-| `PATCH /lists/<id>` | `{"title"?, "archived"?}`. Anyone. |
-| `DELETE /lists/<id>` | `204`. The creator only (`403`). Its items go with it. |
-| `POST /lists/<id>/uncheck-all`, `POST /lists/<id>/delete-checked` | The updated list. |
-| `POST /lists/<id>/items` | `{"text", "position"?}` → `201` with the item; without `position` it goes last. |
-| `PATCH /lists/<id>/items/<item>` | `{"text"?, "checked"?, "position"?}`. Checking records who and when (`checked_by`, `checked_at`). |
-| `DELETE /lists/<id>/items/<item>` | `204`. |
-
-A list looks like `{"id","title","archived","revision","created_by","created","updated","item_count","checked_count","items"}`; `items` are unchecked by `position`, then checked with the latest first. Every change bumps `revision`. Lists are stored in `shopping.db` (ADR 0008). `400` for invalid input, `404` for an unknown list or an item of another list.
-
-#### Family profiles
-
-Shared display name, profile photo and hidden flag for each Immich user; anyone in the family can update any member's profile (T-031, ADR 0008). Auth as `/wall`.
-
-| Endpoint | Result |
-|---|---|
-| `GET /family` | `{"profiles": [profile, …]}`: Immich users that have a custom profile, plus every manual member. |
-| `POST /family/members` | `{"display_name", "birth_date"?}`: a member who isn't an Immich user (a grandmother, a baby). `201` with the profile and a new `user_id`, `"manual": true`. |
-| `PATCH /family/<user_id>` | `{"display_name"?, "hidden"?, "birth_date"?}` (`null` clears a field; when every field is `null` the row of an Immich user is deleted; a manual member keeps its name). `birth_date` is `YYYY-MM-DD` (1900 up to today) or `--MM-DD` when the year is unknown. Returns the profile. |
-| `DELETE /family/<user_id>` | `204`; only for manual members (their photo goes too). `409` for an Immich user: clear its fields instead. `404` unknown. |
-| `PUT /family/<user_id>/photo` | `multipart/form-data` `photo` (JPEG or PNG, max 2 MB). Replaces and deletes any previous photo. Returns the profile. |
-| `DELETE /family/<user_id>/photo` | `204`; reverts to the Immich profile picture. |
-| `GET /family/photo/<file>` | The profile photo (`photo_url` in the profile), `Cache-Control: private`. |
-
-A profile looks like `{"user_id","display_name","photo_url","hidden","manual","birth_date","updated_by","updated"}` (unset fields are `null`). Profiles are stored in `family.db` and photos in `profile_photos/` (ADR 0008).
-
-#### Events
-
-Family events (trips, holidays, birthdays) with plain calendar dates, recurrence, birthdays and an optional Immich album; anyone in the family can add and edit, only the creator deletes (T-022, T-035, T-036, ADR 0008, ADR 0010). Auth as `/wall`.
-
-| Endpoint | Result |
-|---|---|
-| `GET /events?after=2026-11-11` | Upcoming and ongoing events, ordered by occurrence date, then `start_time` (untimed first), then `id`. Includes repeating events and birthdays. |
-| `GET /events?before=2026-11-11&limit=50&offset=0` | Past events, latest end first (`limit` 1–100, default 50). |
-| `POST /events` | `{"title", "start_date", "end_date"?, "start_time"?, "location"?, "note"?, "album_id"?, "repeat"?, "repeat_until"?}` → `201` with the event. |
-| `GET /events/<id>[?on=2026-11-11]` | One event. For repeating events, `on` returns the ongoing or next occurrence. |
-| `PATCH /events/<id>` | Any of those fields (`null` clears an optional one). Anyone. On a birthday event (`kind: "birthday"`), `title`, `start_date`, `end_date`, `repeat`, `repeat_until` return `409` (edit in Family settings). Returns the event. |
-| `DELETE /events/<id>` | `204`. The creator only (`403`). `409` on birthday events. Does not touch the Immich album. |
-
-An event looks like `{"id","title","start_date","end_date","start_time","location","note","album_id","repeat","repeat_until","kind","member_id","occurrence_start","occurrence_end","turns","created_by","created","updated"}` (unset fields are `null`; an `end_date` equal to `start_date` is stored as `null`). Events are stored in `events.db` (ADR 0008, ADR 0010).
-
-#### School timetables
-
-A weekly timetable per child: a bell schedule (period times) and lessons and extracurricular activities per day of the week. Anyone in the family can add, change and delete (T-028, ADR 0008). Auth as `/wall`.
-
-| Endpoint | Result |
-|---|---|
-| `GET /school` | `{"children": [child, …]}` by name, each with its `periods` and `entries`. |
-| `POST /school/children` | `{"name", "color", "immich_user_id"?}` (an Immich avatar color: primary, pink, red, yellow, blue, green, purple, orange, gray, amber; `immich_user_id`: the family member the child is, an id from `/family` or an Immich user's) → `201` child. |
-| `PATCH /school/children/<id>` | `{"name"?, "color"?, "immich_user_id"?}`. Returns the child. |
-| `DELETE /school/children/<id>` | `204`; with its bell schedule, entries, links and photo. |
-| `PUT /school/children/<id>/photo` | `multipart/form-data` `photo` (JPEG or PNG, max 2 MB); replaces the old one. `DELETE` removes it (`204`). |
-| `GET /school/children/photo/<file>` | The photo (`photo_url`), `Cache-Control: private`. |
-| `PUT /school/children/<id>/person` | `{"person_id"}`: the caller's link to a person in their own Immich library (returned as `my_person_id`, only to that caller). `DELETE` removes the caller's link (`204`). |
-| `PUT /school/children/<id>/periods` | `[{"number", "start_time", "end_time"}, …]` (`number` 0–15, `HH:MM`). Replaces the bell schedule: lessons on a kept period get its new times; lessons on a removed one keep their times and lose the period. Returns the child. |
-| `POST /school/children/<id>/entries` | `{"kind": "lesson"\|"activity", "weekday": 1–7, "title", "period"? or "start_time" + "end_time", "place"?, "teacher"?, "note"?}` → `201` entry. A lesson with a `period` takes its times from the bell schedule. At most 20 entries a day. |
-| `PATCH /school/children/<id>/entries/<entry>` | Same fields (`null` clears an optional one); `DELETE` → `204`. |
-| `POST /school/children/<id>/copy-day` | `{"from", "to", "kinds"?}`: replaces the `to` day's entries of those kinds (default lessons) with copies of the `from` day's. Returns the child. |
-| `POST /school/children/<id>/copy-periods` | `{"from_child"}`: copies another child's bell schedule. Returns the child. |
-
-A child looks like `{"id","name","color","immich_user_id","photo_url","my_person_id","created_by","updated","periods","entries"}`; an entry like `{"id","kind","weekday","start_time","end_time","title","period","place","teacher","note"}`. Times are local wall-clock times. Stored in `school.db` and `child_photos/` (ADR 0008).
-
-Run the tests with `cd picfort-server && python3 -m unittest discover -s tests -t tests`.
-
-You can also run it from the command line: `python3 frame.py <assetId>`.
+Run the server tests with `cd picfort-server && python3 -m unittest discover -s tests -t tests`, or render a single frame from the CLI with `python3 frame.py <assetId>`.
 
 ### Using it from the app
 
-The **Picfort server** (`picfort-server/`, formerly ImageFrameServer) is one address for the frame, the Family Wall and the other family tabs. The setup screen asks for it with the Immich login (you can skip). Later, set it under **Settings → Picfort server** (⚙ on any tab), with **⚙** in the photo viewer, or with **Set up server** on the Wall, Shopping, Events or School tab. Enter the address (for example `192.168.0.105:5000`), and the API key if the server has `PICFORT_API_KEY` set, then tap **Test**: it says whether the frame and the Family Wall both work, or what's wrong (for example a server that uses another Immich). Then tap **Save**. After that, the **Send** button puts the photo you're viewing on the frame. Only photos on the Immich server can be sent, not photos that exist only on the phone.
+The **Picfort server** (`picfort-server/`) is one address for the frame, the Family Wall and the other family tabs. The setup screen asks for it with the Immich login (you can skip). Later, set it under **Settings → Picfort server** (⚙ on any tab), with **⚙** in the photo viewer, or with **Set up server** on the Wall, Shopping, Events or School tab. Enter the address (for example `192.168.0.105:5000`), and the API key if the server has `PICFORT_API_KEY` set, then tap **Test**: it says whether the frame and the Family Wall both work, or what's wrong (for example a server that uses another Immich). Then tap **Save**. After that, the **Send** button puts the photo you're viewing on the frame. Only photos on the Immich server can be sent, not photos that exist only on the phone.
 
 ## Security notes
 
@@ -451,4 +347,4 @@ The **Picfort server** (`picfort-server/`, formerly ImageFrameServer) is one add
 - Saving to the phone needs Android 10+, and deleting phone photos needs Android 11+.
 - Months that were never opened while online show placeholders offline.
 
-See the roadmap in the issues or project board.
+See [specs/roadmap.md](specs/roadmap.md) and [docs/STATUS.md](docs/STATUS.md) for the current roadmap.

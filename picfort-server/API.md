@@ -1,0 +1,92 @@
+# Picfort Server — HTTP API
+
+All family endpoints require `Authorization: Bearer <Immich access token>` (verified against `GET /api/users/me` on `IMMICH_URL`, cached for 5 minutes). When `PICFORT_API_KEY` is set, every request also requires `X-Picfort-Key: <key>`.
+
+## Frame, Wall, Photo AI & Wishlist
+
+| Endpoint | Response |
+|---|---|
+| `GET /status` | `{"status":"ok","busy":false,"currentAsset":…,"lastError":…,"slideshow":{…}}` |
+| `GET /run?assetId=<id>` | `202` once the photo is fetched and rendered; the panel then refreshes in the background. Errors: `400` bad id, `404` asset not found, `409` still refreshing, `429` too soon (with `retry_after` and a `Retry-After` header), `502` Immich problem. |
+| `GET /current` | PNG of the last rendered frame |
+| `GET /slideshow` | `{"mode","album_id","interval_minutes","quiet_start","quiet_end","next_change_at",…}` |
+| `PUT /slideshow` | Update any of those fields (JSON). `400` with a message if invalid. |
+| `POST /next` | Show the next slideshow photo now (`409` if the slideshow is off) |
+| `GET /albums` | `[{"id","name"}]`, for choosing a slideshow album |
+| `GET /frame/photo` | Current frame photo metadata and preview for the Family Wall card |
+| `GET /wall?limit=20` | Family Wall posts, pinned first, then newest first (`limit` 1–100) |
+| `POST /wall` | New post by the caller, `multipart/form-data`: `text` and/or `photo` (JPEG, PNG or HEIC, max 10 MB). `201` with the post; `400` neither text nor photo, `413` photo too large, `415` not a supported image. |
+| `DELETE /wall/<id>` | `204`; also deletes the photo. Own posts only (`403`), `404` if no such post. |
+| `PUT /wall/<id>/pin` | Toggles `pinned` and returns the post. Own posts only (`403`). |
+| `POST /wall/<id>/reactions`, `DELETE /wall/<id>/reactions/<emoji>` | Add or remove the caller's emoji reaction on a post. |
+| `GET /wall/photo/<file>` | The photo attached to a post (`photo_url` in the post) |
+| `GET /photo-insights/status`, `GET /photo-insights/labels` | Photo AI status/counts and compact asset labels (`[id, category, sensitive]`) for the caller |
+| `GET /photo-insights/cleanup`, `POST /photo-insights/<id>/dismiss`, `DELETE /photo-insights/<id>` | Low-quality / screenshot cleanup candidates (owner-only) |
+| `GET /photo-insights/similar`, `POST /photo-insights/similar/<key>/dismiss`, `POST /photo-insights/similar/<key>/resolve` | Near-duplicate photo bursts with AI-selected best shot (owner-only) |
+| `GET /photo-insights/album-suggestions`, `POST /photo-insights/album-suggestions/<key>/created\|dismiss` | Suggested albums from unassigned location/date clusters (owner-only) |
+| `GET /photo-insights/my-library`, `PUT /photo-insights/my-library`, `DELETE /photo-insights/my-library` | Per-member Immich API key opt-in so Photo AI analyzes and tags their own library |
+| `GET /wishlist`, `POST /wishlist`, `PATCH /wishlist/<id>`, `DELETE /wishlist/<id>`, `POST /wishlist/preview` | Shared family wishlist items, reservations and link metadata preview |
+
+A post looks like `{"id","author_id","author","text","photo_url","photo_width","photo_height","pinned","created"}`. `photo_width`/`photo_height` are the upright size, so the app can lay out photos before they load. Stored in `wall.db`.
+
+## Shopping lists
+
+Shared lists with checkable items; everyone in the family can edit every list. Stored in `shopping.db`.
+
+| Endpoint | Result |
+|---|---|
+| `GET /lists` | Active lists with all their items, newest first. `?archived=1` returns the archived ones. |
+| `POST /lists` | `{"title", "items"?: [text]}` → `201` with the list. |
+| `GET /lists/<id>` | The list. Sends `ETag: "<id>-<revision>"`; with a matching `If-None-Match` it answers `304`. |
+| `PATCH /lists/<id>` | `{"title"?, "archived"?}`. Anyone. |
+| `DELETE /lists/<id>` | `204`. The creator only (`403`). Its items go with it. |
+| `POST /lists/<id>/uncheck-all`, `POST /lists/<id>/delete-checked` | The updated list. |
+| `POST /lists/<id>/items` | `{"text", "position"?}` → `201` with the item; without `position` it goes last. |
+| `PATCH /lists/<id>/items/<item>` | `{"text"?, "checked"?, "position"?}`. Checking records `checked_by` and `checked_at`. |
+| `DELETE /lists/<id>/items/<item>` | `204`. |
+
+A list looks like `{"id","title","archived","revision","created_by","created","updated","item_count","checked_count","items"}`; `items` are unchecked by `position`, then checked with the latest first.
+
+## Family profiles
+
+Shared display name, profile photo and hidden flag for each Immich user; anyone in the family can update any member's profile. Stored in `family.db` and `profile_photos/`.
+
+| Endpoint | Result |
+|---|---|
+| `GET /family` | `{"profiles": [profile, …]}`: Immich users that have a custom profile, plus every manual member. |
+| `POST /family/members` | `{"display_name", "birth_date"?}`: a manual member (e.g. a grandmother, a baby). `201` with `"manual": true`. |
+| `PATCH /family/<user_id>` | `{"display_name"?, "hidden"?, "birth_date"?}` (`null` clears a field). `birth_date` is `YYYY-MM-DD` or `--MM-DD`. |
+| `DELETE /family/<user_id>` | `204`; manual members only (`409` for an Immich user). |
+| `PUT /family/<user_id>/photo` | `multipart/form-data` `photo` (JPEG or PNG, max 2 MB). Replaces previous photo. |
+| `DELETE /family/<user_id>/photo` | `204`; reverts to the Immich profile picture. |
+| `GET /family/photo/<file>` | The profile photo (`photo_url`), `Cache-Control: private`. |
+
+## Events
+
+Family events (trips, holidays, birthdays) with plain calendar dates, recurrence, birthdays and an optional Immich album. Anyone can add and edit; only the creator deletes. Stored in `events.db`.
+
+| Endpoint | Result |
+|---|---|
+| `GET /events?after=2026-11-11` | Upcoming and ongoing events, including repeating events and birthdays. |
+| `GET /events?before=2026-11-11&limit=50&offset=0` | Past events, latest end first (`limit` 1–100, default 50). |
+| `POST /events` | `{"title", "start_date", "end_date"?, "start_time"?, "location"?, "note"?, "album_id"?, "repeat"?, "repeat_until"?}` → `201`. |
+| `GET /events/<id>[?on=2026-11-11]` | One event (for repeating events, `on` returns the ongoing or next occurrence). |
+| `PATCH /events/<id>` | Any of those fields (`null` clears an optional one). On birthdays (`kind: "birthday"`), date/title/repeat return `409`. |
+| `DELETE /events/<id>` | `204`. Creator only (`403`), `409` on birthdays. Does not touch the Immich album. |
+
+## School timetables
+
+Weekly timetable per child: bell schedule (period times), lessons and extracurricular activities. Stored in `school.db` and `child_photos/`.
+
+| Endpoint | Result |
+|---|---|
+| `GET /school` | `{"children": [child, …]}` by name, each with its `periods` and `entries`. |
+| `POST /school/children` | `{"name", "color", "immich_user_id"?}` → `201` child. |
+| `PATCH /school/children/<id>` | `{"name"?, "color"?, "immich_user_id"?}`. |
+| `DELETE /school/children/<id>` | `204`; deletes bell schedule, entries, links and photo. |
+| `PUT /school/children/<id>/photo`, `DELETE …/photo`, `GET /school/children/photo/<file>` | Child profile photo (JPEG/PNG, max 2 MB). |
+| `PUT /school/children/<id>/person`, `DELETE …/person` | Caller's link to an Immich person (`my_person_id`). |
+| `PUT /school/children/<id>/periods` | `[{"number", "start_time", "end_time"}, …]` (`number` 0–15, `HH:MM`). Replaces bell schedule. |
+| `POST /school/children/<id>/entries` | `{"kind": "lesson"\|"activity", "weekday": 1–7, "title", "period"? or "start_time"+"end_time", "place"?, "teacher"?, "note"?}` → `201`. |
+| `PATCH /school/children/<id>/entries/<entry>`, `DELETE …/<entry>` | Edit or delete an entry. |
+| `POST /school/children/<id>/copy-day`, `POST /school/children/<id>/copy-periods` | Copy a day's entries or another child's bell schedule. |
