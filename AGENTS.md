@@ -63,7 +63,7 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 
 ## Environment
 
-- JDK 21, Android SDK (API 37 compileSdk, 26 minSdk).
+- JDK 21, Android SDK (API 37.1 compileSdk, 26 minSdk).
 - Picfort server (Python) in `picfort-server/`.
 - Device smoke test: `./scripts/maestro-smoke.sh` (Maestro flows in `maestro/`; test account from
   `~/.config/picfort/test.env`, test server `picfort_test` on :5051 — never the family's server).

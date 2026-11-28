@@ -42,7 +42,13 @@ private const val BEST_MAX_RATIO = 1.8f
 private const val BEST_MAX_WIDTH_FACTOR = 0.85f
 
 /** A month's title and the position of its header in [TimelineLayout.rows] (for the fast scroller). */
-data class MonthMarker(val month: Long, val title: String, val rowIndex: Int)
+data class MonthMarker(
+    val month: Long,
+    val title: String,
+    val rowIndex: Int,
+    /** Compact numeric label shown on the fast scroll pill (e.g. "11, 2026"). */
+    val shortTitle: String = title,
+)
 
 data class TimelineLayout(val rows: List<TimelineRow>, val months: List<MonthMarker>) {
     /**
