@@ -1,9 +1,10 @@
-# T-088 — Bug: phone-copy deduplication matches partners' assets (clean-up shows photos you don't own)
+# T-112 — Bug: phone-copy deduplication matches partners' assets (clean-up shows photos you don't own)
 
 **Status:** ready  
 **Priority:** MEDIUM — theoretical regression from T-059; **needs device verification before implementing**
 **Component:** Android app (`:feature:timeline`)  
-**Depends on:** T-059 (the commit that introduced the bug: `ac7187c`)
+**Depends on:** T-059 (the commit that introduced the bug: `ac7187c`)  
+**Note:** filed as T-088 in `74a0861`, renumbered — T-088 is the screenshots & documents task (`b6a883d`)
 
 > **⚠ Verification required:** This issue was identified by static code analysis, not reproduced
 > on a device. Before implementing the fix, verify that the symptom actually occurs: on a family

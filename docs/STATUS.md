@@ -29,7 +29,7 @@ Gaps documented in the [README](../README.md#known-limitations) that affect day-
 
 | Task | Description | Status |
 |------|-------------|--------|
-| [T-088](tasks/T-088-local-duplicates-own-assets-only.md) | **BUG (verify first)** Photos — phone-copy deduplication may match partners' assets; needs device check before implementing | `ready` |
+| [T-112](tasks/T-112-local-duplicates-own-assets-only.md) | **BUG (verify first)** Photos — phone-copy deduplication may match partners' assets; needs device check before implementing | `ready` |
 | [T-004](tasks/T-004-phone-only-to-frame.md) | Send phone-only photos to frame | `done` |
 | [T-005](tasks/T-005-backup-album-filter.md) | Backup: filter by album | `in-progress` |
 | [T-006](tasks/T-006-backup-foreground-service.md) | Backup: fix Android 12+ 10-min background limit | `done` |
@@ -234,6 +234,8 @@ Small things the family asked for while using the app.
 | [T-105](tasks/T-105-wall-frame-photo-stale.md) | Wall frame card showed an old photo after a server restart (versions now unique) | `done` |
 | [T-106](tasks/T-106-wall-frame-backdrop.md) | Family Wall background: the frame's photo, blurred (like album art in a music player) | `done` |
 | [T-107](tasks/T-107-timeline-best-backdrop.md) | Timeline background: the month's first Best photo, blurred (`PhotoBackdrop` in `:core:ui`) | `done` |
+| [T-113](tasks/T-113-similar-shots-cleanup.md) | Clean up "Similar" tab: dHash bursts per owner, AI picks the best shot; backfill for earlier analyses | `done` |
+| [T-114](tasks/T-114-timeline-polish-and-album-suggestions.md) | Glass fast scroll pill (`MM, yyyy`), suggested album photo preview, legacy suggestions given an owner | `done` |
 
 ---
 
@@ -257,6 +259,7 @@ Follow-up items from the 2026-11-28 review of T-088..T-107 and earlier server/An
 | [T-109](tasks/T-109-server-and-timeline-performance.md) | Performance & reliability (P1): SQLite WAL + safe backups, `requests.Session`, `PhotoAiWorker` locks & chunking, decoupled `SyncTimelineSource` refresh + ETag, backdrop debounce | `ready` |
 | [T-110](tasks/T-110-monolith-cleanup-and-di.md) | Split oversized files (`photo_ai.py`, `app.py`, `MainActivity.kt`, large screens) & minor DI/naming cleanup | `draft` |
 | [T-111](tasks/T-111-coroutines-runtest-migration.md) | Migrate coroutine unit tests from `runBlocking` to `runTest` | `draft` |
+| [T-115](tasks/T-115-task-ids-and-docs-only-ci.md) | Process: `scripts/next-task-id.sh` (no reused task numbers) and no Android CI run for docs-only pushes | `done` |
 
 ---
 
