@@ -1035,13 +1035,60 @@ class PhotoAiStore(SqliteStore):
                 """
                 SELECT asset_id, owner_id, dhash, taken_at, quality, issues, frame_worthy, scene
                 FROM photo_insights
-                WHERE owner_id = ? AND category = 'photo' AND dhash != '' AND taken_at != ''
+                WHERE owner_id = ? AND category = 'photo' AND dhash != '' AND dhash != '-' AND taken_at != ''
                 ORDER BY taken_at DESC
                 LIMIT ?
                 """,
                 (owner_id, max(1, min(5000, int(limit)))),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def unhashed_ids(self, owner_id: str, asset_ids: list[str]) -> set[str]:
+        """Analyzed camera photos for owner_id that still lack dhash or taken_at."""
+        if not asset_ids:
+            return set()
+        placeholders = ",".join("?" for _ in asset_ids)
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                f"""
+                SELECT asset_id FROM photo_insights
+                WHERE owner_id = ? AND category = 'photo'
+                  AND (dhash = '' OR taken_at = '')
+                  AND asset_id IN ({placeholders})
+                """,
+                [owner_id, *asset_ids],
+            ).fetchall()
+        return {r["asset_id"] for r in rows}
+
+    def fill_dhash(self, asset_id: str, dhash: str, taken_at: str) -> None:
+        with closing(self.connect()) as conn, conn:
+            conn.execute(
+                """
+                UPDATE photo_insights
+                SET dhash = CASE WHEN ? != '' THEN ? ELSE dhash END,
+                    taken_at = CASE WHEN ? != '' THEN ? ELSE taken_at END
+                WHERE asset_id = ?
+                """,
+                (dhash, dhash, taken_at, taken_at, asset_id),
+            )
+
+    def dhash_scan_page(self, lib_key: str = SERVER_LIBRARY) -> int:
+        key = f"dhash_page:{lib_key}"
+        with closing(self.connect()) as conn:
+            row = conn.execute("SELECT value FROM worker_state WHERE key = ?", (key,)).fetchone()
+        try:
+            return max(1, int(row["value"])) if row else 1
+        except (TypeError, ValueError):
+            return 1
+
+    def set_dhash_scan_page(self, page: int, lib_key: str = SERVER_LIBRARY) -> None:
+        key = f"dhash_page:{lib_key}"
+        with closing(self.connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO worker_state (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, str(max(1, int(page)))),
+            )
 
     def known_similar_group_keys(self, owner_id: str) -> set[str]:
         with closing(self.connect()) as conn:
@@ -1524,7 +1571,7 @@ class PhotoAiWorker:
                     break
                 try:
                     preview = lib.immich.preview_bytes(asset_id)
-                    dhash = compute_dhash(preview)
+                    dhash = compute_dhash(preview) or "-"
                     insight = self.analyzer.analyze(preview)
                     tags = tags_for_insight(insight)
                 except (requests.ConnectionError, requests.Timeout):
@@ -1543,6 +1590,7 @@ class PhotoAiWorker:
                 analyzed += 1
             if lib.user_id:
                 self.store.set_library_error(lib.user_id, errors[-1] if errors else "")
+            self.backfill_dhashes(lib)
             self.refresh_similar_groups(lib)
             today = self.now().date().isoformat()
             if self.store.last_album_scan_date() != today:
@@ -1621,6 +1669,52 @@ class PhotoAiWorker:
             self.store.save_album_suggestion(cluster, title, cover, owner_id=owner_id)
             added += 1
         return added
+
+    def backfill_dhashes(self, lib: Library | None = None, limit: int = 80, max_pages: int = 10) -> int:
+        """Compute dHash + taken_at for already-analyzed photos (no Ollama call) so Similar works retroactively."""
+        lib = lib or Library(SERVER_LIBRARY, self.immich, self.tagger)
+        owner_id = lib.user_id or self.server_user_id() or ""
+        if not owner_id or not hasattr(lib.immich, "preview_bytes"):
+            return 0
+        filled = 0
+        page = self.store.dhash_scan_page(lib.key)
+        scanned = 0
+        has_next = True
+        while has_next and filled < limit and scanned < max_pages and not self._stop.is_set():
+            items, has_next = lib.immich.recent_images(page=page, size=100)
+            scanned += 1
+            if not items:
+                break
+            taken = {
+                a["id"]: (a.get("localDateTime") or a.get("fileCreatedAt") or "")
+                for a in items
+                if "id" in a
+                and (a.get("localDateTime") or a.get("fileCreatedAt"))
+                and (a.get("ownerId") in (None, "", owner_id))
+            }
+            missing = self.store.unhashed_ids(owner_id, list(taken))
+            for aid in taken:
+                if filled >= limit or self._stop.is_set():
+                    break
+                if aid not in missing:
+                    continue
+                try:
+                    preview = lib.immich.preview_bytes(aid)
+                    dhash = compute_dhash(preview) or "-"
+                except requests.HTTPError as e:
+                    if e.response is not None and e.response.status_code in (400, 404):
+                        dhash = "-"
+                    else:
+                        raise
+                except Exception:
+                    dhash = "-"
+                self.store.fill_dhash(aid, dhash, taken.get(aid, ""))
+                filled += 1
+            if filled >= limit:
+                break
+            page += 1
+        self.store.set_dhash_scan_page(page if has_next else 1, lib.key)
+        return filled
 
     def refresh_similar_groups(self, lib: Library | None = None, max_new: int = 10) -> int:
         """Detect near-duplicate bursts for one library and pick each group's best shot via Vision LLM."""

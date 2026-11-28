@@ -188,6 +188,34 @@ class SimilarPhotosTest(unittest.TestCase):
             self.assertEqual(200, dad_client.post("/photo-insights/similar/g-mom/dismiss", headers=mom_headers).status_code)
             self.assertEqual([], dad_client.get("/photo-insights/similar", headers=mom_headers).get_json()["items"])
 
+    def test_backfill_dhashes_populates_already_analyzed_photos_and_finds_bursts(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = PhotoAiStore(os.path.join(d, "photo_ai.db"))
+            p1, p2 = _gradient_jpeg(0), _gradient_jpeg(4)
+            # Pre-existing analyzed rows without dhash / taken_at.
+            store.save("old-1", "m", {"category": "photo", "quality": 3}, owner_id=DAD)
+            store.save("old-2", "m", {"category": "photo", "quality": 5}, owner_id=DAD)
+
+            class BackfillImmich(FakeBurstImmich):
+                def recent_images(self, page=1, size=100):
+                    if page != 1:
+                        return [], False
+                    return [
+                        {"id": "old-1", "ownerId": DAD, "localDateTime": "2026-04-01T12:00:00Z"},
+                        {"id": "old-2", "ownerId": DAD, "localDateTime": "2026-04-01T12:00:08Z"},
+                    ], False
+
+            immich = BackfillImmich({"old-1": p1, "old-2": p2}, owner_id=DAD)
+            analyzer = FakeSimilarAnalyzer(same_moment=True, best_index=1, reason="Sharper")
+            cfg = PhotoAiConfig(ollama_url="http://localhost:11434", ollama_model="gemma4")
+            worker = PhotoAiWorker(cfg, store, immich, analyzer, ImmichTagger(immich, enabled=False))
+
+            self.assertEqual(2, worker.backfill_dhashes())
+            self.assertEqual(1, worker.refresh_similar_groups())
+            groups = store.list_similar_groups(owner_id=DAD)
+            self.assertEqual(1, len(groups))
+            self.assertEqual("old-2", groups[0]["best_asset_id"])
+
 
 if __name__ == "__main__":
     unittest.main()
