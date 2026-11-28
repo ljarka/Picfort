@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -359,8 +360,8 @@ fun TimelineScreen(
                 firstRowIndex = if (header != null) 1 else 0,
                 extraTop = if (header != null) CAROUSEL_HEIGHT else 0.dp,
                 hazeState = hazeState,
-                // At the end of the track the pill stopped under the floating tab bar, out of reach.
-                modifier = Modifier.navigationBarsPadding().aboveFloatingTabBar(),
+                // Clear both status bar (aligns with month header) and floating tab bar at the bottom.
+                modifier = Modifier.statusBarsPadding().navigationBarsPadding().aboveFloatingTabBar(),
             )
         }
     }

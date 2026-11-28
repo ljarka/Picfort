@@ -42,7 +42,13 @@ private const val BEST_MAX_RATIO = 1.8f
 private const val BEST_MAX_WIDTH_FACTOR = 0.85f
 
 /** A month's title and the position of its header in [TimelineLayout.rows] (for the fast scroller). */
-data class MonthMarker(val month: Long, val title: String, val rowIndex: Int)
+data class MonthMarker(
+    val month: Long,
+    val title: String,
+    val rowIndex: Int,
+    /** Compact numeric label shown on the fast scroll pill (e.g. "11, 2026"). */
+    val shortTitle: String = title,
+)
 
 data class TimelineLayout(val rows: List<TimelineRow>, val months: List<MonthMarker>) {
     /**
@@ -95,6 +101,7 @@ fun layoutTimeline(
     viewport: Viewport,
     titleOf: (Long) -> String,
     urlOf: (TimelineAsset) -> String,
+    shortTitleOf: (Long) -> String = titleOf,
 ): TimelineLayout {
     if (viewport.width <= 0f) return TimelineLayout.EMPTY
     val perRow = if (viewport.width > viewport.height) LANDSCAPE_PER_ROW else PORTRAIT_PER_ROW
@@ -103,7 +110,7 @@ fun layoutTimeline(
     val months = ArrayList<MonthMarker>()
     index.months.forEach { month ->
         val title = titleOf(month.key)
-        months += MonthMarker(month.key, title, rows.size)
+        months += MonthMarker(month.key, title, rows.size, shortTitle = shortTitleOf(month.key))
         rows += MonthHeaderRow(month.key, title)
         if (month.best.isNotEmpty()) {
             val height = minOf(viewport.width * BEST_HEIGHT_OF_WIDTH, viewport.height * BEST_MAX_HEIGHT_FACTOR)

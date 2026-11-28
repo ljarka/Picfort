@@ -72,13 +72,15 @@ fun FastScrollComponent(
         modifier = modifier.fillMaxSize(),
     ) {
         val numberOfItems = months.size
-        val maxOffset = with(LocalDensity.current) { (maxHeight - 208.dp - extraTop).toPx() }
+        // TopAppBar (64 dp) + first month header center offset (17 dp) aligns the pill with the month title.
+        val startTop = 81.dp + extraTop
+        val maxOffset = with(LocalDensity.current) { (maxHeight - startTop - 48.dp).toPx() }
         val minDelta = maxOffset / numberOfItems
         var offsetY by rememberSaveable { mutableStateOf(0) }
         var index by rememberSaveable { mutableStateOf(0) }
         val coroutineScope = rememberCoroutineScope()
         // Keyed on the months: after a filter or a sync the pill never shows a month that is gone.
-        var text by remember(months) { mutableStateOf(months.first().title) }
+        var text by remember(months) { mutableStateOf(months.first().shortTitle) }
         val haptics = LocalHapticFeedback.current
         var currentJob by remember { mutableStateOf<Job?>(null) }
         var isDragging by remember { mutableStateOf(false) }
@@ -98,7 +100,7 @@ fun FastScrollComponent(
             currentJob = coroutineScope.launch {
                 // Rows are laid out ahead of time, so the header row is exactly where it will be.
                 listState.scrollToItem(months[index].rowIndex + firstRowIndex)
-                text = months[index].title
+                text = months[index].shortTitle
             }
         })
         LaunchedEffect(listState, isDragging, months) {
@@ -108,7 +110,7 @@ fun FastScrollComponent(
                         withContext(Dispatchers.Default) {
                             val month = months.lastOrNull { it.rowIndex + firstRowIndex <= firstItemIndex }
                             if (month != null) {
-                                text = month.title
+                                text = month.shortTitle
                                 if (listState.isScrollInProgress) {
                                     offsetY = (minDelta * months.indexOf(month)).toInt()
                                 }
@@ -152,7 +154,7 @@ fun FastScrollComponent(
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 112.dp + extraTop, end = 8.dp)
+                .padding(top = startTop, end = 8.dp)
                 .offset { IntOffset(0, offsetY.coerceIn(0, maxOffset.toInt().coerceAtLeast(0))) }
                 .graphicsLayer {
                     scaleX = scale

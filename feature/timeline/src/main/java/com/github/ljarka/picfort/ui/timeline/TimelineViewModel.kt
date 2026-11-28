@@ -79,7 +79,13 @@ class TimelineViewModel @Inject constructor(
         if (index == null || viewport == null) {
             null
         } else {
-            layoutTimeline(index, viewport, ::formatMonth, timelineRepository::thumbnailUrl)
+            layoutTimeline(
+                index = index,
+                viewport = viewport,
+                titleOf = ::formatMonth,
+                urlOf = timelineRepository::thumbnailUrl,
+                shortTitleOf = ::formatShortMonth,
+            )
         }
     }.flowOn(Dispatchers.Default)
 
@@ -294,4 +300,9 @@ class TimelineViewModel @Inject constructor(
 private val MONTH_FORMAT = DateTimeFormatter.ofPattern("MMMM, yyyy", Locale.ENGLISH)
 
 /** Month keys are midnight UTC on the 1st; format them in UTC so no zone shifts the month. */
+private val SHORT_MONTH_FORMAT = DateTimeFormatter.ofPattern("MM, yyyy")
+
 private fun formatMonth(key: Long): String = Instant.ofEpochMilli(key).atZone(ZoneOffset.UTC).format(MONTH_FORMAT)
+
+private fun formatShortMonth(key: Long): String =
+    Instant.ofEpochMilli(key).atZone(ZoneOffset.UTC).format(SHORT_MONTH_FORMAT)

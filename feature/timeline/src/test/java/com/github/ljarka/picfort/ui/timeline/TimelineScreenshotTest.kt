@@ -106,6 +106,7 @@ class TimelineScreenshotTest {
             Viewport(width = 1080f - 2 * spacing, height = 2400f, spacing = spacing),
             titleOf = { mapOf(3L to "July, 2025", 2L to "June, 2025", 1L to "May, 2025")[it].orEmpty() },
             urlOf = { it.id },
+            shortTitleOf = { mapOf(3L to "07, 2025", 2L to "06, 2025", 1L to "05, 2025")[it].orEmpty() },
         )
     }
 
