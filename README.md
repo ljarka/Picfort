@@ -34,24 +34,26 @@ These are rendered from the app's UI code with sample photos by the [screenshot 
 ## Features
 
 - **Family hub.** The app opens on the Family Wall. A bottom bar switches between Wall, Shopping, Events, School and Photos; each tab keeps its place.
-- **Shopping lists.** Shared lists for the family, like Google Keep: check items off, checked ones fold away with the avatar of who checked them, add item after item without closing the keyboard, delete with Undo, archive. An open list updates every 10 seconds. Without a connection (in the shop) the last loaded lists stay readable. Lists live on the Picfort server. The bell on a list sets a reminder on your phone ("Tomorrow at 10:00", or any date and time): the notification lists what is left to buy, opens the list, or snoozes for an hour, and stays quiet when everything is already checked off.
+- **Shopping lists & wishlist.** Shared lists for the family, like Google Keep: check items off, checked ones fold away with the avatar of who checked them, add item after item without closing the keyboard, delete with Undo, archive. An open list updates every 10 seconds. Without a connection (in the shop) the last loaded lists stay readable. Lists live on the Picfort server. The bell on a list sets a reminder on your phone ("Tomorrow at 10:00", or any date and time): the notification lists what is left to buy, opens the list, or snoozes for an hour, and stays quiet when everything is already checked off. A shared **Wishlist** carousel sits above the lists with link previews, reservations, and event tags (e.g. birthdays).
 - **Receipts and spending.** Add a receipt photo to a list; on phones with Gemini Nano the shop, date and total are read on the phone itself (otherwise typed by hand). The Spending screen (bar-chart icon on the Shopping tab) shows the month's total, the last six months as bars, spending by shop and by person, and the month's receipts.
-- **One timeline.** Photos from Immich and from the phone's MediaStore (the last 24 months) are merged and grouped by month, newest first. A cloud icon shows where each image comes from. The family's avatar row sits on top: tap a member to see only the photos with them (their face is chosen in Family settings).
+- **One timeline.** Photos from Immich and from the phone's MediaStore (the last 24 months) are merged and grouped by month, newest first, over a blurred backdrop tinted by the top month's best photo. A cloud icon shows where each image comes from. The family's avatar row sits on top: tap a member to see only the photos with them (their face is chosen in Family settings). Optional **Best of the month** strips highlight standout shots, and screenshots/documents can be hidden in **Settings → Timeline**.
 - **Aspect-ratio grid.** A 4-column grid where wide photos take more columns. The number of rows per month is cached so the scrollbar is right before the images load.
-- **Fast scroll.** A draggable scrollbar that shows the month you're scrolling to.
+- **Fast scroll.** A draggable frosted-glass month pill (powered by Haze) with per-month haptic ticks that shows the month you're scrolling to.
 - **Offline-first cache.** Months and assets are stored in Room. Cached data is shown at once and refreshed in the background. Pull down to refresh.
 - **Viewer.** A swipeable full-screen pager with pinch-to-zoom and a shared-element transition from the grid.
+- **Memories.** Immich "On this day" memories (Today, Saved, Earlier), accessible from the **Memories** button on the Family Wall's frame card.
 - **Backup.** Uploads the phone's photos and videos to Immich in the background (WorkManager). You can limit it to Wi-Fi or to while charging. Files Immich already has are detected by SHA-1 checksum and not uploaded again, and phone copies of backed-up photos are hidden so nothing shows twice.
 - **Video.** Phone and Immich videos play in the viewer (Media3), with a duration badge in the grid.
-- **Details.** Date, camera, lens, exposure, size, place, people and a map link for each item.
+- **Details.** Immich tags, date, camera, lens, exposure, size, place, people and a map link for each item.
 - **Selection actions.** Long-press to select items, then share, download to the phone, send to the frame, or delete. Deleted items go to Immich's or the phone's trash.
-- **Albums.** Browse your Immich albums, and add selected items to an existing or new album.
-- **Search.** Immich smart search ("dog on the beach"), with results that page in as you scroll. Pick people recognised by Immich (the ones in most photos above the results, everyone under "All people", found by name): photos with all of them together, alone or with the text.
-- **Family Wall.** A shared board for the family: text posts as cards, photo posts in a grid, and a row of family members (the Immich users of your server) to filter by person. A panel at the top shows today's date and the day's event (or the next one within 30 days). Write, pin and delete your own posts. Posts live on the Picfort server, so every phone and the frame see the same wall (ADR 0002, 0006).
+- **Albums & suggested albums.** Browse and delete your own Immich albums, and add selected items to an existing or new album. With Photo AI enabled, **Suggested albums** groups unassigned trips/events and lets you preview all photos before creating or dismissing an album.
+- **Search.** Immich smart search ("dog on the beach"), with results that page in as you scroll, All / Photos / Videos filter, and Immich tag chips. Pick people recognised by Immich (the ones in most photos above the results, everyone under "All people", found by name): photos with all of them together, alone or with the text.
+- **Optional Photo AI (Ollama, ADR 0019).** Local Vision-LLM analysis on the Picfort server (no cloud): tags photos in Immich (`ai/*`), powers **Clean up** (Low quality, Screenshots & docs, and **Similar** — detects near-duplicate photo bursts via perceptual hashing and picks the best shot), suggests albums, and lets each family member opt in their own library under **Settings → Timeline → Photo AI for my photos**.
+- **Family Wall.** A shared board for the family over a blurred backdrop of the photo currently on the frame: a **Frame photo** card with quick access to **Memories**, text posts as cards, photo posts in a grid, emoji reactions, and a row of family members to filter by person. A panel at the top shows today's date and the day's event (or the next one within 30 days). Write, pin and delete your own posts. Posts live on the Picfort server, so every phone and the frame see the same wall (ADR 0002, 0006).
 - **Events.** Trips, holidays and birthdays for the whole family, nearest first: ongoing trips under "Now", then by month, with "tomorrow" or "in 12 days"; past events in a second tab. Anyone can add or edit an event (dates, time, place, note, repeat every week, month or year, optionally until a date); only the person who added it can delete it. A repeating event shows its next occurrence. Birthdays from Family settings appear by themselves as "Ola's birthday · turns 9", also in the Wall's today panel. An event can say who it is for ("Swimming" → Ola, Staś): their avatars show in the list and the detail, and tapping a person above the list shows only their events. A birthday shows the photos taken on that day in every year since the birth, one section per year; tapping a year opens Photos on that day. Tap the place to open it in maps. The list updates every minute while open. Events live on the Picfort server.
-- **School timetables.** Switch on "Goes to school" for each child under **Settings → Family** (the "+" in the School row opens it); then one child at a time: "Today Ola finishes school at 13:40", then the day's activities (swimming, music). The week day by day (chips or swipe, today first), lessons with period, room and teacher, activities marked with a star. Anyone in the family can edit (✎): a bell schedule filled in from the first lesson, length and break, "Save and add next" to enter a whole day at once, "Copy lessons to…" for other days. Away from home the last timetable stays readable.
+- **School timetables (& optional e-journal).** Switch on "Goes to school" for each child under **Settings → Family** (the "+" in the School row opens it); then one child at a time: "Today Ola finishes school at 13:40", then the day's activities (swimming, music). The week day by day (chips or swipe, today first), lessons with period, room and teacher, activities marked with a star. Anyone in the family can edit (✎): a bell schedule filled in from the first lesson, length and break, "Save and add next" to enter a whole day at once, "Copy lessons to…" for other days. Away from home the last timetable stays readable. An optional `:feature:school-journal` module (ADR 0017) can also display grades and messages from a self-hosted school server.
 - **Family settings.** Under **Settings → Family** (or by long-pressing an avatar on the wall), anyone in the family can set the display name shown for each Immich user, pick their avatar from the faces Immich recognised, or hide test accounts. Names and avatars are used everywhere in the app (Wall, Shopping) and cached on the phone for offline starts.
-- **Settings.** Backup, the Picfort server address, family members, and your account. Open them with ⚙ on any tab.
+- **Settings.** Backup, Timeline & Photo AI, the Picfort server address, family members, and your account. Open them with ⚙ on any tab.
 - **Send to frame.** Puts the photo you're viewing on an e-paper picture frame (see below).
 
 ## Repository layout
@@ -62,23 +64,26 @@ core/model/              Shared domain models and cross-feature contracts
 core/ui/                 Design system: theme, avatars, shared UI components
 core/database/           Room entities/DAOs for local cache and backup state
 core/network/            OkHttp/Retrofit clients, secure stores, network policies
-feature/wall/            Family Wall feed + today panel
-feature/shopping/        Shared shopping lists + offline copy, receipts, spending
+feature/wall/            Family Wall feed, reactions, frame photo card + today panel
+feature/shopping/        Shared shopping lists + offline copy, receipts, spending, wishlist
 feature/events/          Family events (upcoming/past, detail, form, reminders)
 feature/school/          School timetables per child
+feature/school-journal/  Optional school e-journal grades & messages (ADR 0017)
 feature/family/          Family member profiles, avatars, birth dates
 feature/frame/           Picture-frame controls + server setup/pairing
-feature/timeline/        Timeline, albums, search, details, sync
+feature/timeline/        Timeline, albums, suggested albums, memories, search, details, AI clean up, sync
 benchmark/               Macrobenchmark suite (timeline scrolling)
-picfort-server/          Python service: family data (wall, lists, events, school…) and the picture frame
-  app.py                 Flask HTTP API (/run, /status, /slideshow, /next, …)
+picfort-server/          Python service: family data, Photo AI (Ollama) and the picture frame
+  app.py                 Flask HTTP API (/run, /status, /slideshow, /wall, /lists, /photo-insights, …)
+  store.py               Shared SQLite base with automatic migrations and .v<old>.bak backups (ADR 0016)
+  photo_ai.py            Optional Ollama Vision-LLM insights, dHash similar-photo bursts, album suggestions
   slideshow.py           Slideshow modes, schedule, quiet hours
-  immich.py              Immich API client used by the slideshow
+  immich.py              Immich API client used by the slideshow and Photo AI
   tests/                 unittest suite (no hardware or Immich needed)
   frame.py               Fetches from Immich, renders for the panel, drives the display
   browser_frame.py       The frame in a web browser (/frame, frame_page.html), behind the key
   dashboard.py           Server dashboard (/dashboard, dashboard_page.html), behind the key
-  wall.py, auth.py       Family Wall storage and Immich token check
+  wall.py, shopping.py, events.py, family.py, school.py, wishlist_preview.py, auth.py
   Dockerfile             Server image (ghcr.io/ljarka/picfort-server)
 docker/                  docker-compose.yml and example.env for installing the server
 docs/                    ADRs, roadmap, and implementation task briefs
@@ -191,7 +196,7 @@ docker compose up -d
 
 Then in the app: **Settings → Picfort server**, enter `<this machine's IP>:5000` and tap **Test**.
 
-- Schema changes come with a migration, and the old file is first copied to `<name>.v<old>.bak` (ADR 0016; `family.db` and `events.db` already, the rest with T-075).
+- Schema changes come with a migration, and the old file is first copied to `<name>.v<old>.bak` (ADR 0016; all SQLite stores: `wall.db`, `shopping.db`, `family.db`, `events.db`, `school.db`, `photo_ai.db`).
 - The Family Wall and its photos, the shopping lists and receipts, the family profiles, the events, the school timetables and the slideshow settings are stored in `./data` (`DATA_LOCATION` in `.env`). Back up that folder.
 - Update: `docker compose pull && docker compose up -d`. Pin a version with `PICFORT_VERSION=v0.3.0` in `.env`.
 - Logs: `docker compose logs -f`.
@@ -211,8 +216,11 @@ Create it in Immich under **Account settings → API keys**, logged in as the us
 | `asset.view` | Preview image, the fallback when the original can't be decoded (e.g. HEIC) |
 | `asset.download` | Downloading the original photo for the frame |
 | `album.read` | Listing albums for the slideshow settings |
+| `user.read` | *(Optional)* Identifying the key's owner for Photo AI isolation and dashboard coverage |
+| `asset.statistics` | *(Optional)* Showing total library size and Photo AI coverage on `/dashboard` |
+| `tag.read`, `tag.create`, `tag.asset` | *(Optional)* Writing `ai/*` tags back to Immich when Photo AI (`OLLAMA_URL`) is enabled |
 
-The key is read-only. The Family Wall doesn't use it: it checks each user's own Immich login.
+Without the optional `tag.*` permissions the key is read-only. The Family Wall doesn't use it: it checks each user's own Immich login.
 
 ### Reaching the server from outside
 
@@ -303,12 +311,20 @@ The frame uses Waveshare's 13.3" E Ink Spectra 6 panel (1200×1600, 6 colours, a
 | `FRAME_STATE_PATH` | `slideshow.json` | Where slideshow settings are saved |
 | `WALL_DB_PATH` | `wall.db` | Family Wall database (SQLite) |
 | `WALL_PHOTOS_PATH` | `wall_photos` | Directory for photos attached to wall posts |
-| `SHOPPING_DB_PATH` | `shopping.db` | Shopping lists (SQLite) |
+| `SHOPPING_DB_PATH` | `shopping.db` | Shopping lists, receipts, wishlist (SQLite) |
+| `RECEIPTS_PATH` | `receipts` | Directory for receipt photos |
+| `CURRENCY` | `PLN` | Currency code for receipt totals and spending |
 | `FAMILY_DB_PATH` | `family.db` | Family member profiles (SQLite) |
 | `PROFILE_PHOTOS_PATH` | `profile_photos` | Directory for family profile photos |
 | `EVENTS_DB_PATH` | `events.db` | Family events (SQLite) |
 | `SCHOOL_DB_PATH` | `school.db` | School timetables (SQLite) |
 | `CHILD_PHOTOS_PATH` | `child_photos` | Directory for children's photos (school timetables) |
+| `PHOTO_AI_DB_PATH` | `photo_ai.db` | Photo AI insights, album suggestions, similar-photo groups (SQLite) |
+| `OLLAMA_URL` | (empty) | Optional local Ollama base URL (e.g. `http://host.docker.internal:11434`) to enable Photo AI (ADR 0019) |
+| `OLLAMA_MODEL` | `gemma4:31b-mlx` | Ollama multimodal model used for photo analysis, album naming and best-shot selection |
+| `OLLAMA_BATCH_SIZE` / `OLLAMA_INTERVAL_MINUTES` | `10` / `30` | Photos analyzed per batch and minutes between batches |
+| `OLLAMA_ACTIVE_HOURS` | `23-7` | Local hours window when Photo AI batches run (empty = always) |
+| `OLLAMA_TAG_IMMICH` | `true` | Mirror `ai/*` tags back to Immich when the key has `tag.*` permissions |
 | `FRAME_PREVIEW_PATH` | `last_frame.png` | Where the last rendered frame is saved (shown at `/current`) |
 | `PORT` | `5000` | HTTP port |
 | `PICFORT_API_KEY` | (empty) | When set, every request needs `X-Picfort-Key: <key>` (enter it in the app next to the address). Required before exposing the server outside your network (ADR 0007) and for the browser frame (ADR 0014). |
@@ -343,7 +359,15 @@ It changes every 15 min to 24 h and can pause during quiet hours (for example 22
 | `POST /wall` | New post by the caller, `multipart/form-data`: `text` and/or `photo` (JPEG, PNG or HEIC, max 10 MB). `201` with the post; `400` neither text nor photo, `413` photo too large, `415` not a supported image. |
 | `DELETE /wall/<id>` | `204`; also deletes the photo. Own posts only (`403`), `404` if no such post. |
 | `PUT /wall/<id>/pin` | Toggles `pinned` and returns the post. Own posts only (`403`). |
+| `POST /wall/<id>/reactions`, `DELETE /wall/<id>/reactions/<emoji>` | Add or remove the caller's emoji reaction on a post. |
 | `GET /wall/photo/<file>` | The photo attached to a post (`photo_url` in the post) |
+| `GET /frame/photo` | Current frame photo metadata and preview for the Family Wall card |
+| `GET /photo-insights/status`, `GET /photo-insights/labels` | Photo AI status/counts and compact asset labels (`[id, category, sensitive]`) for the caller |
+| `GET /photo-insights/cleanup`, `POST /photo-insights/<id>/dismiss`, `DELETE /photo-insights/<id>` | Low-quality / screenshot cleanup candidates (owner-only) |
+| `GET /photo-insights/similar`, `POST /photo-insights/similar/<key>/dismiss`, `POST /photo-insights/similar/<key>/resolve` | Near-duplicate photo bursts with AI-selected best shot (owner-only) |
+| `GET /photo-insights/album-suggestions`, `POST /photo-insights/album-suggestions/<key>/created\|dismiss` | Suggested albums from unassigned location/date clusters (owner-only) |
+| `GET /photo-insights/my-library`, `PUT /photo-insights/my-library`, `DELETE /photo-insights/my-library` | Per-member Immich API key opt-in so Photo AI analyzes and tags their own library |
+| `GET /wishlist`, `POST /wishlist`, `PATCH /wishlist/<id>`, `DELETE /wishlist/<id>`, `POST /wishlist/preview` | Shared family wishlist items, reservations and link metadata preview |
 
 A post looks like `{"id","author_id","author","text","photo_url","photo_width","photo_height","pinned","created"}`. `photo_width`/`photo_height` are the upright size, so the app can lay out photos before they load. The wall is stored in SQLite next to the server (ADR 0002). Every `/wall` call needs `Authorization: Bearer <Immich access token>` (an API key doesn't work). The server checks it with `GET /api/users/me` on its own `IMMICH_URL` and remembers the answer for 5 minutes. No token or a rejected one gives `401`; if Immich can't be reached, `502`. The author of a post is the user of the token.
 
