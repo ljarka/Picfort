@@ -7,6 +7,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -161,6 +162,10 @@ interface CollectionsService {
 
     @PUT("/api/albums/{id}/assets")
     suspend fun addToAlbum(@Path("id") albumId: String, @Body body: BulkIdsRequest): List<BulkIdResult>
+
+    /** Removes assets from the album (they stay in Immich). */
+    @HTTP(method = "DELETE", path = "/api/albums/{id}/assets", hasBody = true)
+    suspend fun removeFromAlbum(@Path("id") albumId: String, @Body body: BulkIdsRequest): List<BulkIdResult>
 
     /** CLIP "smart" search: natural-language queries like "dog on the beach". */
     @POST("/api/search/smart")

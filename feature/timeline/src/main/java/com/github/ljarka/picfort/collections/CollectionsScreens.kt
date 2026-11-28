@@ -37,12 +37,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -451,6 +453,9 @@ fun AlbumScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: Int,
     val viewModel: AlbumViewModel = hiltViewModel()
     val assets by viewModel.assets.collectAsStateWithLifecycle()
     val delete by viewModel.delete.collectAsStateWithLifecycle()
+    val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
     LaunchedEffect(delete.deleted) { if (delete.deleted) onBack() }
     AlbumContent(
         name = viewModel.name,
@@ -463,9 +468,18 @@ fun AlbumScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: Int,
         delete = delete,
         onDelete = viewModel::deleteAlbum,
         onDeleteDismissed = viewModel::deleteErrorShown,
+        selectedIds = selectedIds,
+        busy = busy,
+        message = message,
+        onToggleSelect = viewModel::toggleSelect,
+        onClearSelection = viewModel::clearSelection,
+        onRemoveSelectedFromAlbum = viewModel::removeSelectedFromAlbum,
+        onTrashSelected = viewModel::trashSelected,
+        onMessageShown = viewModel::messageShown,
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumContent(
     name: String,
@@ -479,39 +493,90 @@ fun AlbumContent(
     delete: AlbumDeleteUi = AlbumDeleteUi(),
     onDelete: () -> Unit = {},
     onDeleteDismissed: () -> Unit = {},
-    /** Opens the confirmation at once (screenshots). */
+    /** Opens the album delete confirmation at once (screenshots). */
     confirmingDelete: Boolean = false,
+    selectedIds: Set<String> = emptySet(),
+    busy: Boolean = false,
+    message: String? = null,
+    onToggleSelect: (String) -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onRemoveSelectedFromAlbum: () -> Unit = {},
+    onTrashSelected: () -> Unit = {},
+    onMessageShown: () -> Unit = {},
+    /** Opens the remove-from-album vs move-to-trash choice dialog at once (screenshots). */
+    confirmingPhotoDelete: Boolean = false,
 ) {
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it)
+            onMessageShown()
+        }
+    }
     var menu by remember { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf(confirmingDelete) }
-    BackScaffold(
-        name,
-        onBack,
-        actions = {
-            if (canDelete) {
-                Box {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Album options")
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Delete album") },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                            onClick = {
-                                menu = false
-                                confirm = true
-                            },
-                        )
-                    }
-                }
+    var confirmPhotoDelete by rememberSaveable { mutableStateOf(confirmingPhotoDelete) }
+    val selecting = selectedIds.isNotEmpty()
+    BackHandler(enabled = selecting) { onClearSelection() }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            if (selecting) {
+                TopAppBar(
+                    title = { Text("${selectedIds.size} selected") },
+                    navigationIcon = {
+                        IconButton(onClick = onClearSelection) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear selection")
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { confirmPhotoDelete = true }, enabled = !busy) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete selected")
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    actions = {
+                        if (canDelete) {
+                            Box {
+                                IconButton(onClick = { menu = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = "Album options")
+                                }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Delete album") },
+                                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                                        onClick = {
+                                            menu = false
+                                            confirm = true
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
             }
         },
-    ) { modifier ->
+    ) { padding ->
+        val modifier = Modifier.padding(padding)
         LoadStateContent(assets, onRetry, modifier, { it.isEmpty() }, "This album is empty") { list ->
             AssetGrid(
                 assets = list,
                 thumbnailUrl = thumbnail,
-                onClick = { index -> onAssetClick(list[index], index) },
+                onClick = { index ->
+                    if (selecting) onToggleSelect(list[index].id) else onAssetClick(list[index], index)
+                },
+                onLongClick = { index -> onToggleSelect(list[index].id) },
+                selectedIds = selectedIds,
                 modifier = modifier,
             )
         }
@@ -527,6 +592,61 @@ fun AlbumContent(
             },
         )
     }
+    if (confirmPhotoDelete && selectedIds.isNotEmpty()) {
+        RemoveOrTrashDialog(
+            albumName = name,
+            count = selectedIds.size,
+            busy = busy,
+            onRemoveFromAlbum = {
+                confirmPhotoDelete = false
+                onRemoveSelectedFromAlbum()
+            },
+            onMoveToTrash = {
+                confirmPhotoDelete = false
+                onTrashSelected()
+            },
+            onDismiss = { confirmPhotoDelete = false },
+        )
+    }
+}
+
+@Composable
+private fun RemoveOrTrashDialog(
+    albumName: String,
+    count: Int,
+    busy: Boolean,
+    onRemoveFromAlbum: () -> Unit,
+    onMoveToTrash: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val label = albumName.ifBlank { "Untitled" }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (count == 1) "Delete photo?" else "Delete $count photos?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Remove from “$label” only, or move to Immich trash?")
+                FilledTonalButton(
+                    onClick = onRemoveFromAlbum,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Remove from album") }
+                Button(
+                    onClick = onMoveToTrash,
+                    enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Move to trash") }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable

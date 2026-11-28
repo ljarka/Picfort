@@ -192,6 +192,10 @@ class CollectionsRepository @Inject constructor(
     /** Returns how many were added (already-present ones count as not added). */
     suspend fun addToAlbum(albumId: String, assetIds: List<String>): Int =
         service.get().addToAlbum(albumId, BulkIdsRequest(assetIds)).count { it.success }
+
+    /** Removes [assetIds] from the album (photos stay in Immich). Returns how many were removed. */
+    suspend fun removeFromAlbum(albumId: String, assetIds: List<String>): Int =
+        service.get().removeFromAlbum(albumId, BulkIdsRequest(assetIds)).count { it.success }
 }
 
 /** Search and album buckets: "0:00:12.500000" (Immich < 3) or 12500 (milliseconds, Immich 3+). */

@@ -15,12 +15,18 @@ import retrofit2.Response
 
 class DeleteAlbumTest {
     private val deleted = mutableListOf<String>()
+    private val removed = mutableListOf<Pair<String, List<String>>>()
     private var refuse: Int? = null
     private val service = object : FakeCollectionsService() {
         override suspend fun deleteAlbum(albumId: String): Response<Unit> {
             refuse?.let { return Response.error(it, "{}".toResponseBody()) }
             deleted += albumId
             return Response.success(204, Unit)
+        }
+
+        override suspend fun removeFromAlbum(albumId: String, body: BulkIdsRequest): List<BulkIdResult> {
+            removed += albumId to body.ids
+            return body.ids.map { BulkIdResult(it, success = true) }
         }
     }
     private val repository = CollectionsRepository({ service }, { error("unused") })
@@ -60,5 +66,12 @@ class DeleteAlbumTest {
             assertEquals("Only the album's owner can delete it", deleteError(e))
         }
         assertTrue(deleted.isEmpty())
+    }
+
+    @Test
+    fun `removing assets from an album sends their ids and counts successes`() = runBlocking {
+        val count = repository.removeFromAlbum("album-1", listOf("p1", "p2"))
+        assertEquals(2, count)
+        assertEquals(listOf("album-1" to listOf("p1", "p2")), removed)
     }
 }

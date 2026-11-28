@@ -219,6 +219,17 @@ class TimelineScreenshotTest {
     }
 
     @Test
+    fun album_delete_photos() = snap {
+        AlbumContent(
+            name = "Summer in Kraków",
+            assets = LoadState.Loaded(photos),
+            thumbnail = { it.id },
+            selectedIds = setOf("asset-1", "asset-4"),
+            confirmingPhotoDelete = true,
+        )
+    }
+
+    @Test
     fun albums() = snap {
         val albums = listOf(
             "Summer in Kraków" to 214,

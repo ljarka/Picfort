@@ -6,12 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.github.ljarka.picfort.UrlProvider
+import com.github.ljarka.picfort.assets.AssetActions
 import com.github.ljarka.picfort.cleanup.AlbumSuggestionDto
 import com.github.ljarka.picfort.cleanup.PhotoInsightsClient
 import com.github.ljarka.picfort.core.database.AssetType
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.network.CleartextNotAllowedException
 import com.github.ljarka.picfort.ui.timeline.AlbumRoute
+import com.github.ljarka.picfort.ui.timeline.TimelineRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -150,6 +152,8 @@ class AlbumsViewModel @Inject constructor(
 @HiltViewModel
 class AlbumViewModel @Inject constructor(
     private val repository: CollectionsRepository,
+    private val assetActions: AssetActions,
+    private val timelineRepository: TimelineRepository,
     private val urlProvider: UrlProvider,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -164,18 +168,97 @@ class AlbumViewModel @Inject constructor(
     private val _assets = MutableStateFlow<LoadState<List<GridAsset>>>(LoadState.Loading)
     val assets: StateFlow<LoadState<List<GridAsset>>> = _assets.asStateFlow()
 
+    private val _selectedIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedIds: StateFlow<Set<String>> = _selectedIds.asStateFlow()
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
     init {
         reload()
     }
 
     fun reload() {
         _assets.value = LoadState.Loading
+        _selectedIds.value = emptySet()
         viewModelScope.launch {
             _assets.value = load { repository.albumAssets(route.id).also { repository.putList(source, it) } }
         }
     }
 
     fun thumbnail(asset: GridAsset) = urlProvider.getThumbnail(asset.id, AssetType.REMOTE, asset.isVideo)
+
+    fun toggleSelect(assetId: String) {
+        _selectedIds.update { current ->
+            if (assetId in current) current - assetId else current + assetId
+        }
+    }
+
+    fun clearSelection() {
+        _selectedIds.value = emptySet()
+    }
+
+    fun removeSelectedFromAlbum() {
+        val ids = _selectedIds.value.toList()
+        if (ids.isEmpty() || _busy.value) return
+        viewModelScope.launch {
+            _busy.value = true
+            try {
+                repository.removeFromAlbum(route.id, ids)
+                dropAssets(ids.toSet())
+                _message.value = if (ids.size == 1) {
+                    "Removed from album"
+                } else {
+                    "Removed ${ids.size} photos from album"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _message.value = describeError(e)
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    fun trashSelected() {
+        val ids = _selectedIds.value.toList()
+        if (ids.isEmpty() || _busy.value) return
+        viewModelScope.launch {
+            _busy.value = true
+            try {
+                assetActions.deleteRemote(ids)
+                dropAssets(ids.toSet())
+                runCatching { timelineRepository.refresh() }
+                _message.value = if (ids.size == 1) {
+                    "Moved to Immich trash"
+                } else {
+                    "Moved ${ids.size} photos to Immich trash"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _message.value = describeError(e)
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    fun messageShown() {
+        _message.value = null
+    }
+
+    private fun dropAssets(ids: Set<String>) {
+        val loaded = _assets.value as? LoadState.Loaded ?: return
+        val remaining = loaded.value.filterNot { it.id in ids }
+        repository.putList(source, remaining)
+        _assets.value = LoadState.Loaded(remaining)
+        _selectedIds.update { it - ids }
+    }
 
     fun deleteAlbum() {
         if (_delete.value.deleting) return
