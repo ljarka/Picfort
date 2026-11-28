@@ -6,7 +6,8 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 
 | File | Purpose |
 |---|---|
-| `ui/timeline/TimelineScreen.kt` | UI: `TimelineScreen`, `TimeLineContent`, month groupings, fast scroll; `PhotoBackdrop` of the top month's first Best photo (`backdropUrlAt`, T-107); selection sheet padded above the floating tab bar |
+| `ui/timeline/TimelineScreen.kt` | UI: `TimelineScreen`, `TimeLineContent`, month groupings, fast scroll (`hazeSource`); `PhotoBackdrop` of the top month's first Best photo (`backdropUrlAt`, T-107); selection sheet padded above the floating tab bar |
+| `ui/timeline/FastScrollComponent.kt` | Draggable month pill with Haze frosted-glass surface (`hazeGlass` + `GlassStyle.regular.material3`), haptics per month |
 | `ui/timeline/TimelineSettingsScreen.kt` | Settings -> Timeline: "Hide screenshots & documents" and "Show best of the month" (T-094) switches, "Photo AI for my photos" (own Immich key created via `/api/api-keys`, `/photo-insights/my-library`, T-104) + Immich tag list & delete (`DELETE /api/tags/{id}`, T-092) |
 | `ui/timeline/TimelineGridRows.kt` | Timeline grid row/tile rendering; `BestOfMonthStrip` for `BestRow` (T-094) |
 | `ui/timeline/TimelineViewModel.kt` | ViewModel: layout engine, viewports, selection mode, asset actions |
@@ -18,7 +19,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `ui/image/ImageDetailsScreen.kt` | Full-screen photo/video viewer, shared element transition |
 | `ui/image/AssetDetailsSheet.kt`, `assets/AssetDetails.kt` | "Details" sheet: tag chips on top (`assetTagLabels`, T-097), then date, file, camera, place, people |
 | `ui/image/ImageDetailsViewModel.kt` | Viewer ViewModel: zoom, EXIF metadata, pushing photo to frame via `FrameSender` |
-| `collections/CollectionsScreens.kt` | Albums list (with Suggested albums row, T-098), album view, search screen (text + Immich people, T-057; All/Photos/Videos `MediaFilter`, T-071; Immich tag chips, T-090) |
+| `collections/CollectionsScreens.kt` | Albums list (with Suggested albums row & photo preview, T-098), album view, search screen (text + Immich people, T-057; All/Photos/Videos `MediaFilter`, T-071; Immich tag chips, T-090) |
 | `collections/CollectionsRepository.kt` | Album contents via `timeline/bucket?albumId`; durations text or ms (`parseSearchDuration`, T-061); `deleteAlbum` (T-070) |
 | `collections/CollectionsService.kt` | Immich albums/search API; `AlbumDto.ownerId` (albumUsers role "owner"), `canDelete(myId)`: ⋮ → "Delete album" for the owner only (photos stay) |
 | `collections/SearchPeople.kt` | `peopleRow` (first 12 in Immich's order stay put; picks from "All people" appended and scrolled to, T-060), `filterPeople` (case/accents), `PeoplePickerContent` ("All people" sheet) |
@@ -28,7 +29,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `ui/people/PeopleFilterViewModel.kt`, `PersonPhotosContent.kt` | Family carousel on Photos, photos of one person via `search/metadata` (T-052) |
 | `ui/timeline/DayPhotosRepository.kt` | `DayPhotosProvider` (bound in `TimelineBindingsModule`): photos of given days from the local copy; registers the viewer list under `source` (T-055) |
 | `memories/MemoriesModel.kt`, `MemoriesViewModel.kt`, `MemoriesScreen.kt` | Immich memories (`GET /api/memories`): sections Today/Saved/Earlier (`memorySections`), cover + thumbnails, viewer list `memory:<id>` (T-096) |
-| `cleanup/PhotoInsightsClient.kt`, `CleanupViewModel.kt`, `CleanupScreen.kt` | AI photo cleanup screen & `"Clean up (N)"` chip on Timeline backed by `/photo-insights/*` (ADR 0019, T-089) |
+| `cleanup/PhotoInsightsClient.kt`, `CleanupViewModel.kt`, `CleanupScreen.kt` | AI photo cleanup screen (Low quality, Documents, Similar bursts with AI best-shot picker) & `"Clean up (N)"` chip on Timeline backed by `/photo-insights/*` (ADR 0019, T-089) |
 | `contract/ImmichV3ContractTest.kt` | Real Immich 3.3 responses (`test/resources/immich-v3/`) read with the app's DTOs; refresh on a new major (T-062) |
 | `ui/timeline/TimelineScreenshotTest.kt` | Paparazzi snapshots: timeline layouts, empty state, album, search, details, family carousel |
 
@@ -38,7 +39,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
   at the end of the carousel; `onEditMember`/`onOpenFamily` null without a Picfort server (no way into Family settings); `scrollToDate` (T-056) scrolls once to `TimelineLayout.rowIndexOf(day)`
   (newest photo of the day, or its month header; flag kept in `rememberSaveable`)
 - `ImageDetailsScreen(sharedTransitionScope, animatedVisibilityScope, onDismissRequest, assetId, assetType, imageIndex, frameSettingsDialog)`
-- `AlbumsScreen(onAlbumClick, onBack)`
+- `AlbumsScreen(onBack, onAlbumClick, onAssetClick)` (`onAssetClick` opens full-screen viewer from a suggested album preview)
 - `AlbumsScreen` gives `onAlbumClick(id, name, canDelete)`; `AlbumRoute(id, name, canDelete)`
 - `AlbumScreen(onBack, onAssetClick)`: closes itself after a delete; the albums list drops it (`deletedAlbums`)
 - `SearchScreen(onBack, onAssetClick)`

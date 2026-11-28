@@ -87,30 +87,24 @@ fun PersonPhotosContent(
     }
     val count = (photos as? LoadState.Loaded)?.value?.size ?: 0
     LaunchedEffect(nearEnd, count) { if (nearEnd && count > 0) onLoadMore() }
-    val header = @Composable {
-        Column {
-            PeopleFilterRow(people, onSelect, onEditMember, onOpenFamily)
-            if (photos is LoadState.Loaded && photos.value.isNotEmpty()) {
-                Text(
-                    "Photos of $name",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 8.dp),
-                )
-            }
-        }
-    }
-    if (photos is LoadState.Loaded && photos.value.isNotEmpty()) {
-        AssetGrid(
-            assets = photos.value,
-            thumbnailUrl = thumbnail,
-            onClick = { index -> onAssetClick(photos.value[index], index) },
-            modifier = modifier,
-            state = gridState,
-            header = header,
-        )
-    } else {
-        Column(modifier.fillMaxSize()) {
-            header()
+    Column(modifier.fillMaxSize()) {
+        PeopleFilterRow(people, onSelect, onEditMember, onOpenFamily)
+        if (photos is LoadState.Loaded && photos.value.isNotEmpty()) {
+            AssetGrid(
+                assets = photos.value,
+                thumbnailUrl = thumbnail,
+                onClick = { index -> onAssetClick(photos.value[index], index) },
+                modifier = Modifier.weight(1f),
+                state = gridState,
+                header = {
+                    Text(
+                        "Photos of $name",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 8.dp),
+                    )
+                },
+            )
+        } else {
             LoadStateContent(photos, onRetry, Modifier.weight(1f), {
                 it.isEmpty()
             }, "No photos of $name in your Immich yet") {}

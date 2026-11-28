@@ -88,7 +88,7 @@ internal fun TimelineList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(GRID_SPACING),
+        contentPadding = PaddingValues(top = if (header != null) 0.dp else GRID_SPACING, bottom = GRID_SPACING),
         verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
     ) {
         if (header != null) {
@@ -106,15 +106,24 @@ internal fun TimelineList(
             },
         ) { row ->
             when (row) {
-                is MonthHeaderRow -> ImagesBucketTitle(row.title)
+                is MonthHeaderRow -> Box(Modifier.padding(horizontal = GRID_SPACING)) {
+                    ImagesBucketTitle(row.title)
+                }
 
-                is BestRow -> BestOfMonthStrip(
-                    row = row,
-                    height = with(density) { row.height.toDp() },
-                    onClick = { tile -> if (!isInEditMode) onImageClick(tile.asset.id, tile.asset.type, tile.index) },
-                )
+                is BestRow -> Box(Modifier.padding(horizontal = GRID_SPACING)) {
+                    BestOfMonthStrip(
+                        row = row,
+                        height = with(density) { row.height.toDp() },
+                        onClick = { tile ->
+                            if (!isInEditMode) onImageClick(tile.asset.id, tile.asset.type, tile.index)
+                        },
+                    )
+                }
 
-                is TilesRow -> Row(horizontalArrangement = Arrangement.spacedBy(GRID_SPACING)) {
+                is TilesRow -> Row(
+                    modifier = Modifier.padding(horizontal = GRID_SPACING),
+                    horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
+                ) {
                     val height = with(density) { row.height.toDp() }
                     row.tiles.forEach { tile ->
                         val isSelected = tile.asset.id in selectedAssets

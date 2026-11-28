@@ -27,6 +27,11 @@ import com.github.ljarka.picfort.assets.AssetInfo
 import com.github.ljarka.picfort.assets.ExifInfo
 import com.github.ljarka.picfort.assets.PersonInfo
 import com.github.ljarka.picfort.assets.toDetails
+import com.github.ljarka.picfort.cleanup.AlbumSuggestionDto
+import com.github.ljarka.picfort.cleanup.CleanupContent
+import com.github.ljarka.picfort.cleanup.CleanupFilter
+import com.github.ljarka.picfort.cleanup.CleanupUi
+import com.github.ljarka.picfort.cleanup.SimilarGroupDto
 import com.github.ljarka.picfort.collections.AlbumContent
 import com.github.ljarka.picfort.collections.AlbumDeleteUi
 import com.github.ljarka.picfort.collections.AlbumDto
@@ -50,6 +55,9 @@ import com.github.ljarka.picfort.ui.people.PersonPhotosContent
 import com.github.ljarka.picfort.ui.timeline.layout.TimelineLayout
 import com.github.ljarka.picfort.ui.timeline.layout.Viewport
 import com.github.ljarka.picfort.ui.timeline.layout.layoutTimeline
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -117,40 +125,43 @@ class TimelineScreenshotTest {
                 WithSamplePhotos {
                     SharedTransitionLayout {
                         AnimatedVisibility(visible = true) {
+                            val hazeState = rememberHazeState()
                             Box(Modifier.fillMaxSize()) {
-                                com.github.ljarka.picfort.core.ui.component.PhotoBackdrop(backdropUrl)
-                                Scaffold(
-                                    containerColor = if (backdropUrl != null) {
-                                        androidx.compose.ui.graphics.Color.Transparent
-                                    } else {
-                                        MaterialTheme.colorScheme.background
-                                    },
-                                    topBar = {
-                                        TimelineAppBar(
-                                            transparent = backdropUrl != null,
-                                            scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
-                                            onSettingsClick = {},
-                                            onSearchClick = {},
-                                            onAlbumsClick = {},
+                                Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
+                                    com.github.ljarka.picfort.core.ui.component.PhotoBackdrop(backdropUrl)
+                                    Scaffold(
+                                        containerColor = if (backdropUrl != null) {
+                                            androidx.compose.ui.graphics.Color.Transparent
+                                        } else {
+                                            MaterialTheme.colorScheme.background
+                                        },
+                                        topBar = {
+                                            TimelineAppBar(
+                                                transparent = backdropUrl != null,
+                                                scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
+                                                onSettingsClick = {},
+                                                onSearchClick = {},
+                                                onAlbumsClick = {},
+                                            )
+                                        },
+                                    ) { padding ->
+                                        TimeLineContent(
+                                            viewModel = FakeGrid(),
+                                            state = state,
+                                            listState = rememberLazyListState(),
+                                            onImageClick = { _, _, _ -> },
+                                            onExpandMenuRequest = {},
+                                            onCollapseMenuRequest = {},
+                                            sharedTransitionScope = this@SharedTransitionLayout,
+                                            animatedVisibilityScope = this@AnimatedVisibility,
+                                            modifier = Modifier.padding(padding),
+                                            account = account,
+                                            syncLines = syncLines,
+                                            header = header,
                                         )
-                                    },
-                                ) { padding ->
-                                    TimeLineContent(
-                                        viewModel = FakeGrid(),
-                                        state = state,
-                                        listState = rememberLazyListState(),
-                                        onImageClick = { _, _, _ -> },
-                                        onExpandMenuRequest = {},
-                                        onCollapseMenuRequest = {},
-                                        sharedTransitionScope = this@SharedTransitionLayout,
-                                        animatedVisibilityScope = this@AnimatedVisibility,
-                                        modifier = Modifier.padding(padding),
-                                        account = account,
-                                        syncLines = syncLines,
-                                        header = header,
-                                    )
+                                    }
                                 }
-                                FastScroll(state, withHeader = header != null)
+                                FastScroll(state, withHeader = header != null, hazeState = hazeState)
                                 overlay()
                             }
                         }
@@ -161,7 +172,7 @@ class TimelineScreenshotTest {
     }
 
     @Composable
-    private fun FastScroll(state: TimelineState, withHeader: Boolean = false) {
+    private fun FastScroll(state: TimelineState, withHeader: Boolean = false, hazeState: HazeState? = null) {
         val months = state.layout?.months.orEmpty()
         if (months.isNotEmpty()) {
             FastScrollComponent(
@@ -169,6 +180,7 @@ class TimelineScreenshotTest {
                 listState = rememberLazyListState(),
                 firstRowIndex = if (withHeader) 1 else 0,
                 extraTop = if (withHeader) 104.dp else 0.dp,
+                hazeState = hazeState,
             )
         }
     }
@@ -213,6 +225,61 @@ class TimelineScreenshotTest {
             "Garden" to 23,
         ).mapIndexed { i, (name, count) -> AlbumDto("album-$i", name, "cover-$i", count) }
         AlbumsContent(albums = LoadState.Loaded(albums), thumbnail = { it.albumThumbnailAssetId })
+    }
+
+    @Test
+    fun suggested_album_preview() = snap {
+        val suggestion = AlbumSuggestionDto(
+            clusterKey = "2026-02-14..2026-02-16|zakopane",
+            title = "Winter in Zakopane",
+            subtitle = "18 photos · Feb 14–16",
+            coverAssetId = "asset-1",
+            assetIds = (1..18).map { "asset-$it" },
+        )
+        AlbumsContent(
+            albums = LoadState.Loaded(emptyList()),
+            thumbnail = { null },
+            suggestions = listOf(suggestion),
+            suggestionThumbnail = { it },
+            initialPreviewKey = suggestion.clusterKey,
+        )
+    }
+
+    @Test
+    fun cleanup_similar() = snap {
+        val g1 = SimilarGroupDto(
+            groupKey = "g1",
+            assetIds = listOf("asset-1", "asset-2", "asset-3"),
+            bestAssetId = "asset-2",
+            reason = "Sharpest focus, everyone smiling with eyes open",
+            takenAt = "2026-05-01T10:00:09Z",
+        )
+        val g2 = SimilarGroupDto(
+            groupKey = "g2",
+            assetIds = listOf("asset-4", "asset-5"),
+            bestAssetId = "asset-4",
+            reason = "Better framing and brighter lighting",
+            takenAt = "2026-04-28T16:12:04Z",
+        )
+        CleanupContent(
+            state = CleanupUi(
+                filter = CleanupFilter.Similar,
+                similarGroups = listOf(g1, g2),
+                keepByGroup = mapOf("g1" to setOf("asset-2"), "g2" to setOf("asset-4")),
+                loading = false,
+            ),
+            thumbnail = { it },
+            onBack = {},
+            onFilter = {},
+            onRefresh = {},
+            onOpenAsset = { _, _ -> },
+            onToggleSelect = {},
+            onClearSelection = {},
+            onKeep = {},
+            onTrashOne = {},
+            onTrashSelected = {},
+            onMessageShown = {},
+        )
     }
 
     @Test

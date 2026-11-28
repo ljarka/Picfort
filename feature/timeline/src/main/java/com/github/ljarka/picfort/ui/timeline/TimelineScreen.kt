@@ -106,6 +106,8 @@ import com.github.ljarka.picfort.ui.timeline.layout.Tile
 import com.github.ljarka.picfort.ui.timeline.layout.TilesRow
 import com.github.ljarka.picfort.ui.timeline.layout.TimelineLayout
 import com.github.ljarka.picfort.ui.timeline.layout.Viewport
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -261,87 +263,90 @@ fun TimelineScreen(
                 state.layout?.backdropUrlAt(firstRow.coerceAtLeast(0))
             }
         }
-        PhotoBackdrop(backdropUrl)
-        val scrollBehavior = enterAlwaysScrollBehavior()
-        BottomSheetScaffold(
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            sheetPeekHeight = 0.dp,
-            // Messages sit above the floating tab bar, not under it.
-            snackbarHost = { SnackbarHost(it, Modifier.aboveFloatingTabBar()) },
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            scaffoldState = scaffoldState,
-            sheetContent = {
-                // The sheet slides up under the floating tab bar: its actions sit above it.
-                Box(Modifier.navigationBarsPadding().aboveFloatingTabBar()) {
-                    TimelineMenuContent(
-                        selectedCount = selection.size,
-                        isBusy = isBusy,
-                        canSendToFrame = selection.size == 1 && selection.values.single().type == AssetType.REMOTE,
-                        onShare = viewModel::share,
-                        onDownload = viewModel::download,
-                        onSendToFrame = viewModel::sendToFrame,
-                        onAddToAlbum = { chooseAlbum = true },
-                        onDelete = { confirmDelete = true },
+        val hazeState = rememberHazeState()
+        Box(modifier = Modifier.fillMaxSize().hazeSource(state = hazeState)) {
+            PhotoBackdrop(backdropUrl)
+            val scrollBehavior = enterAlwaysScrollBehavior()
+            BottomSheetScaffold(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                sheetPeekHeight = 0.dp,
+                // Messages sit above the floating tab bar, not under it.
+                snackbarHost = { SnackbarHost(it, Modifier.aboveFloatingTabBar()) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                scaffoldState = scaffoldState,
+                sheetContent = {
+                    // The sheet slides up under the floating tab bar: its actions sit above it.
+                    Box(Modifier.navigationBarsPadding().aboveFloatingTabBar()) {
+                        TimelineMenuContent(
+                            selectedCount = selection.size,
+                            isBusy = isBusy,
+                            canSendToFrame = selection.size == 1 && selection.values.single().type == AssetType.REMOTE,
+                            onShare = viewModel::share,
+                            onDownload = viewModel::download,
+                            onSendToFrame = viewModel::sendToFrame,
+                            onAddToAlbum = { chooseAlbum = true },
+                            onDelete = { confirmDelete = true },
+                        )
+                    }
+                },
+                topBar = {
+                    TimelineAppBar(
+                        scrollBehavior = scrollBehavior,
+                        transparent = backdropUrl != null,
+                        onSettingsClick = onSettingsClick,
+                        onSearchClick = onSearchClick,
+                        onAlbumsClick = onAlbumsClick,
                     )
-                }
-            },
-            topBar = {
-                TimelineAppBar(
-                    scrollBehavior = scrollBehavior,
-                    transparent = backdropUrl != null,
-                    onSettingsClick = onSettingsClick,
-                    onSearchClick = onSearchClick,
-                    onAlbumsClick = onAlbumsClick,
-                )
-            },
-        ) { innerPadding ->
+                },
+            ) { innerPadding ->
 
-            if (people.selectedId != null) {
-                PersonPhotosContent(
-                    people = people,
-                    photos = personPhotos,
-                    thumbnail = peopleViewModel::thumbnail,
-                    modifier = Modifier.padding(innerPadding),
-                    onSelect = peopleViewModel::select,
-                    onEditMember = onEditMember,
-                    onOpenFamily = onOpenFamily,
-                    onRetry = { peopleViewModel.retry() },
-                    onLoadMore = peopleViewModel::loadMore,
-                    onAssetClick = { asset, index -> onPersonAssetClick(asset, index, peopleViewModel.source) },
-                )
-            } else {
-                run {
-                    val coroutineScope = rememberCoroutineScope()
-                    TimeLineContent(
-                        state = state,
-                        modifier = Modifier.padding(
-                            innerPadding,
-                        ),
-                        viewModel = viewModel,
-                        listState = listState,
-                        onImageClick = onImageClick,
-                        account = viewModel.account,
-                        onSetUpBackupClick = onSettingsClick,
-                        syncLines = syncLines,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        onExpandMenuRequest = {
-                            if (scaffoldState.bottomSheetState.currentValue != SheetValue.Expanded) {
-                                coroutineScope.launch {
-                                    scaffoldState.bottomSheetState.expand()
-                                }
-                            }
-                        },
-                        onCollapseMenuRequest = {
-                            coroutineScope.launch {
-                                scaffoldState.bottomSheetState.hide()
-                            }
-                        },
-                        header = header,
+                if (people.selectedId != null) {
+                    PersonPhotosContent(
+                        people = people,
+                        photos = personPhotos,
+                        thumbnail = peopleViewModel::thumbnail,
+                        modifier = Modifier.padding(innerPadding),
+                        onSelect = peopleViewModel::select,
+                        onEditMember = onEditMember,
+                        onOpenFamily = onOpenFamily,
+                        onRetry = { peopleViewModel.retry() },
+                        onLoadMore = peopleViewModel::loadMore,
+                        onAssetClick = { asset, index -> onPersonAssetClick(asset, index, peopleViewModel.source) },
                     )
+                } else {
+                    run {
+                        val coroutineScope = rememberCoroutineScope()
+                        TimeLineContent(
+                            state = state,
+                            modifier = Modifier.padding(
+                                innerPadding,
+                            ),
+                            viewModel = viewModel,
+                            listState = listState,
+                            onImageClick = onImageClick,
+                            account = viewModel.account,
+                            onSetUpBackupClick = onSettingsClick,
+                            syncLines = syncLines,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            onExpandMenuRequest = {
+                                if (scaffoldState.bottomSheetState.currentValue != SheetValue.Expanded) {
+                                    coroutineScope.launch {
+                                        scaffoldState.bottomSheetState.expand()
+                                    }
+                                }
+                            },
+                            onCollapseMenuRequest = {
+                                coroutineScope.launch {
+                                    scaffoldState.bottomSheetState.hide()
+                                }
+                            },
+                            header = header,
+                        )
+                    }
                 }
             }
         }
@@ -353,6 +358,7 @@ fun TimelineScreen(
                 listState = listState,
                 firstRowIndex = if (header != null) 1 else 0,
                 extraTop = if (header != null) CAROUSEL_HEIGHT else 0.dp,
+                hazeState = hazeState,
                 // At the end of the track the pill stopped under the floating tab bar, out of reach.
                 modifier = Modifier.navigationBarsPadding().aboveFloatingTabBar(),
             )
