@@ -9,7 +9,8 @@ This directory stores one implementation brief per task (`T-xxx-*.md`).
 
 ## Conventions
 
-- File naming: `T-<number>-<slug>.md`
+- File naming: `T-<number>-<slug>.md`; get the number from `./scripts/next-task-id.sh` (the
+  pre-commit hook rejects a number already in use)
 - Status values: `draft`, `ready`, `in-progress`, `done`, `closed` (dropped without being built; the task says why)
 - `ready` means an agent can implement the task without additional product decisions.
 

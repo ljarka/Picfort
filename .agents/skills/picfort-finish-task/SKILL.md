@@ -60,4 +60,5 @@ what is left in the task file.
 ## 6. Leave the next task ready
 
 If the work revealed follow-ups, add a `T-<next number>-<slug>.md` brief (status `draft` or
-`ready`, see `docs/tasks/README.md`) and a row in `docs/STATUS.md`.
+`ready`, see `docs/tasks/README.md`) and a row in `docs/STATUS.md`. Take the number from
+`./scripts/next-task-id.sh`, never by guessing: reused numbers broke T-088 and T-098.

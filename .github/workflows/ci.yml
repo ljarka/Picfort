@@ -1,9 +1,21 @@
 name: CI
 
+# Docs-only changes skip the ~10 min build (T-115). Module AGENTS.md files are not listed:
+# check-modular-boundaries.sh enforces their length. Root AGENTS.md is plain docs.
 on:
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "specs/**"
+      - "*.md"
+      - "picfort-server/API.md"
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "specs/**"
+      - "*.md"
+      - "picfort-server/API.md"
 
 concurrency:
   group: ci-${{ github.ref }}

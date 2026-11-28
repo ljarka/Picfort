@@ -4,6 +4,12 @@
 #
 # Only what is being committed is formatted: unstaged changes are set aside first and put back
 # afterwards. Violations ktlintFormat can't fix (e.g. a too long line) stop the commit.
+# Also stops a commit that adds a task file whose T-xxx number is already taken (T-115).
+
+if git --no-pager diff --name-only --cached --diff-filter=AR | grep -q '^docs/tasks/T-'; then
+    "$(git rev-parse --show-toplevel)/scripts/next-task-id.sh" --check ||
+        { echo "pre-commit: renumber the new task (./scripts/next-task-id.sh prints the next free ID)"; exit 1; }
+fi
 
 CHANGED_FILES="$(git --no-pager diff --name-status --no-color --cached | awk '$1 != "D" && $NF ~ /\.kts?$/ { print $NF }')"
 [ -z "$CHANGED_FILES" ] && exit 0
