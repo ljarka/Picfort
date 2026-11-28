@@ -216,6 +216,42 @@ class SimilarPhotosTest(unittest.TestCase):
             self.assertEqual(1, len(groups))
             self.assertEqual("old-2", groups[0]["best_asset_id"])
 
+    def test_backfill_skips_immich_once_everything_is_hashed(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = PhotoAiStore(os.path.join(d, "photo_ai.db"))
+            store.save("done-1", "m", {"category": "photo"}, owner_id=DAD, dhash="ab" * 8, taken_at="2026-04-01")
+
+            class CountingImmich(FakeBurstImmich):
+                calls = 0
+
+                def recent_images(self, page=1, size=100):
+                    CountingImmich.calls += 1
+                    return [], False
+
+            immich = CountingImmich({}, owner_id=DAD)
+            cfg = PhotoAiConfig(ollama_url="http://localhost:11434", ollama_model="gemma4")
+            worker = PhotoAiWorker(cfg, store, immich, FakeSimilarAnalyzer(), ImmichTagger(immich, enabled=False))
+
+            self.assertEqual(0, worker.backfill_dhashes())
+            self.assertEqual(0, CountingImmich.calls)
+
+    def test_backfill_failure_does_not_skip_similar_groups(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = PhotoAiStore(os.path.join(d, "photo_ai.db"))
+            immich = FakeBurstImmich({}, owner_id=DAD)
+            cfg = PhotoAiConfig(ollama_url="http://localhost:11434", ollama_model="gemma4")
+            worker = PhotoAiWorker(cfg, store, immich, FakeSimilarAnalyzer(), ImmichTagger(immich, enabled=False))
+            refreshed = []
+
+            def broken_backfill(lib=None):
+                raise ConnectionError("Immich is down")
+
+            worker.backfill_dhashes = broken_backfill
+            worker.refresh_similar_groups = lambda lib=None: refreshed.append(lib) or 0
+
+            worker.run_batch()
+            self.assertEqual(1, len(refreshed))
+
 
 if __name__ == "__main__":
     unittest.main()

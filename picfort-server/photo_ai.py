@@ -1043,6 +1043,15 @@ class PhotoAiStore(SqliteStore):
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def has_unhashed(self, owner_id: str) -> bool:
+        """Whether any analyzed camera photo of owner_id still lacks a dHash (backfill has work to do)."""
+        with closing(self.connect()) as conn:
+            row = conn.execute(
+                "SELECT 1 FROM photo_insights WHERE owner_id = ? AND category = 'photo' AND dhash = '' LIMIT 1",
+                (owner_id,),
+            ).fetchone()
+        return row is not None
+
     def unhashed_ids(self, owner_id: str, asset_ids: list[str]) -> set[str]:
         """Analyzed camera photos for owner_id that still lack dhash or taken_at."""
         if not asset_ids:
@@ -1590,7 +1599,10 @@ class PhotoAiWorker:
                 analyzed += 1
             if lib.user_id:
                 self.store.set_library_error(lib.user_id, errors[-1] if errors else "")
-            self.backfill_dhashes(lib)
+            try:
+                self.backfill_dhashes(lib)
+            except Exception as e:  # never let the backfill cost this cycle its Similar groups or albums
+                log.warning("dHash backfill failed (%s library): %s", lib.name or lib.key, e)
             self.refresh_similar_groups(lib)
             today = self.now().date().isoformat()
             if self.store.last_album_scan_date() != today:
@@ -1676,6 +1688,8 @@ class PhotoAiWorker:
         owner_id = lib.user_id or self.server_user_id() or ""
         if not owner_id or not hasattr(lib.immich, "preview_bytes"):
             return 0
+        if not self.store.has_unhashed(owner_id):
+            return 0  # everything already hashed: don't page through Immich every cycle
         filled = 0
         page = self.store.dhash_scan_page(lib.key)
         scanned = 0
