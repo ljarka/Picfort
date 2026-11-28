@@ -1,6 +1,8 @@
 """Optional Ollama Vision-LLM photo insights, Immich ai/* tagging, and cleanup store (ADR 0019, T-089)."""
 
 import base64
+import hashlib
+import io
 import json
 import logging
 import os
@@ -11,6 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 import requests
+from PIL import Image
 
 from store import SqliteStore, utc_now
 
@@ -27,6 +30,147 @@ ALBUM_NAME_SCHEMA = {
 
 ALBUM_MIN_PHOTOS = 12
 ALBUM_MAX_GAP_DAYS = 3
+
+SIMILAR_MAX_GAP_SECONDS = 180
+SIMILAR_MAX_DHASH_DIST = 14
+SIMILAR_MAX_GROUP_SIZE = 6
+
+SIMILAR_PICK_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "same_moment": {"type": "boolean"},
+        "best_index": {"type": "integer", "minimum": 0},
+        "reason": {"type": "string"},
+    },
+    "required": ["same_moment", "best_index", "reason"],
+}
+
+
+def compute_dhash(image_bytes: bytes) -> str:
+    """64-bit difference hash (16 hex chars) for fast near-duplicate detection; '' on unreadable bytes."""
+    if not image_bytes:
+        return ""
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            gray = img.convert("L").resize((9, 8), Image.Resampling.LANCZOS)
+            pixels = gray.tobytes()
+    except Exception:
+        return ""
+    bits = 0
+    for y in range(8):
+        row = y * 9
+        for x in range(8):
+            bits = (bits << 1) | (1 if pixels[row + x] > pixels[row + x + 1] else 0)
+    return f"{bits:016x}"
+
+
+def dhash_distance(a: str, b: str) -> int:
+    """Hamming distance (0..64) between two 16-char hex dHashes; 64 if either is invalid."""
+    if not a or not b or len(a) != 16 or len(b) != 16:
+        return 64
+    try:
+        return (int(a, 16) ^ int(b, 16)).bit_count()
+    except ValueError:
+        return 64
+
+
+def downscale_for_compare(image_bytes: bytes, max_side: int = 512) -> bytes:
+    """Resize a preview to max_side px JPEG for fast multi-image Vision-LLM comparison."""
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            rgb = img.convert("RGB")
+            rgb.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            rgb.save(out, format="JPEG", quality=80)
+            return out.getvalue()
+    except Exception:
+        return image_bytes
+
+
+def _parse_iso_timestamp(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _similar_group_key(owner_id: str, asset_ids: list[str]) -> str:
+    raw = f"{owner_id}:{','.join(sorted(asset_ids))}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def _fallback_best_asset(rows: list[dict]) -> str:
+    """Deterministic best-shot pick from stored photo_insights when Ollama comparison is unavailable."""
+    def score(r: dict):
+        issues = r.get("issues")
+        if isinstance(issues, str):
+            try:
+                issues = json.loads(issues)
+            except ValueError:
+                issues = []
+        return (
+            1 if r.get("frame_worthy") else 0,
+            int(r.get("quality") or 3),
+            -len(issues or ()),
+        )
+
+    return max(rows, key=score)["asset_id"]
+
+
+def cluster_similar_photos(
+    rows: list[dict],
+    max_gap_seconds: int = SIMILAR_MAX_GAP_SECONDS,
+    max_dhash_dist: int = SIMILAR_MAX_DHASH_DIST,
+    max_group_size: int = SIMILAR_MAX_GROUP_SIZE,
+) -> list[dict]:
+    """Group consecutive photos taken close in time with similar perceptual hashes into burst groups."""
+    parsed: list[tuple[datetime, dict]] = []
+    for r in rows:
+        ts = _parse_iso_timestamp(r.get("taken_at"))
+        if ts is None or not r.get("dhash") or not r.get("asset_id"):
+            continue
+        parsed.append((ts, r))
+    parsed.sort(key=lambda x: (x[0], x[1]["asset_id"]))
+
+    groups: list[list[tuple[datetime, dict]]] = []
+    cur: list[tuple[datetime, dict]] = []
+
+    def flush():
+        if len(cur) >= 2:
+            for i in range(0, len(cur), max_group_size):
+                chunk = cur[i:i + max_group_size]
+                if len(chunk) >= 2:
+                    groups.append(chunk)
+
+    for ts, row in parsed:
+        if cur:
+            prev_ts, prev_row = cur[-1]
+            gap = abs((ts - prev_ts).total_seconds())
+            dist = dhash_distance(prev_row["dhash"], row["dhash"])
+            anchor_dist = dhash_distance(cur[0][1]["dhash"], row["dhash"])
+            if gap <= max_gap_seconds and (dist <= max_dhash_dist or anchor_dist <= max_dhash_dist):
+                cur.append((ts, row))
+                continue
+        flush()
+        cur = [(ts, row)]
+    flush()
+
+    result = []
+    for g in groups:
+        items = [r for _, r in g]
+        owner_id = items[0].get("owner_id") or ""
+        asset_ids = [r["asset_id"] for r in items]
+        result.append({
+            "group_key": _similar_group_key(owner_id, asset_ids),
+            "owner_id": owner_id,
+            "asset_ids": asset_ids,
+            "rows": items,
+            "taken_at": items[-1]["taken_at"],
+        })
+    result.sort(key=lambda g: g["taken_at"], reverse=True)
+    return result
 
 
 def _parse_iso_day(value: str | None) -> date | None:
@@ -256,7 +400,7 @@ def in_active_hours(window: tuple[int, int] | None, now: datetime) -> bool:
 
 
 class PhotoAiStore(SqliteStore):
-    SCHEMA_VERSION = 6
+    SCHEMA_VERSION = 7
     NAME = "photo_ai"
     MIGRATIONS = {
         1: ["ALTER TABLE photo_insights ADD COLUMN is_sensitive INTEGER NOT NULL DEFAULT 0"],
@@ -301,6 +445,21 @@ class PhotoAiStore(SqliteStore):
             "ALTER TABLE album_suggestions ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''",
             "CREATE INDEX idx_album_suggestions_owner ON album_suggestions(owner_id, status, end_date DESC)",
         ],
+        6: [
+            "ALTER TABLE photo_insights ADD COLUMN dhash TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE photo_insights ADD COLUMN taken_at TEXT NOT NULL DEFAULT ''",
+            """CREATE TABLE similar_groups (
+                group_key     TEXT PRIMARY KEY,
+                owner_id      TEXT NOT NULL DEFAULT '',
+                asset_ids     TEXT NOT NULL,
+                best_asset_id TEXT NOT NULL,
+                reason        TEXT NOT NULL DEFAULT '',
+                taken_at      TEXT NOT NULL DEFAULT '',
+                status        TEXT NOT NULL DEFAULT 'pending',
+                created_at    TEXT NOT NULL
+            )""",
+            "CREATE INDEX idx_similar_groups_owner ON similar_groups(owner_id, status, taken_at DESC)",
+        ],
     }
     SCHEMA = """
     CREATE TABLE photo_insights (
@@ -318,7 +477,9 @@ class PhotoAiStore(SqliteStore):
         dismissed         INTEGER NOT NULL DEFAULT 0,
         tags_applied      TEXT NOT NULL DEFAULT '[]',
         analyzed_at       TEXT NOT NULL,
-        owner_id          TEXT NOT NULL DEFAULT ''
+        owner_id          TEXT NOT NULL DEFAULT '',
+        dhash             TEXT NOT NULL DEFAULT '',
+        taken_at          TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX idx_photo_insights_cleanup ON photo_insights(cleanup_candidate, dismissed, quality);
     CREATE INDEX idx_photo_insights_owner ON photo_insights(owner_id);
@@ -358,10 +519,22 @@ class PhotoAiStore(SqliteStore):
     );
     CREATE INDEX idx_album_suggestions_status ON album_suggestions(status, end_date DESC);
     CREATE INDEX idx_album_suggestions_owner ON album_suggestions(owner_id, status, end_date DESC);
+    -- Near-duplicate burst groups with AI-selected best shot.
+    CREATE TABLE similar_groups (
+        group_key     TEXT PRIMARY KEY,
+        owner_id      TEXT NOT NULL DEFAULT '',
+        asset_ids     TEXT NOT NULL,
+        best_asset_id TEXT NOT NULL,
+        reason        TEXT NOT NULL DEFAULT '',
+        taken_at      TEXT NOT NULL DEFAULT '',
+        status        TEXT NOT NULL DEFAULT 'pending',
+        created_at    TEXT NOT NULL
+    );
+    CREATE INDEX idx_similar_groups_owner ON similar_groups(owner_id, status, taken_at DESC);
     """
 
     def save(self, asset_id: str, model: str, insight: dict, tags_applied: list[str] | None = None,
-             owner_id: str = ""):
+             owner_id: str = "", dhash: str = "", taken_at: str = ""):
         now = self.clock()
         issues = [i for i in (insight.get("issues") or []) if i in ISSUES]
         category = insight.get("category", "photo")
@@ -376,8 +549,9 @@ class PhotoAiStore(SqliteStore):
                 """
                 INSERT INTO photo_insights (
                     asset_id, model, scene, category, is_nature, is_sensitive, quality, issues,
-                    frame_worthy, cleanup_candidate, cleanup_reason, dismissed, tags_applied, analyzed_at, owner_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+                    frame_worthy, cleanup_candidate, cleanup_reason, dismissed, tags_applied,
+                    analyzed_at, owner_id, dhash, taken_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
                 ON CONFLICT(asset_id) DO UPDATE SET
                     model = excluded.model,
                     scene = excluded.scene,
@@ -391,7 +565,9 @@ class PhotoAiStore(SqliteStore):
                     cleanup_reason = excluded.cleanup_reason,
                     tags_applied = excluded.tags_applied,
                     analyzed_at = excluded.analyzed_at,
-                    owner_id = CASE WHEN excluded.owner_id != '' THEN excluded.owner_id ELSE owner_id END
+                    owner_id = CASE WHEN excluded.owner_id != '' THEN excluded.owner_id ELSE owner_id END,
+                    dhash = CASE WHEN excluded.dhash != '' THEN excluded.dhash ELSE dhash END,
+                    taken_at = CASE WHEN excluded.taken_at != '' THEN excluded.taken_at ELSE taken_at END
                 """,
                 (
                     asset_id,
@@ -408,6 +584,8 @@ class PhotoAiStore(SqliteStore):
                     json.dumps(list(tags_applied or ())),
                     now,
                     owner_id or "",
+                    dhash or "",
+                    taken_at or "",
                 ),
             )
             conn.execute("DELETE FROM photo_failures WHERE asset_id = ?", (asset_id,))
@@ -760,14 +938,27 @@ class PhotoAiStore(SqliteStore):
                 rows = conn.execute("SELECT cluster_key FROM album_suggestions").fetchall()
         return {r["cluster_key"] for r in rows}
 
+    def claim_unowned_album_suggestions(self, owner_id: str) -> int:
+        """Assigns legacy pre-T-108 album suggestions (owner_id = '') to the server's Immich user."""
+        if not owner_id:
+            return 0
+        with closing(self.connect()) as conn, conn:
+            cur = conn.execute(
+                "UPDATE album_suggestions SET owner_id = ? WHERE owner_id = ''",
+                (owner_id,),
+            )
+            return cur.rowcount
+
     def save_album_suggestion(self, cluster: dict, title: str, cover_asset_id: str, owner_id: str = ""):
         with closing(self.connect()) as conn, conn:
             conn.execute(
                 """
-                INSERT OR IGNORE INTO album_suggestions (
+                INSERT INTO album_suggestions (
                     cluster_key, title, subtitle, cover_asset_id, asset_ids,
                     start_date, end_date, city, country, status, created_at, owner_id
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+                ON CONFLICT(cluster_key) DO UPDATE SET owner_id = excluded.owner_id
+                WHERE album_suggestions.owner_id = '' AND excluded.owner_id != ''
                 """,
                 (
                     cluster["cluster_key"],
@@ -836,6 +1027,130 @@ class PhotoAiStore(SqliteStore):
                     (status, cluster_key),
                 )
             return cur.rowcount > 0
+
+    def recent_hashed_photos(self, owner_id: str, limit: int = 1000) -> list[dict]:
+        """Recent camera photos with dHash + taken_at for near-duplicate burst detection."""
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                """
+                SELECT asset_id, owner_id, dhash, taken_at, quality, issues, frame_worthy, scene
+                FROM photo_insights
+                WHERE owner_id = ? AND category = 'photo' AND dhash != '' AND taken_at != ''
+                ORDER BY taken_at DESC
+                LIMIT ?
+                """,
+                (owner_id, max(1, min(5000, int(limit)))),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def known_similar_group_keys(self, owner_id: str) -> set[str]:
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                "SELECT group_key FROM similar_groups WHERE owner_id = ?",
+                (owner_id,),
+            ).fetchall()
+        return {r["group_key"] for r in rows}
+
+    def save_similar_group(
+        self,
+        group_key: str,
+        owner_id: str,
+        asset_ids: list[str],
+        best_asset_id: str,
+        reason: str = "",
+        taken_at: str = "",
+        status: str = "pending",
+    ) -> None:
+        with closing(self.connect()) as conn, conn:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO similar_groups (
+                    group_key, owner_id, asset_ids, best_asset_id, reason, taken_at, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    group_key,
+                    owner_id or "",
+                    json.dumps(list(asset_ids)),
+                    best_asset_id,
+                    str(reason or "")[:160],
+                    taken_at or "",
+                    status,
+                    self.clock(),
+                ),
+            )
+
+    def list_similar_groups(self, owner_id: str, limit: int = 50) -> list[dict]:
+        limit = max(1, min(100, int(limit)))
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                """
+                SELECT group_key, asset_ids, best_asset_id, reason, taken_at
+                FROM similar_groups
+                WHERE owner_id = ? AND status = 'pending'
+                ORDER BY taken_at DESC
+                LIMIT ?
+                """,
+                (owner_id, limit),
+            ).fetchall()
+        return [
+            {
+                "group_key": r["group_key"],
+                "asset_ids": json.loads(r["asset_ids"] or "[]"),
+                "best_asset_id": r["best_asset_id"],
+                "reason": r["reason"],
+                "taken_at": r["taken_at"],
+            }
+            for r in rows
+        ]
+
+    def similar_group_owner(self, group_key: str) -> str | None:
+        with closing(self.connect()) as conn:
+            row = conn.execute(
+                "SELECT owner_id FROM similar_groups WHERE group_key = ?",
+                (group_key,),
+            ).fetchone()
+        return row["owner_id"] if row else None
+
+    def set_similar_group_status(self, group_key: str, status: str, owner_id: str | None = None) -> bool:
+        with closing(self.connect()) as conn, conn:
+            if owner_id is not None:
+                cur = conn.execute(
+                    "UPDATE similar_groups SET status = ? WHERE group_key = ? AND owner_id = ?",
+                    (status, group_key, owner_id),
+                )
+            else:
+                cur = conn.execute(
+                    "UPDATE similar_groups SET status = ? WHERE group_key = ?",
+                    (status, group_key),
+                )
+            return cur.rowcount > 0
+
+    def remove_asset_from_similar_groups(self, asset_id: str) -> int:
+        """Prunes a deleted asset from pending similar groups; resolves groups left with < 2 photos."""
+        updated = 0
+        with closing(self.connect()) as conn, conn:
+            rows = conn.execute(
+                "SELECT group_key, asset_ids, best_asset_id FROM similar_groups WHERE status = 'pending'"
+            ).fetchall()
+            for r in rows:
+                ids = json.loads(r["asset_ids"] or "[]")
+                if asset_id not in ids:
+                    continue
+                remaining = [aid for aid in ids if aid != asset_id]
+                if len(remaining) < 2:
+                    conn.execute(
+                        "UPDATE similar_groups SET asset_ids = ?, status = 'resolved' WHERE group_key = ?",
+                        (json.dumps(remaining), r["group_key"]),
+                    )
+                else:
+                    best = r["best_asset_id"] if r["best_asset_id"] in remaining else remaining[0]
+                    conn.execute(
+                        "UPDATE similar_groups SET asset_ids = ?, best_asset_id = ? WHERE group_key = ?",
+                        (json.dumps(remaining), best, r["group_key"]),
+                    )
+                updated += 1
+        return updated
 
     def scenes_for(self, asset_ids: list[str], limit: int = 10) -> list[str]:
         if not asset_ids:
@@ -928,6 +1243,37 @@ class OllamaAnalyzer:
         r.raise_for_status()
         parsed = json.loads(r.json()["message"]["content"])
         return str(parsed.get("title") or "").strip(), bool(parsed.get("worth_album", True))
+
+    def pick_best_similar(self, previews: list[bytes], meta: list[dict] | None = None) -> tuple[bool, int, str]:
+        """Compare 2..6 near-duplicate burst photos in one multi-image call and pick the best shot."""
+        encoded = [base64.b64encode(downscale_for_compare(p)).decode("ascii") for p in previews]
+        prompt = (
+            f"You are shown {len(encoded)} family photos taken moments apart, indexed 0 to {len(encoded) - 1} in order. "
+            "First decide if they are near-duplicate variants of the same shot/moment (same_moment=true) "
+            "or genuinely different scenes/moments that should all be kept separately (same_moment=false). "
+            "If same_moment is true, pick best_index (0-based): prefer sharp focus, open eyes, genuine smiles, "
+            "better framing, and no cut-off faces. "
+            "Give a short, helpful reason (<= 100 chars) explaining why that shot is best."
+        )
+        r = requests.post(
+            f"{self.base_url}/api/chat",
+            json={
+                "model": self.model,
+                "stream": False,
+                "think": False,
+                "format": SIMILAR_PICK_SCHEMA,
+                "messages": [{"role": "user", "content": prompt, "images": encoded}],
+            },
+            timeout=self.timeout,
+        )
+        r.raise_for_status()
+        parsed = json.loads(r.json()["message"]["content"])
+        same_moment = bool(parsed.get("same_moment", False))
+        idx = int(parsed.get("best_index", 0))
+        if idx < 0 or idx >= len(encoded):
+            idx = 0
+        reason = str(parsed.get("reason") or "").strip()[:160]
+        return same_moment, idx, reason
 
 
 class ImmichTagger:
@@ -1173,11 +1519,12 @@ class PhotoAiWorker:
             if lib.user_id:
                 self._tag_backlog(lib)
             todo = self._pick_unanalyzed(self.config.batch_size, lib)
-            for asset_id, owner_id in todo:
+            for asset_id, owner_id, taken_at in todo:
                 if self._stop.is_set():
                     break
                 try:
                     preview = lib.immich.preview_bytes(asset_id)
+                    dhash = compute_dhash(preview)
                     insight = self.analyzer.analyze(preview)
                     tags = tags_for_insight(insight)
                 except (requests.ConnectionError, requests.Timeout):
@@ -1189,10 +1536,14 @@ class PhotoAiWorker:
                     errors.append(f"{asset_id}: {e}")
                     continue
                 applied = self._tagger_for(owner_id, libs).apply(asset_id, tags)
-                self.store.save(asset_id, self.config.ollama_model, insight, applied, owner_id=owner_id)
+                self.store.save(
+                    asset_id, self.config.ollama_model, insight, applied,
+                    owner_id=owner_id, dhash=dhash, taken_at=taken_at,
+                )
                 analyzed += 1
             if lib.user_id:
                 self.store.set_library_error(lib.user_id, errors[-1] if errors else "")
+            self.refresh_similar_groups(lib)
             today = self.now().date().isoformat()
             if self.store.last_album_scan_date() != today:
                 self.refresh_album_suggestions()
@@ -1239,6 +1590,8 @@ class PhotoAiWorker:
         if not hasattr(self.immich, "unassigned_images"):
             return 0
         owner_id = self.server_user_id() or ""
+        if owner_id:
+            self.store.claim_unowned_album_suggestions(owner_id)
         items: list[dict] = []
         for page in range(1, max_pages + 1):
             batch, has_next = self.immich.unassigned_images(page=page, size=100)
@@ -1269,17 +1622,61 @@ class PhotoAiWorker:
             added += 1
         return added
 
-    def _pick_unanalyzed(self, limit: int, lib: Library | None = None) -> list[tuple[str, str]]:
-        """(asset_id, owner_id) to analyze. Newest page first (fresh uploads), then a deep scan
+    def refresh_similar_groups(self, lib: Library | None = None, max_new: int = 10) -> int:
+        """Detect near-duplicate bursts for one library and pick each group's best shot via Vision LLM."""
+        lib = lib or Library(SERVER_LIBRARY, self.immich, self.tagger)
+        owner_id = lib.user_id or self.server_user_id() or ""
+        if not owner_id:
+            return 0
+        rows = self.store.recent_hashed_photos(owner_id)
+        if len(rows) < 2:
+            return 0
+        groups = cluster_similar_photos(rows)
+        known = self.store.known_similar_group_keys(owner_id)
+        added = 0
+        for group in groups:
+            if self._stop.is_set() or added >= max_new:
+                break
+            if group["group_key"] in known:
+                continue
+            asset_ids = group["asset_ids"]
+            same_moment = True
+            best_asset_id = _fallback_best_asset(group["rows"])
+            reason = "Highest photo quality in this burst"
+            if hasattr(self.analyzer, "pick_best_similar") and hasattr(lib.immich, "preview_bytes"):
+                try:
+                    previews = [lib.immich.preview_bytes(aid) for aid in asset_ids]
+                    same_moment, best_idx, ai_reason = self.analyzer.pick_best_similar(previews, group["rows"])
+                    best_asset_id = asset_ids[best_idx]
+                    if ai_reason:
+                        reason = ai_reason
+                except Exception as e:
+                    log.warning("Similar-photo AI comparison failed for %s: %s", group["group_key"], e)
+            self.store.save_similar_group(
+                group_key=group["group_key"],
+                owner_id=owner_id,
+                asset_ids=asset_ids,
+                best_asset_id=best_asset_id,
+                reason=reason if same_moment else "",
+                taken_at=group["taken_at"],
+                status="pending" if same_moment else "not_similar",
+            )
+            if same_moment:
+                added += 1
+        return added
+
+    def _pick_unanalyzed(self, limit: int, lib: Library | None = None) -> list[tuple[str, str, str]]:
+        """(asset_id, owner_id, taken_at) to analyze. Newest page first (fresh uploads), then a deep scan
         resumed from the stored page, so libraries larger than MAX_SCAN_PAGES pages are covered
         over several batches (T-093). A member library only takes that member's assets (T-104)."""
         lib = lib or Library(SERVER_LIBRARY, self.immich, self.tagger)
-        chosen: list[tuple[str, str]] = []
+        chosen: list[tuple[str, str, str]] = []
         chosen_ids: set[str] = set()
 
         def take(page: int) -> bool:
             items, has_next = lib.immich.recent_images(page=page, size=100)
             owners = {a["id"]: a.get("ownerId") or "" for a in items if "id" in a}
+            taken = {a["id"]: (a.get("localDateTime") or a.get("fileCreatedAt") or "") for a in items if "id" in a}
             if lib.user_id:
                 owners = {aid: o for aid, o in owners.items() if o == lib.user_id}
             ids = list(owners)
@@ -1290,7 +1687,7 @@ class PhotoAiWorker:
                 if len(chosen) >= limit:
                     break
                 if aid not in seen and aid not in chosen_ids:
-                    chosen.append((aid, owners[aid]))
+                    chosen.append((aid, owners[aid], taken.get(aid, "")))
                     chosen_ids.add(aid)
             return has_next and bool(items)
 

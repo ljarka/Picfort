@@ -1094,10 +1094,43 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
         if owner is not None and owner != g.user.id:
             return error("Only the photo owner can delete this item", 403)
         store.delete(asset_id)
+        store.remove_asset_from_similar_groups(asset_id)
         return "", 204
+
+    @app.route("/photo-insights/similar", methods=["GET"])
+    def photo_insights_similar():
+        try:
+            limit = int(request.args.get("limit", "50"))
+        except ValueError:
+            return error("limit must be an integer", 400)
+        return jsonify(items=store.list_similar_groups(owner_id=g.user.id, limit=limit))
+
+    @app.route("/photo-insights/similar/<group_key>/dismiss", methods=["POST"])
+    def photo_insights_dismiss_similar(group_key):
+        owner = store.similar_group_owner(group_key)
+        if owner is None:
+            return error("Similar group not found", 404)
+        if owner != g.user.id:
+            return error("Only the owner can dismiss this group", 403)
+        store.set_similar_group_status(group_key, "dismissed", owner_id=g.user.id)
+        return jsonify(status="dismissed", group_key=group_key)
+
+    @app.route("/photo-insights/similar/<group_key>/resolve", methods=["POST"])
+    def photo_insights_resolve_similar(group_key):
+        owner = store.similar_group_owner(group_key)
+        if owner is None:
+            return error("Similar group not found", 404)
+        if owner != g.user.id:
+            return error("Only the owner can update this group", 403)
+        store.set_similar_group_status(group_key, "resolved", owner_id=g.user.id)
+        return jsonify(status="resolved", group_key=group_key)
 
     @app.route("/photo-insights/album-suggestions", methods=["GET"])
     def photo_insights_album_suggestions():
+        if worker is not None:
+            server_uid = worker.server_user_id()
+            if server_uid:
+                store.claim_unowned_album_suggestions(server_uid)
         return jsonify(items=store.list_album_suggestions(owner_id=g.user.id))
 
     @app.route("/photo-insights/album-suggestions/<path:cluster_key>/dismiss", methods=["POST"])

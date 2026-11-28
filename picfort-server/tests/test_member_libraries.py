@@ -159,6 +159,9 @@ class MemberLibrariesTest(unittest.TestCase):
             ALTER TABLE photo_insights DROP COLUMN owner_id;
             DROP INDEX idx_album_suggestions_owner;
             ALTER TABLE album_suggestions DROP COLUMN owner_id;
+            DROP TABLE similar_groups;
+            ALTER TABLE photo_insights DROP COLUMN dhash;
+            ALTER TABLE photo_insights DROP COLUMN taken_at;
             INSERT INTO photo_insights (asset_id, model, analyzed_at) VALUES ('a', 'm', '2026-11-28T00:00:00Z');
             PRAGMA user_version = 4;
         """)
@@ -276,6 +279,19 @@ class MemberLibrariesTest(unittest.TestCase):
         self.assertEqual(200, mom_client.post(f"/photo-insights/album-suggestions/{mom_cluster['cluster_key']}/dismiss").status_code)
         self.assertEqual([], dad_client.get("/photo-insights/album-suggestions").get_json()["items"])
         self.assertEqual([], mom_client.get("/photo-insights/album-suggestions").get_json()["items"])
+
+        # Legacy unowned suggestion (pre-T-108) is claimed on read by the server owner (DAD), never leaked to MOM.
+        legacy_cluster = {
+            "cluster_key": "2026-01-10..2026-01-12|krakow",
+            "fallback_title": "Krakow",
+            "subtitle": "14 photos",
+            "asset_ids": ["l1", "l2"],
+            "start_date": "2026-01-10",
+            "end_date": "2026-01-12",
+        }
+        self.store.save_album_suggestion(legacy_cluster, "Legacy Krakow", "l1", owner_id="")
+        self.assertEqual([], mom_client.get("/photo-insights/album-suggestions").get_json()["items"])
+        self.assertEqual(["Legacy Krakow"], [s["title"] for s in dad_client.get("/photo-insights/album-suggestions").get_json()["items"]])
 
     def test_frame_worthy_ids_and_picker_exclude_private_member_libraries(self):
         from datetime import date

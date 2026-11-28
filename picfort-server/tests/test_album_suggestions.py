@@ -85,6 +85,45 @@ class AlbumSuggestionsTest(unittest.TestCase):
             self.assertEqual(0, worker.refresh_album_suggestions())
             self.assertEqual(1, analyzer.calls)
 
+    def test_legacy_unowned_suggestions_are_claimed_by_server_user(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = PhotoAiStore(os.path.join(d, "photo_ai.db"))
+            items = [_photo(i, "2026-02-14", city="Zakopane", country="Poland") for i in range(12)]
+            clusters = cluster_album_candidates(items, min_photos=12)
+            # Pre-T-108 row stored with empty owner_id.
+            store.save_album_suggestion(clusters[0], "Winter in Zakopane", "id-0", owner_id="")
+            self.assertEqual([], store.list_album_suggestions(owner_id="dad-id"))
+
+            immich = FakeImmichUnassigned(items)
+            immich.me = lambda: {"id": "dad-id", "name": "Dad"}
+            analyzer = FakeAlbumAnalyzer("Duplicate", worth=True)
+            cfg = PhotoAiConfig(ollama_url="http://localhost:11434", ollama_model="gemma4:31b-mlx")
+            worker = PhotoAiWorker(cfg, store, immich, analyzer, ImmichTagger(immich, enabled=False),
+                                   now=lambda: datetime(2026, 2, 20, 23, 0))
+
+            # Refresh claims the legacy row instead of wasting an Ollama call or dropping it on PK conflict.
+            self.assertEqual(0, worker.refresh_album_suggestions())
+            self.assertEqual(0, analyzer.calls)
+            suggestions = store.list_album_suggestions(owner_id="dad-id")
+            self.assertEqual(["Winter in Zakopane"], [s["title"] for s in suggestions])
+
+    def test_save_album_suggestion_claims_unowned_row_without_resetting_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = PhotoAiStore(os.path.join(d, "photo_ai.db"))
+            cluster = {
+                "cluster_key": "2026-02-14..2026-02-16|zakopane",
+                "fallback_title": "Zakopane",
+                "subtitle": "12 photos",
+                "asset_ids": ["id-0"],
+                "start_date": "2026-02-14",
+                "end_date": "2026-02-16",
+            }
+            store.save_album_suggestion(cluster, "Old title", "id-0", owner_id="")
+            store.set_album_suggestion_status(cluster["cluster_key"], "dismissed")
+            store.save_album_suggestion(cluster, "New title", "id-0", owner_id="dad-id")
+            self.assertEqual("dad-id", store.album_suggestion_owner(cluster["cluster_key"]))
+            self.assertEqual([], store.list_album_suggestions(owner_id="dad-id"))
+
 
 if __name__ == "__main__":
     unittest.main()

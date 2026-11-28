@@ -57,6 +57,9 @@ class MigrationTests(unittest.TestCase):
                 """
                 DROP INDEX idx_album_suggestions_owner;
                 ALTER TABLE album_suggestions DROP COLUMN owner_id;
+                DROP TABLE similar_groups;
+                ALTER TABLE photo_insights DROP COLUMN dhash;
+                ALTER TABLE photo_insights DROP COLUMN taken_at;
                 INSERT INTO album_suggestions (
                     cluster_key, title, subtitle, cover_asset_id, asset_ids,
                     start_date, end_date, city, country, status, created_at
