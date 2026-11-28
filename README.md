@@ -162,18 +162,6 @@ Push a version tag and the [release workflow](.github/workflows/release.yml) tes
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
-One-time setup: create a signing key and store it as repository secrets. **Keep the keystore and passwords safe**: updates must be signed with the same key.
-
-```bash
-keytool -genkeypair -keystore picfort-release.jks -alias picfort -keyalg RSA -keysize 4096 -validity 10000
-gh secret set PICFORT_KEYSTORE_BASE64 < <(base64 -i picfort-release.jks)
-gh secret set PICFORT_KEYSTORE_PASSWORD
-gh secret set PICFORT_KEY_ALIAS --body picfort
-gh secret set PICFORT_KEY_PASSWORD
-```
-
-Builds made before release signing used the debug key, so moving to a release APK means uninstalling the old app first (you'll log in again).
-
 ## Picfort server
 
 A small Flask service that puts Immich photos on a picture frame. It is meant to run on the device that drives the display, a Raspberry Pi with a Waveshare 13.3" e-Paper HAT+ (E). The frame downloads photos from Immich with its own API key, so controlling the frame never needs your login token. Only the Family Wall does: the app sends its Immich token on `/wall` calls, and the server asks Immich who you are (ADR 0006).
