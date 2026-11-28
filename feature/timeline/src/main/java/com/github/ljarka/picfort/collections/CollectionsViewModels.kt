@@ -139,6 +139,12 @@ class AlbumsViewModel @Inject constructor(
         album.albumThumbnailAssetId?.let { urlProvider.getThumbnail(it, AssetType.REMOTE) }
 
     fun assetThumbnail(assetId: String): String = urlProvider.getThumbnail(assetId, AssetType.REMOTE)
+
+    fun registerSuggestionPhotos(suggestion: AlbumSuggestionDto): String {
+        val source = "suggestion:${suggestion.clusterKey}"
+        repository.putList(source, suggestion.assetIds.map { GridAsset(id = it) })
+        return source
+    }
 }
 
 @HiltViewModel

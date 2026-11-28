@@ -1,6 +1,8 @@
 package com.github.ljarka.picfort.cleanup
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,8 +55,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -71,11 +79,18 @@ fun CleanupScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: In
         onOpenAsset = { index, assetId ->
             onAssetClick(GridAsset(assetId), index, CLEANUP_VIEWER_SOURCE)
         },
+        onOpenSimilarAsset = { group, index ->
+            val source = viewModel.registerSimilarGroupPhotos(group)
+            onAssetClick(GridAsset(group.assetIds[index]), index, source)
+        },
         onToggleSelect = viewModel::toggleSelect,
         onClearSelection = viewModel::clearSelection,
         onKeep = viewModel::keep,
         onTrashOne = { viewModel.trash(listOf(it)) },
         onTrashSelected = viewModel::trashSelected,
+        onToggleKeepInGroup = viewModel::toggleKeepInGroup,
+        onKeepAllInGroup = viewModel::keepAllInGroup,
+        onTrashUnkeptInGroup = viewModel::trashUnkeptInGroup,
         onMessageShown = viewModel::messageShown,
     )
 }
@@ -95,6 +110,10 @@ internal fun CleanupContent(
     onTrashOne: (String) -> Unit,
     onTrashSelected: () -> Unit,
     onMessageShown: () -> Unit,
+    onOpenSimilarAsset: (SimilarGroupDto, Int) -> Unit = { _, _ -> },
+    onToggleKeepInGroup: (groupKey: String, assetId: String) -> Unit = { _, _ -> },
+    onKeepAllInGroup: (groupKey: String) -> Unit = {},
+    onTrashUnkeptInGroup: (SimilarGroupDto) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -116,6 +135,31 @@ internal fun CleanupContent(
                 }) { Text("Move to trash") }
             },
             dismissButton = { TextButton(onClick = { confirmBulkTrash = false }) { Text("Cancel") } },
+        )
+    }
+    var confirmingSimilarGroup by remember { mutableStateOf<SimilarGroupDto?>(null) }
+    confirmingSimilarGroup?.let { group ->
+        val kept = state.keepByGroup[group.groupKey].orEmpty()
+        val trashCount = group.assetIds.count { it !in kept }
+        AlertDialog(
+            onDismissRequest = { confirmingSimilarGroup = null },
+            title = {
+                Text(
+                    if (trashCount == 1) {
+                        "Move 1 photo to Immich trash?"
+                    } else {
+                        "Move $trashCount photos to Immich trash?"
+                    },
+                )
+            },
+            text = { Text("Kept photos stay untouched; trashed ones remain in Immich's trash until you empty it.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingSimilarGroup = null
+                    onTrashUnkeptInGroup(group)
+                }) { Text("Move to trash") }
+            },
+            dismissButton = { TextButton(onClick = { confirmingSimilarGroup = null }) { Text("Cancel") } },
         )
     }
 
@@ -170,6 +214,36 @@ internal fun CleanupContent(
                         Text(state.error, style = MaterialTheme.typography.bodyLarge)
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = onRefresh) { Text("Retry") }
+                    }
+                }
+
+                state.filter == CleanupFilter.Similar && state.similarGroups.isEmpty() -> Box(
+                    Modifier.fillMaxSize().padding(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "No similar photo bursts found yet.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                state.filter == CleanupFilter.Similar -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(state.similarGroups, key = { it.groupKey }) { group ->
+                        SimilarGroupCard(
+                            group = group,
+                            keptIds = state.keepByGroup[group.groupKey].orEmpty(),
+                            thumbnail = thumbnail,
+                            busy = state.busy,
+                            onPreview = { index -> onOpenSimilarAsset(group, index) },
+                            onToggleKeep = { assetId -> onToggleKeepInGroup(group.groupKey, assetId) },
+                            onKeepAll = { onKeepAllInGroup(group.groupKey) },
+                            onTrashUnkept = { confirmingSimilarGroup = group },
+                        )
                     }
                 }
 
@@ -265,6 +339,138 @@ private fun CleanupCandidateCard(
                         Spacer(Modifier.width(4.dp))
                         Text("Trash")
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimilarGroupCard(
+    group: SimilarGroupDto,
+    keptIds: Set<String>,
+    thumbnail: (String) -> String,
+    busy: Boolean,
+    onPreview: (Int) -> Unit,
+    onToggleKeep: (String) -> Unit,
+    onKeepAll: () -> Unit,
+    onTrashUnkept: () -> Unit,
+) {
+    val keptCount = group.assetIds.count { it in keptIds }
+    val trashCount = group.assetIds.size - keptCount
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "${group.assetIds.size} similar photos",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (group.reason.isNotBlank()) {
+                    Text(
+                        text = group.reason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                itemsIndexed(group.assetIds, key = { _, id -> id }) { index, assetId ->
+                    val isKept = assetId in keptIds
+                    val isBest = assetId == group.bestAssetId
+                    Box(
+                        modifier = Modifier
+                            .size(width = 124.dp, height = 152.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .then(
+                                if (isKept) {
+                                    Modifier.border(
+                                        2.5.dp,
+                                        MaterialTheme.colorScheme.primary,
+                                        RoundedCornerShape(12.dp),
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clickable { onPreview(index) },
+                    ) {
+                        AsyncImage(
+                            model = thumbnail(assetId),
+                            contentDescription = if (isBest) "Best photo in burst" else "Similar photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(if (isKept) 1f else 0.55f),
+                        )
+                        if (isBest) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                            ) {
+                                Text(
+                                    text = "Best",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isKept) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                                    },
+                                )
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (isKept) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    },
+                                    shape = CircleShape,
+                                )
+                                .clickable { onToggleKeep(assetId) },
+                        ) {
+                            if (isKept) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Keep photo",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onKeepAll, enabled = !busy) { Text("Keep all") }
+                FilledTonalButton(onClick = onTrashUnkept, enabled = !busy && trashCount > 0) {
+                    Icon(Icons.Default.Delete, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        if (keptCount > 0) "Keep $keptCount, trash $trashCount" else "Trash all $trashCount",
+                    )
                 }
             }
         }

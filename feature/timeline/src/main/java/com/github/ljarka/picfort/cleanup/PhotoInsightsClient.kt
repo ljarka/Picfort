@@ -15,6 +15,7 @@ enum class CleanupFilter(val label: String, val queryParam: String) {
     All("All", "all"),
     LowQuality("Low quality", "low_quality"),
     Documents("Screenshots & docs", "documents"),
+    Similar("Similar", "similar"),
 }
 
 @Serializable
@@ -79,6 +80,18 @@ data class AlbumSuggestionDto(
 
 @Serializable
 private data class AlbumSuggestionsResponse(val items: List<AlbumSuggestionDto> = emptyList())
+
+@Serializable
+data class SimilarGroupDto(
+    @SerialName("group_key") val groupKey: String,
+    @SerialName("asset_ids") val assetIds: List<String> = emptyList(),
+    @SerialName("best_asset_id") val bestAssetId: String = "",
+    val reason: String = "",
+    @SerialName("taken_at") val takenAt: String = "",
+)
+
+@Serializable
+private data class SimilarGroupsResponse(val items: List<SimilarGroupDto> = emptyList())
 
 /**
  * Reads AI photo insights stored on the Picfort server (ADR 0019, T-089).
@@ -206,6 +219,36 @@ class PhotoInsightsClient @Inject constructor(private val server: PicfortServerC
     suspend fun dismissAlbumSuggestion(clusterKey: String) = postAlbumSuggestionAction(clusterKey, "dismiss")
 
     suspend fun markAlbumSuggestionCreated(clusterKey: String) = postAlbumSuggestionAction(clusterKey, "created")
+
+    /** Near-duplicate burst groups with an AI-selected best shot. */
+    suspend fun similarGroups(limit: Int = 50): List<SimilarGroupDto> {
+        val url = server.base().newBuilder()
+            .addPathSegment("photo-insights")
+            .addPathSegment("similar")
+            .addQueryParameter("limit", limit.toString())
+            .build()
+        val reply = server.execute(Request.Builder().url(url).get().build()) {
+            PicfortServerException.Other("Similar photos not available on this server")
+        }
+        return json.decodeFromString<SimilarGroupsResponse>(reply.body).items
+    }
+
+    suspend fun dismissSimilarGroup(groupKey: String) = postSimilarGroupAction(groupKey, "dismiss")
+
+    suspend fun resolveSimilarGroup(groupKey: String) = postSimilarGroupAction(groupKey, "resolve")
+
+    private suspend fun postSimilarGroupAction(groupKey: String, action: String) {
+        val url = server.base().newBuilder()
+            .addPathSegment("photo-insights")
+            .addPathSegment("similar")
+            .addPathSegment(groupKey)
+            .addPathSegment(action)
+            .build()
+        val body = "{}".toRequestBody("application/json".toMediaType())
+        server.execute(Request.Builder().url(url).post(body).build()) {
+            PicfortServerException.Other("Similar group not found")
+        }
+    }
 
     private suspend fun postAlbumSuggestionAction(clusterKey: String, action: String) {
         val url = server.base().newBuilder()

@@ -1,5 +1,6 @@
 package com.github.ljarka.picfort.collections
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,6 +55,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -136,7 +139,11 @@ internal fun Message(text: String, modifier: Modifier, onRetry: (() -> Unit)? = 
 }
 
 @Composable
-fun AlbumsScreen(onBack: () -> Unit, onAlbumClick: (id: String, name: String, canDelete: Boolean) -> Unit) {
+fun AlbumsScreen(
+    onBack: () -> Unit,
+    onAlbumClick: (id: String, name: String, canDelete: Boolean) -> Unit,
+    onAssetClick: (asset: GridAsset, index: Int, source: String) -> Unit = { _, _, _ -> },
+) {
     val viewModel: AlbumsViewModel = hiltViewModel()
     val albums by viewModel.albums.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
@@ -153,6 +160,10 @@ fun AlbumsScreen(onBack: () -> Unit, onAlbumClick: (id: String, name: String, ca
         message = message,
         onCreateSuggested = viewModel::createSuggestedAlbum,
         onDismissSuggested = viewModel::dismissSuggestion,
+        onSuggestionAssetClick = { suggestion, asset, index ->
+            val source = viewModel.registerSuggestionPhotos(suggestion)
+            onAssetClick(asset, index, source)
+        },
         onMessageShown = viewModel::messageShown,
     ) { album ->
         onAlbumClick(album.id, album.albumName, viewModel.canDelete(album))
@@ -172,7 +183,10 @@ fun AlbumsContent(
     message: String? = null,
     onCreateSuggested: (AlbumSuggestionDto, String) -> Unit = { _, _ -> },
     onDismissSuggested: (String) -> Unit = {},
+    onSuggestionAssetClick: (AlbumSuggestionDto, GridAsset, Int) -> Unit = { _, _, _ -> },
     onMessageShown: () -> Unit = {},
+    /** Opens a suggested album's photo grid directly (screenshots). */
+    initialPreviewKey: String? = null,
     onAlbumClick: (AlbumDto) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -182,6 +196,8 @@ fun AlbumsContent(
             onMessageShown()
         }
     }
+    var previewingKey by rememberSaveable { mutableStateOf(initialPreviewKey) }
+    val previewing = suggestions.firstOrNull { it.clusterKey == previewingKey }
     var creating by remember { mutableStateOf<AlbumSuggestionDto?>(null) }
     creating?.let { suggestion ->
         var title by remember(suggestion.clusterKey) { mutableStateOf(suggestion.title) }
@@ -210,6 +226,21 @@ fun AlbumsContent(
             },
             dismissButton = { TextButton(onClick = { creating = null }) { Text("Cancel") } },
         )
+    }
+
+    if (previewing != null) {
+        BackHandler { previewingKey = null }
+        SuggestedAlbumPreview(
+            suggestion = previewing,
+            thumbnail = { suggestionThumbnail(it.id) ?: "" },
+            busy = busySuggestionKey != null,
+            snackbar = snackbar,
+            onBack = { previewingKey = null },
+            onCreate = { creating = previewing },
+            onDismiss = { onDismissSuggested(previewing.clusterKey) },
+            onAssetClick = { asset, index -> onSuggestionAssetClick(previewing, asset, index) },
+        )
+        return
     }
 
     Scaffold(
@@ -252,6 +283,7 @@ fun AlbumsContent(
                                     suggestion = s,
                                     coverUrl = suggestionThumbnail(s.coverAssetId),
                                     busy = busySuggestionKey != null,
+                                    onOpen = { previewingKey = s.clusterKey },
                                     onCreate = { creating = s },
                                     onDismiss = { onDismissSuggested(s.clusterKey) },
                                 )
@@ -290,15 +322,84 @@ fun AlbumsContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SuggestedAlbumPreview(
+    suggestion: AlbumSuggestionDto,
+    thumbnail: (GridAsset) -> String,
+    busy: Boolean,
+    snackbar: SnackbarHostState,
+    onBack: () -> Unit,
+    onCreate: () -> Unit,
+    onDismiss: () -> Unit,
+    onAssetClick: (GridAsset, Int) -> Unit,
+) {
+    val assets = remember(suggestion.assetIds) { suggestion.assetIds.map { GridAsset(id = it) } }
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(suggestion.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (suggestion.subtitle.isNotBlank()) {
+                            Text(
+                                suggestion.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Surface(tonalElevation = 3.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss, enabled = !busy) { Text("Dismiss") }
+                    FilledTonalButton(onClick = onCreate, enabled = !busy) { Text("Create album") }
+                }
+            }
+        },
+    ) { padding ->
+        if (assets.isEmpty()) {
+            Message("No photos in this suggestion", Modifier.padding(padding))
+        } else {
+            AssetGrid(
+                assets = assets,
+                thumbnailUrl = thumbnail,
+                onClick = { index -> onAssetClick(assets[index], index) },
+                modifier = Modifier.padding(padding),
+            )
+        }
+    }
+}
+
 @Composable
 private fun SuggestedAlbumCard(
     suggestion: AlbumSuggestionDto,
     coverUrl: String?,
     busy: Boolean,
+    onOpen: () -> Unit,
     onCreate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Card(
+        onClick = onOpen,
         modifier = Modifier.width(240.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {

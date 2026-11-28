@@ -386,6 +386,7 @@ class MainActivity : ComponentActivity() {
                                                 onAlbumClick = { id, name, canDelete ->
                                                     navController.navigate(AlbumRoute(id, name, canDelete))
                                                 },
+                                                onAssetClick = openFromCollection,
                                             )
                                         }
                                         composable<AlbumRoute> {
