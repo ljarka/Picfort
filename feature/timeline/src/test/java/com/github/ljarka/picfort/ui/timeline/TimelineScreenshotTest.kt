@@ -28,6 +28,7 @@ import com.github.ljarka.picfort.assets.ExifInfo
 import com.github.ljarka.picfort.assets.PersonInfo
 import com.github.ljarka.picfort.assets.toDetails
 import com.github.ljarka.picfort.cleanup.AlbumSuggestionDto
+import com.github.ljarka.picfort.cleanup.CleanupCandidateDto
 import com.github.ljarka.picfort.cleanup.CleanupContent
 import com.github.ljarka.picfort.cleanup.CleanupFilter
 import com.github.ljarka.picfort.cleanup.CleanupUi
@@ -269,6 +270,46 @@ class TimelineScreenshotTest {
                 filter = CleanupFilter.Similar,
                 similarGroups = listOf(g1, g2),
                 keepByGroup = mapOf("g1" to setOf("asset-2"), "g2" to setOf("asset-4")),
+                loading = false,
+            ),
+            thumbnail = { it },
+            onBack = {},
+            onFilter = {},
+            onRefresh = {},
+            onOpenAsset = { _, _ -> },
+            onToggleSelect = {},
+            onClearSelection = {},
+            onKeep = {},
+            onTrashOne = {},
+            onTrashSelected = {},
+            onMessageShown = {},
+        )
+    }
+
+    @Test
+    fun cleanupLargeFiles() = snap {
+        CleanupContent(
+            state = CleanupUi(
+                filter = CleanupFilter.LargeFiles,
+                items = listOf(
+                    CleanupCandidateDto(
+                        assetId = "asset-1",
+                        scene = "VID_20261114_153000.mp4",
+                        category = "large_file",
+                        quality = 0,
+                        cleanupReason = "Large file · 248.5 MB",
+                        fileSizeBytes = 260_571_136L,
+                        isVideo = true,
+                    ),
+                    CleanupCandidateDto(
+                        assetId = "asset-2",
+                        scene = "PANO_20260718_112000.dng",
+                        category = "large_file",
+                        quality = 0,
+                        cleanupReason = "Large file · 42.1 MB",
+                        fileSizeBytes = 44_145_050L,
+                    ),
+                ),
                 loading = false,
             ),
             thumbnail = { it },

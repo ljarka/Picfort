@@ -1,24 +1,42 @@
 package com.github.ljarka.picfort.cleanup
 
+import android.content.Context
+import android.content.IntentSender
+import android.os.Build
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.UrlProvider
 import com.github.ljarka.picfort.assets.AssetActions
+import com.github.ljarka.picfort.assets.formatFileSize
 import com.github.ljarka.picfort.collections.CollectionsRepository
 import com.github.ljarka.picfort.collections.GridAsset
 import com.github.ljarka.picfort.core.database.AssetType
+import com.github.ljarka.picfort.core.database.LargeRemoteAsset
+import com.github.ljarka.picfort.ui.timeline.TimelineRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val TAG = "CleanupViewModel"
 internal const val CLEANUP_VIEWER_SOURCE = "cleanup"
+
+/** Files at or above this size (10 MB) are surfaced in the "Large files" filter. */
+internal const val LARGE_FILE_MIN_BYTES = 10L * 1024 * 1024
+private const val CLEANUP_PREFS = "cleanup_prefs"
+private const val KEY_DISMISSED_LARGE_FILES = "dismissed_large_file_ids"
+
+sealed interface CleanupEvent {
+    data class ConfirmLocalDelete(val request: IntentSender) : CleanupEvent
+}
 
 data class CleanupUi(
     val filter: CleanupFilter = CleanupFilter.All,
@@ -33,15 +51,42 @@ data class CleanupUi(
     val message: String? = null,
 )
 
+private data class PendingLocalDelete(val remoteCount: Int, val localCount: Int)
+
+internal fun LargeRemoteAsset.toCleanupCandidate(): CleanupCandidateDto = CleanupCandidateDto(
+    assetId = id,
+    scene = originalFileName?.takeIf { it.isNotBlank() } ?: if (isVideo) "Large video" else "Large photo",
+    category = "large_file",
+    quality = 0,
+    cleanupReason = "Large file · ${formatFileSize(fileSizeInByte)}",
+    fileSizeBytes = fileSizeInByte,
+    isVideo = isVideo,
+    durationMs = duration,
+)
+
+internal fun deleteResultMessage(remoteCount: Int, localCount: Int): String = when {
+    localCount <= 0 -> if (remoteCount == 1) "Moved to Immich trash" else "Moved $remoteCount to Immich trash"
+    remoteCount == 1 && localCount == 1 -> "Moved to Immich trash and deleted from phone"
+    else -> "Moved $remoteCount to Immich trash and deleted $localCount from phone"
+}
+
 @HiltViewModel
 class CleanupViewModel @Inject constructor(
+    @ApplicationContext context: Context,
     private val insights: PhotoInsightsClient,
     private val assetActions: AssetActions,
     private val collections: CollectionsRepository,
+    private val timelineRepository: TimelineRepository,
     private val urlProvider: UrlProvider,
 ) : ViewModel() {
+    private val prefs = context.getSharedPreferences(CLEANUP_PREFS, Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(CleanupUi())
     val state: StateFlow<CleanupUi> = _state.asStateFlow()
+
+    private val _events = Channel<CleanupEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    private var pendingLocalDelete: PendingLocalDelete? = null
 
     init {
         load(CleanupFilter.All)
@@ -60,19 +105,32 @@ class CleanupViewModel @Inject constructor(
         _state.update { it.copy(filter = filter, loading = true, error = null, selectedIds = emptySet()) }
         viewModelScope.launch {
             try {
-                if (filter == CleanupFilter.Similar) {
-                    val groups = insights.similarGroups()
-                    val defaults = groups.associate { g ->
-                        val best = g.bestAssetId.takeIf { it in g.assetIds } ?: g.assetIds.firstOrNull()
-                        g.groupKey to setOfNotNull(best)
+                when (filter) {
+                    CleanupFilter.Similar -> {
+                        val groups = insights.similarGroups()
+                        val defaults = groups.associate { g ->
+                            val best = g.bestAssetId.takeIf { it in g.assetIds } ?: g.assetIds.firstOrNull()
+                            g.groupKey to setOfNotNull(best)
+                        }
+                        _state.update {
+                            it.copy(similarGroups = groups, keepByGroup = defaults, loading = false)
+                        }
                     }
-                    _state.update {
-                        it.copy(similarGroups = groups, keepByGroup = defaults, loading = false)
+
+                    CleanupFilter.LargeFiles -> {
+                        val dismissed = dismissedLargeFiles()
+                        val items = timelineRepository.largeRemoteAssets(minBytes = LARGE_FILE_MIN_BYTES)
+                            .filterNot { it.id in dismissed }
+                            .map { it.toCleanupCandidate() }
+                        publishViewerList(items)
+                        _state.update { it.copy(items = items, loading = false) }
                     }
-                } else {
-                    val items = insights.cleanup(filter)
-                    publishViewerList(items)
-                    _state.update { it.copy(items = items, loading = false) }
+
+                    else -> {
+                        val items = insights.cleanup(filter)
+                        publishViewerList(items)
+                        _state.update { it.copy(items = items, loading = false) }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -128,22 +186,17 @@ class CleanupViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             try {
+                val localCopies = findLocalCopiesQuietly(toTrash)
                 assetActions.deleteRemote(toTrash)
                 toTrash.forEach { id -> runCatching { insights.deleteRecord(id) } }
                 runCatching { insights.resolveSimilarGroup(group.groupKey) }
-                val count = toTrash.size
+                val message = deleteLocalCopiesIfAny(toTrash.size, localCopies)
                 _state.update {
                     it.copy(
                         similarGroups = it.similarGroups.filterNot { g -> g.groupKey == group.groupKey },
                         keepByGroup = it.keepByGroup - group.groupKey,
                         busy = false,
-                        message = if (count ==
-                            1
-                        ) {
-                            "Moved 1 photo to Immich trash"
-                        } else {
-                            "Moved $count photos to Immich trash"
-                        },
+                        message = message,
                     )
                 }
             } catch (e: CancellationException) {
@@ -169,7 +222,11 @@ class CleanupViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             try {
-                insights.dismiss(assetId)
+                if (_state.value.filter == CleanupFilter.LargeFiles) {
+                    dismissLargeFile(assetId)
+                } else {
+                    insights.dismiss(assetId)
+                }
                 removeItems(setOf(assetId), "Kept — won't show again")
             } catch (e: CancellationException) {
                 throw e
@@ -185,19 +242,11 @@ class CleanupViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             try {
+                val localCopies = findLocalCopiesQuietly(assetIds)
                 assetActions.deleteRemote(assetIds)
                 assetIds.forEach { id -> runCatching { insights.deleteRecord(id) } }
-                val count = assetIds.size
-                removeItems(
-                    assetIds.toSet(),
-                    if (count ==
-                        1
-                    ) {
-                        "Moved to Immich trash"
-                    } else {
-                        "Moved $count to Immich trash"
-                    },
-                )
+                val message = deleteLocalCopiesIfAny(assetIds.size, localCopies)
+                removeItems(assetIds.toSet(), message)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -209,9 +258,77 @@ class CleanupViewModel @Inject constructor(
 
     fun trashSelected() = trash(_state.value.selectedIds.toList())
 
+    /** Result of the Android 11+ system delete dialog for local phone copies. */
+    fun onLocalDeleteResult(confirmed: Boolean) {
+        val pending = pendingLocalDelete ?: return
+        pendingLocalDelete = null
+        viewModelScope.launch {
+            if (confirmed) refreshTimelineQuietly()
+            val message = if (confirmed) {
+                deleteResultMessage(pending.remoteCount, pending.localCount)
+            } else {
+                val remotePart = if (pending.remoteCount == 1) {
+                    "Moved to Immich trash"
+                } else {
+                    "Moved ${pending.remoteCount} to Immich trash"
+                }
+                "$remotePart (kept on phone)"
+            }
+            _state.update { it.copy(message = message) }
+        }
+    }
+
     fun messageShown() = _state.update { it.copy(message = null) }
 
-    private fun removeItems(ids: Set<String>, message: String) {
+    private suspend fun findLocalCopiesQuietly(remoteIds: List<String>) = try {
+        timelineRepository.localCopiesForRemote(remoteIds)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not look up local copies", e)
+        emptyList()
+    }
+
+    /**
+     * Deletes [localCopies] from device storage after their Immich counterparts were trashed.
+     * Returns the snackbar message, or null when waiting for the Android 11+ system dialog.
+     */
+    private suspend fun deleteLocalCopiesIfAny(
+        remoteCount: Int,
+        localCopies: List<com.github.ljarka.picfort.local.ImageData>,
+    ): String? {
+        refreshTimelineQuietly()
+        if (localCopies.isEmpty()) return deleteResultMessage(remoteCount, localCount = 0)
+        val uris = localCopies.map { it.uri }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            pendingLocalDelete = PendingLocalDelete(remoteCount = remoteCount, localCount = uris.size)
+            _events.send(CleanupEvent.ConfirmLocalDelete(assetActions.localDeleteRequest(uris)))
+            null
+        } else {
+            val deleted = assetActions.deleteLocalLegacy(uris)
+            if (deleted > 0) refreshTimelineQuietly()
+            deleteResultMessage(remoteCount, deleted)
+        }
+    }
+
+    private suspend fun refreshTimelineQuietly() {
+        try {
+            timelineRepository.refresh()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Timeline refresh after cleanup failed", e)
+        }
+    }
+
+    private fun dismissedLargeFiles(): Set<String> = prefs.getStringSet(KEY_DISMISSED_LARGE_FILES, emptySet()).orEmpty()
+
+    private fun dismissLargeFile(assetId: String) {
+        val next = dismissedLargeFiles() + assetId
+        prefs.edit().putStringSet(KEY_DISMISSED_LARGE_FILES, next).apply()
+    }
+
+    private fun removeItems(ids: Set<String>, message: String?) {
         val remaining = _state.value.items.filterNot { it.assetId in ids }
         publishViewerList(remaining)
         _state.update {
@@ -227,7 +344,7 @@ class CleanupViewModel @Inject constructor(
     private fun publishViewerList(items: List<CleanupCandidateDto>) {
         collections.putList(
             CLEANUP_VIEWER_SOURCE,
-            items.map { GridAsset(id = it.assetId, isVideo = false, durationMs = null) },
+            items.map { GridAsset(id = it.assetId, isVideo = it.isVideo, durationMs = it.durationMs) },
         )
     }
 }

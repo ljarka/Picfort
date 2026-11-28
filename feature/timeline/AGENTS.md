@@ -14,7 +14,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `core/ui/src/main/java/com/github/ljarka/picfort/core/ui/layout/JustifiedLayout.kt` | Shared justified row computation (`justify`) used by timeline layout |
 | `ui/timeline/layout/TimelineRows.kt` | Row measurement and tile placement; `BestRow` after a month header when `TimelineMonth.best` (3..12, `bestOfMonth`) is set (T-094) |
 | `ui/timeline/TimelineRepository.kt` | Merged index; `phoneOnServer` + `loadPhoneMediaIfNeeded()` for the backup count in Settings (T-063) |
-| `ui/timeline/LocalDuplicates.kt` | `localIdsOnServer`: phone media already in Immich (backup link, SHA-1, or file name + time taken ± zone offset) is hidden, shown once as the Immich copy |
+| `ui/timeline/LocalDuplicates.kt` | `localMediaByRemoteId` / `localIdsOnServer`: matches phone media to Immich (backup link, SHA-1, or file name + time taken ± zone offset) for timeline dedup and local deletion in Clean up |
 | `ui/timeline/SyncTimelineSource.kt` | Local copy of Immich assets + EXIF (`AssetExifV1`) + daily OCR document ids (T-088) and `ai/best/frame-worthy` ids (T-094); photo AI labels from `/photo-insights/labels` into `ai_labels` (`aiLabels()`, T-102/T-099) |
 | `ui/image/ImageDetailsScreen.kt` | Full-screen photo/video viewer, shared element transition |
 | `ui/image/AssetDetailsSheet.kt`, `assets/AssetDetails.kt` | "Details" sheet: tag chips on top (`assetTagLabels`, T-097), then date, file, camera, place, people |
@@ -29,7 +29,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `ui/people/PeopleFilterViewModel.kt`, `PersonPhotosContent.kt` | Family carousel on Photos, photos of one person via `search/metadata` (T-052) |
 | `ui/timeline/DayPhotosRepository.kt` | `DayPhotosProvider` (bound in `TimelineBindingsModule`): photos of given days from the local copy; registers the viewer list under `source` (T-055) |
 | `memories/MemoriesModel.kt`, `MemoriesViewModel.kt`, `MemoriesScreen.kt` | Immich memories (`GET /api/memories`): sections Today/Saved/Earlier (`memorySections`), cover + thumbnails, viewer list `memory:<id>` (T-096) |
-| `cleanup/PhotoInsightsClient.kt`, `CleanupViewModel.kt`, `CleanupScreen.kt` | AI photo cleanup screen (Low quality, Documents, Similar bursts with AI best-shot picker) & `"Clean up (N)"` chip on Timeline backed by `/photo-insights/*` (ADR 0019, T-089) |
+| `cleanup/PhotoInsightsClient.kt`, `CleanupViewModel.kt`, `CleanupScreen.kt` | Photo cleanup screen (Low quality, Documents, Similar bursts, Large files >= 10 MB from synced EXIF size) backed by `/photo-insights/*` & Room; trashing also deletes local phone copies via MediaStore (ADR 0019, T-089) |
 | `trash/TrashViewModel.kt`, `TrashScreen.kt` | Immich trash screen: list trashed assets, full-screen viewer, restore selected/all, delete permanently/empty trash |
 | `contract/ImmichV3ContractTest.kt` | Real Immich 3.3 responses (`test/resources/immich-v3/`) read with the app's DTOs; refresh on a new major (T-062) |
 | `ui/timeline/TimelineScreenshotTest.kt` | Paparazzi snapshots: timeline layouts, empty state, album, search, details, family carousel |

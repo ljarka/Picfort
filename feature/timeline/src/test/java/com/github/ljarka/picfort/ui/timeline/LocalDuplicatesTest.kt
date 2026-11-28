@@ -82,4 +82,30 @@ class LocalDuplicatesTest {
         assertNull(hexToBase64("abc"))
         assertNull(hexToBase64("zz"))
     }
+
+    @Test
+    fun `localMediaByRemoteId maps remote ids to matching local copies across all signals`() {
+        val sha1Hex = "7be57ae44923b2efeaa5606fb4206f13ea81f110"
+        val matches = localMediaByRemoteId(
+            remote = listOf(
+                remote("by-link", null, "2026-07-14T09:00:00Z"),
+                remote("by-sha1", null, "2026-07-14T09:00:00Z", checksum = hexToBase64(sha1Hex)!!),
+                remote("by-name", "VID_001.mp4", "2026-07-14T14:00:00Z"),
+                remote("remote-only", "OTHER.jpg", "2026-07-14T10:00:00Z"),
+            ),
+            local = listOf(
+                local(10, "a.jpg", "2026-01-01T00:00:00Z"),
+                local(20, "b.jpg", "2026-01-01T00:00:00Z"),
+                local(30, "vid_001.MP4", "2026-07-14T12:00:00Z"),
+                local(40, "local-only.jpg", "2026-01-01T00:00:00Z"),
+            ),
+            backupLinks = mapOf(10L to "by-link"),
+            localChecksums = mapOf(20L to sha1Hex),
+            zone = warsaw,
+        )
+        assertEquals(listOf(10L), matches["by-link"]?.map { it.id })
+        assertEquals(listOf(20L), matches["by-sha1"]?.map { it.id })
+        assertEquals(listOf(30L), matches["by-name"]?.map { it.id })
+        assertNull(matches["remote-only"])
+    }
 }

@@ -16,6 +16,7 @@ enum class CleanupFilter(val label: String, val queryParam: String) {
     LowQuality("Low quality", "low_quality"),
     Documents("Screenshots & docs", "documents"),
     Similar("Similar", "similar"),
+    LargeFiles("Large files", "large_files"),
 }
 
 @Serializable
@@ -37,6 +38,9 @@ data class CleanupCandidateDto(
     val issues: List<String> = emptyList(),
     @SerialName("cleanup_reason") val cleanupReason: String = "",
     @SerialName("analyzed_at") val analyzedAt: String = "",
+    val fileSizeBytes: Long? = null,
+    val isVideo: Boolean = false,
+    val durationMs: Long? = null,
 )
 
 /** One analyzed asset from `/photo-insights/labels`: `[id, category, sensitive 0/1]` (T-102). */

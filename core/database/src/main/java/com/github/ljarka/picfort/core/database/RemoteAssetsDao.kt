@@ -18,6 +18,15 @@ private const val TIMELINE_FILTER = """
         OR a.id = (SELECT s.primaryAssetId FROM remote_stacks s WHERE s.id = a.stackId))
 """
 
+/** An Immich asset owned by the user that exceeds a size threshold, for Clean up -> Large files. */
+data class LargeRemoteAsset(
+    val id: String,
+    val isVideo: Boolean,
+    val duration: Long?,
+    val originalFileName: String?,
+    val fileSizeInByte: Long,
+)
+
 @Dao
 interface RemoteAssetsDao {
 
@@ -91,6 +100,26 @@ interface RemoteAssetsDao {
     /** Asset ids whose synced EXIF has neither camera make nor model (T-088). */
     @Query("SELECT assetId FROM remote_asset_exif WHERE hasCameraExif = 0")
     fun nonCameraAssetIdsFlow(): Flow<List<String>>
+
+    /**
+     * Largest non-deleted timeline assets owned by [userId] with synced EXIF size >= [minBytes],
+     * largest first. Partner assets are excluded because only the owner can trash them in Immich.
+     */
+    @Query(
+        """
+        SELECT a.id, a.isVideo, a.duration, a.originalFileName, e.fileSizeInByte
+        FROM remote_assets a
+        INNER JOIN remote_asset_exif e ON a.id = e.assetId
+        WHERE a.ownerId = :userId
+          AND a.visibility = 'timeline'
+          AND a.deletedAt IS NULL
+          AND e.fileSizeInByte IS NOT NULL
+          AND e.fileSizeInByte >= :minBytes
+        ORDER BY e.fileSizeInByte DESC, a.localDateTime DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun largeAssets(userId: String, minBytes: Long, limit: Int): List<LargeRemoteAsset>
 
     @Upsert
     suspend fun upsertDocuments(docs: List<RemoteDocumentEntity>)

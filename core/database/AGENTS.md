@@ -3,13 +3,13 @@
 Room database, entities and DAOs for local caching and offline storage.
 
 ## Scope & Table Classification (ADR 0016)
-`ImagesDatabase` (version 26) keeps `fallbackToDestructiveMigration(dropAllTables = true)` because **every table in it is a cache** that can be rebuilt without data loss. Cheap additive steps live in `ImagesDatabaseMigrations.kt` (`MIGRATION_23_24`, `MIGRATION_24_25`, `MIGRATION_25_26`, SQL copied from Room's generated `createAllTables`) so such updates skip the full re-sync:
+`ImagesDatabase` (version 27) keeps `fallbackToDestructiveMigration(dropAllTables = true)` because **every table in it is a cache** that can be rebuilt without data loss. Cheap additive steps live in `ImagesDatabaseMigrations.kt` (`MIGRATION_23_24`, `MIGRATION_24_25`, `MIGRATION_25_26`, SQL copied from Room's generated `createAllTables`) so such updates skip the full re-sync:
 
 | Table | Entity | Kind | Rebuilt from |
 |---|---|---|---|
 | `users` | `UserEntity` | cache | Immich sync stream / users API |
 | `remote_assets` | `RemoteAssetEntity` | cache | Immich sync stream |
-| `remote_asset_exif` | `RemoteAssetExifEntity` | cache | Immich sync stream (`AssetExifV1`, T-088) |
+| `remote_asset_exif` | `RemoteAssetExifEntity` | cache | Immich sync stream (`AssetExifV1`: `hasCameraExif`, `fileSizeInByte`) |
 | `remote_documents` | `RemoteDocumentEntity` | cache | Immich metadata OCR search (T-088) |
 | `remote_best` | `RemoteBestEntity` | cache | Immich `ai/best/frame-worthy` tag search (T-094) |
 | `ai_labels` | `AiLabelEntity` | cache | Picfort server `/photo-insights/labels` (T-102, T-099) |

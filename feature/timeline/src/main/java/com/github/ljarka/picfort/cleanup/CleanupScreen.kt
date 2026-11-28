@@ -1,5 +1,9 @@
 package com.github.ljarka.picfort.cleanup
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +74,17 @@ import com.github.ljarka.picfort.collections.GridAsset
 fun CleanupScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: Int, source: String) -> Unit) {
     val viewModel: CleanupViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val deleteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result -> viewModel.onLocalDeleteResult(result.resultCode == Activity.RESULT_OK) }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is CleanupEvent.ConfirmLocalDelete ->
+                    deleteLauncher.launch(IntentSenderRequest.Builder(event.request).build())
+            }
+        }
+    }
     CleanupContent(
         state = state,
         thumbnail = viewModel::thumbnail,
@@ -77,7 +92,12 @@ fun CleanupScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: In
         onFilter = viewModel::setFilter,
         onRefresh = viewModel::refresh,
         onOpenAsset = { index, assetId ->
-            onAssetClick(GridAsset(assetId), index, CLEANUP_VIEWER_SOURCE)
+            val item = state.items.getOrNull(index)
+            onAssetClick(
+                GridAsset(assetId, isVideo = item?.isVideo == true, durationMs = item?.durationMs),
+                index,
+                CLEANUP_VIEWER_SOURCE,
+            )
         },
         onOpenSimilarAsset = { group, index ->
             val source = viewModel.registerSimilarGroupPhotos(group)
@@ -127,7 +147,9 @@ internal fun CleanupContent(
         AlertDialog(
             onDismissRequest = { confirmBulkTrash = false },
             title = { Text("Move ${state.selectedIds.size} photos to Immich trash?") },
-            text = { Text("They stay in Immich's trash until you empty it.") },
+            text = {
+                Text("They stay in Immich's trash until you empty it. Local copies on this phone will also be deleted.")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmBulkTrash = false
@@ -152,7 +174,12 @@ internal fun CleanupContent(
                     },
                 )
             },
-            text = { Text("Kept photos stay untouched; trashed ones remain in Immich's trash until you empty it.") },
+            text = {
+                Text(
+                    "Kept photos stay untouched; trashed ones remain in Immich's trash until you empty it. " +
+                        "Local copies on this phone will also be deleted.",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmingSimilarGroup = null
@@ -252,7 +279,11 @@ internal fun CleanupContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        "Nothing to clean up — your library looks great!",
+                        if (state.filter == CleanupFilter.LargeFiles) {
+                            "No large files found."
+                        } else {
+                            "Nothing to clean up — your library looks great!"
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -317,7 +348,7 @@ private fun CleanupCandidateCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val subtitle = listOfNotNull(
-                    "Quality ${item.quality}/5",
+                    if (item.quality > 0) "Quality ${item.quality}/5" else null,
                     item.cleanupReason.takeIf { it.isNotBlank() } ?: item.category.takeIf { it != "photo" },
                 ).joinToString(" · ")
                 Text(

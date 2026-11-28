@@ -12,13 +12,52 @@ private const val MAX_ZONE_SHIFT_MS = 14 * 3_600_000L
 private const val SLACK_MS = 1_000L
 
 /**
- * Phone media that is already on the server, so the timeline shows only the Immich copy.
- * A file counts as on the server when:
+ * Maps each Immich asset id to the matching local phone media item(s) on this device.
+ * A file counts as a local copy of a remote asset when:
  * - Picfort's backup linked it to one of [remote] ([backupLinks]: local id → Immich id);
  * - its SHA-1, hashed by the backup ([localChecksums], hex), equals an asset's checksum;
  * - an asset has the same file name, taken at the same time. Other apps (e.g. Immich's own)
  *   upload under the original name; the time may differ by a time zone offset, since the
  *   phone's date is read in the current zone while Immich uses the one where it was taken.
+ */
+fun localMediaByRemoteId(
+    remote: List<RemoteAssetEntity>,
+    local: List<ImageData>,
+    backupLinks: Map<Long, String>,
+    localChecksums: Map<Long, String>,
+    zone: ZoneId,
+): Map<String, List<ImageData>> {
+    val remoteIds = remote.mapTo(HashSet()) { it.id }
+    val remoteByChecksum = HashMap<String, MutableList<String>>()
+    val takenByName = HashMap<String, MutableList<Pair<String, Long>>>()
+    remote.forEach { a ->
+        if (a.checksum.isNotBlank()) {
+            remoteByChecksum.getOrPut(a.checksum) { ArrayList(1) } += a.id
+        }
+        val name = a.originalFileName?.takeIf { it.isNotBlank() } ?: return@forEach
+        val taken = a.localDateTime ?: return@forEach
+        takenByName.getOrPut(name.lowercase()) { ArrayList(1) } += a.id to taken
+    }
+    val matches = HashMap<String, MutableList<ImageData>>()
+    local.forEach { m ->
+        val matchedRemotes = LinkedHashSet<String>()
+        backupLinks[m.id]?.takeIf { it in remoteIds }?.let { matchedRemotes += it }
+        localChecksums[m.id]?.let(::hexToBase64)?.let { b64 ->
+            remoteByChecksum[b64]?.let { matchedRemotes.addAll(it) }
+        }
+        val localWallClock = wallClock(m.dateTaken, zone)
+        takenByName[m.fileName.lowercase()]?.forEach { (remoteId, taken) ->
+            if (isSameMoment(localWallClock, taken)) matchedRemotes += remoteId
+        }
+        matchedRemotes.forEach { remoteId ->
+            matches.getOrPut(remoteId) { ArrayList(1) } += m
+        }
+    }
+    return matches
+}
+
+/**
+ * Phone media that is already on the server, so the timeline shows only the Immich copy.
  */
 fun localIdsOnServer(
     remote: List<RemoteAssetEntity>,
@@ -26,22 +65,10 @@ fun localIdsOnServer(
     backupLinks: Map<Long, String>,
     localChecksums: Map<Long, String>,
     zone: ZoneId,
-): Set<Long> {
-    val remoteIds = remote.mapTo(HashSet()) { it.id }
-    val checksums = remote.mapTo(HashSet()) { it.checksum }
-    val takenByName = HashMap<String, MutableList<Long>>()
-    remote.forEach { a ->
-        val name = a.originalFileName?.takeIf { it.isNotBlank() } ?: return@forEach
-        val taken = a.localDateTime ?: return@forEach
-        takenByName.getOrPut(name.lowercase()) { ArrayList(1) } += taken
-    }
-    return local.mapNotNullTo(HashSet()) { m ->
-        val onServer = backupLinks[m.id] in remoteIds ||
-            localChecksums[m.id]?.let { hexToBase64(it) in checksums } == true ||
-            takenByName[m.fileName.lowercase()]?.any { isSameMoment(wallClock(m.dateTaken, zone), it) } == true
-        m.id.takeIf { onServer }
-    }
-}
+): Set<Long> = localMediaByRemoteId(remote, local, backupLinks, localChecksums, zone)
+    .values
+    .flatten()
+    .mapTo(HashSet()) { it.id }
 
 /** DATE_TAKEN is a real instant; shifted to wall-clock time like Immich's localDateTime. */
 internal fun wallClock(dateTaken: Long, zone: ZoneId): Long =

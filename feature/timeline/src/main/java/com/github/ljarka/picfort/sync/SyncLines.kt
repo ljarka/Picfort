@@ -57,7 +57,12 @@ internal data class SyncAssetDto(
 internal data class SyncAssetDeleteDto(val assetId: String)
 
 @Serializable
-internal data class SyncAssetExifDto(val assetId: String, val make: String? = null, val model: String? = null)
+internal data class SyncAssetExifDto(
+    val assetId: String,
+    val make: String? = null,
+    val model: String? = null,
+    val fileSizeInByte: Long? = null,
+)
 
 @Serializable
 internal data class SyncStackDto(val id: String, val primaryAssetId: String, val ownerId: String)
@@ -120,7 +125,7 @@ fun SyncLine.toChange(json: Json): SyncChange = when (type) {
     "AssetExifV1", "PartnerAssetExifV1", "PartnerAssetExifBackfillV1" ->
         json.decodeFromJsonElement<SyncAssetExifDto>(data).let {
             val hasCamera = !it.make.isNullOrBlank() || !it.model.isNullOrBlank()
-            SyncChange.UpsertAssetExif(RemoteAssetExifEntity(it.assetId, hasCamera))
+            SyncChange.UpsertAssetExif(RemoteAssetExifEntity(it.assetId, hasCamera, it.fileSizeInByte))
         }
 
     "StackV1", "PartnerStackV1", "PartnerStackBackfillV1" ->

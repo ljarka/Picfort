@@ -144,6 +144,16 @@ class AssetActions @Inject constructor(
     fun localTrashRequest(assets: List<SelectedAsset>): IntentSender =
         MediaStore.createTrashRequest(context.contentResolver, assets.map(::localUri), true).intentSender
 
+    /** System dialog asking the user to permanently delete phone media from device storage. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    fun localDeleteRequest(uris: List<Uri>): IntentSender =
+        MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
+
+    /** Best-effort local delete on Android 8–10 where [MediaStore.createDeleteRequest] doesn't exist. */
+    suspend fun deleteLocalLegacy(uris: List<Uri>): Int = withContext(Dispatchers.IO) {
+        uris.count { uri -> runCatching { context.contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false) }
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private fun localUri(asset: SelectedAsset): Uri =

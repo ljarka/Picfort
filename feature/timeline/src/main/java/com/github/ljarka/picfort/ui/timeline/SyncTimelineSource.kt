@@ -7,6 +7,7 @@ import com.github.ljarka.picfort.collections.MetadataSearchRequest
 import com.github.ljarka.picfort.collections.OcrSearchRequest
 import com.github.ljarka.picfort.core.database.AiLabelEntity
 import com.github.ljarka.picfort.core.database.ImagesDatabase
+import com.github.ljarka.picfort.core.database.LargeRemoteAsset
 import com.github.ljarka.picfort.core.database.RemoteAssetEntity
 import com.github.ljarka.picfort.core.database.RemoteBestEntity
 import com.github.ljarka.picfort.core.database.RemoteDocumentEntity
@@ -169,4 +170,10 @@ class SyncTimelineSource @Inject constructor(
 
     /** Immich asset ids matched by document/receipt OCR terms (T-088). */
     fun documentAssetIds(): Flow<Set<String>> = dao.documentAssetIdsFlow().map { it.toSet() }
+
+    /** Largest non-deleted timeline assets owned by the signed-in user (>= [minBytes]). */
+    suspend fun largeAssets(minBytes: Long, limit: Int = 100): List<LargeRemoteAsset> {
+        val userId = dao.syncState()?.userId?.takeIf { it.isNotBlank() } ?: return emptyList()
+        return dao.largeAssets(userId, minBytes, limit)
+    }
 }

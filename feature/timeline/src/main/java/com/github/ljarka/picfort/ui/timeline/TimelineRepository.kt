@@ -3,6 +3,7 @@ package com.github.ljarka.picfort.ui.timeline
 import android.content.Context
 import com.github.ljarka.picfort.UrlProvider
 import com.github.ljarka.picfort.core.database.BackupDao
+import com.github.ljarka.picfort.core.database.LargeRemoteAsset
 import com.github.ljarka.picfort.core.network.AppScope
 import com.github.ljarka.picfort.local.ImageData
 import com.github.ljarka.picfort.local.LocalImagesProvider
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -29,7 +31,11 @@ private const val TIMELINE_PREFS = "timeline_prefs"
 private const val KEY_HIDE_NON_PHOTOS = "hide_non_photos"
 private const val KEY_SHOW_BEST = "show_best_of_month"
 
-private class Merged(val index: TimelineIndex, val onServer: Set<Long>)
+private class Merged(
+    val index: TimelineIndex,
+    val onServer: Set<Long>,
+    val localByRemoteId: Map<String, List<ImageData>>,
+)
 
 private data class NonPhotoFilter(
     val nonCameraIds: Set<String>,
@@ -95,7 +101,9 @@ class TimelineRepository @Inject constructor(
         combine(remote.bestAssetIds(), _showBest) { ids, show -> if (show) ids else emptySet() },
     ) { assets, snapshot, filter, bestIds ->
         val zone = ZoneId.systemDefault()
-        val onServer = localIdsOnServer(assets, snapshot.media, snapshot.backupLinks, snapshot.checksums, zone)
+        val localByRemoteId =
+            localMediaByRemoteId(assets, snapshot.media, snapshot.backupLinks, snapshot.checksums, zone)
+        val onServer = localByRemoteId.values.flatten().mapTo(HashSet()) { it.id }
         Merged(
             index = buildTimelineIndex(
                 remote = assets,
@@ -109,6 +117,7 @@ class TimelineRepository @Inject constructor(
                 bestIds = bestIds,
             ),
             onServer = onServer,
+            localByRemoteId = localByRemoteId,
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(coroutineScope, SharingStarted.Eagerly, null)
@@ -127,6 +136,28 @@ class TimelineRepository @Inject constructor(
     suspend fun loadPhoneMediaIfNeeded() {
         if (local.value == null) reloadLocal()
     }
+
+    /**
+     * Local phone copies corresponding to the given Immich [remoteIds].
+     * Ensures phone media has been read at least once (e.g. when Clean up is opened from Settings).
+     */
+    suspend fun localCopiesForRemote(remoteIds: Collection<String>): List<ImageData> {
+        if (remoteIds.isEmpty()) return emptyList()
+        loadPhoneMediaIfNeeded()
+        val map = merged.filterNotNull().first().localByRemoteId
+        val seen = HashSet<Long>()
+        return buildList {
+            remoteIds.forEach { remoteId ->
+                map[remoteId].orEmpty().forEach { media ->
+                    if (seen.add(media.id)) add(media)
+                }
+            }
+        }
+    }
+
+    /** Largest non-deleted timeline assets owned by the user (>= [minBytes]). */
+    suspend fun largeRemoteAssets(minBytes: Long, limit: Int = 100): List<LargeRemoteAsset> =
+        remote.largeAssets(minBytes, limit)
 
     fun getAssetsCount(): Int = index.value?.size ?: 0
 

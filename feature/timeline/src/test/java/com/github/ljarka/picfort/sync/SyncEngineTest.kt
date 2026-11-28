@@ -267,10 +267,10 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `asset exif lines record whether camera make or model is present`() = runBlocking {
+    fun `asset exif lines record whether camera make or model is present and file size`() = runBlocking {
         val recorder = Recorder()
         val withCamera =
-            """{"type":"AssetExifV1","data":{"assetId":"a1","make":"Google","model":"Pixel 9"},"ack":"AssetExifV1|a1"}"""
+            """{"type":"AssetExifV1","data":{"assetId":"a1","make":"Google","model":"Pixel 9","fileSizeInByte":52428800},"ack":"AssetExifV1|a1"}"""
         val screenshot =
             """{"type":"PartnerAssetExifV1","data":{"assetId":"a2","make":null,"model":null},"ack":"PartnerAssetExifV1|a2"}"""
         val api = FakeApi(recorder, lines(withCamera, screenshot, COMPLETE))
@@ -280,5 +280,6 @@ class SyncEngineTest {
 
         val exifs = store.applied.flatten().filterIsInstance<SyncChange.UpsertAssetExif>().map { it.exif }
         assertEquals(listOf("a1" to true, "a2" to false), exifs.map { it.assetId to it.hasCameraExif })
+        assertEquals(listOf(52_428_800L, null), exifs.map { it.fileSizeInByte })
     }
 }
