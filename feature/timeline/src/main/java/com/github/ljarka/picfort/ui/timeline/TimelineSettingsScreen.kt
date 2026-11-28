@@ -196,10 +196,10 @@ class TimelineSettingsViewModel @Inject constructor(
     fun messageShown() = _state.update { it.copy(message = null) }
 }
 
-/** Settings -> Timeline: photo filtering, AI cleanup entry, and Immich tag management (T-092). */
+/** Settings -> Timeline: photo filtering and Immich tag management (T-092). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimelineSettingsScreen(onBack: () -> Unit, onCleanupClick: (() -> Unit)? = null) {
+fun TimelineSettingsScreen(onBack: () -> Unit) {
     val viewModel: TimelineSettingsViewModel = hiltViewModel()
     val hideNonPhotos by viewModel.hideNonPhotos.collectAsStateWithLifecycle()
     val showBest by viewModel.showBest.collectAsStateWithLifecycle()
@@ -212,7 +212,6 @@ fun TimelineSettingsScreen(onBack: () -> Unit, onCleanupClick: (() -> Unit)? = n
         onDisableMyLibrary = viewModel::disableMyLibrary,
         state = state,
         onBack = onBack,
-        onCleanupClick = onCleanupClick,
         onHideNonPhotos = viewModel::setHideNonPhotos,
         onReloadTags = viewModel::loadTags,
         onDeleteTag = viewModel::deleteTag,
@@ -230,7 +229,6 @@ internal fun TimelineSettingsContent(
     onEnableMyLibrary: () -> Unit = {},
     onDisableMyLibrary: () -> Unit = {},
     onBack: () -> Unit = {},
-    onCleanupClick: (() -> Unit)? = null,
     onHideNonPhotos: (Boolean) -> Unit = {},
     onReloadTags: () -> Unit = {},
     onDeleteTag: (TagDto) -> Unit = {},
@@ -306,19 +304,6 @@ internal fun TimelineSettingsContent(
                     },
                     trailingContent = { Switch(checked = showBest, onCheckedChange = onShowBest) },
                 )
-                if (onCleanupClick != null) {
-                    val subtitle = when (val n = state.cleanupCount) {
-                        null -> "Review low-quality photos, screenshots and receipts"
-                        0 -> "No photos flagged for cleanup yet"
-                        1 -> "1 photo flagged for review"
-                        else -> "$n photos flagged for review"
-                    }
-                    ListItem(
-                        modifier = Modifier.clickable(onClick = onCleanupClick),
-                        headlineContent = { Text("Clean up photos") },
-                        supportingContent = { Text(subtitle) },
-                    )
-                }
                 state.myLibrary?.takeIf { it.aiEnabled }?.let { library ->
                     MyLibraryAi(library, state.myLibraryBusy, onEnableMyLibrary, onDisableMyLibrary)
                 }

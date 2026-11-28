@@ -577,10 +577,8 @@ class TimelineScreenshotTest {
                     com.github.ljarka.picfort.collections.TagDto("t2", "Zoo", "Trips/Zoo"),
                 ),
                 loadingTags = false,
-                cleanupCount = 12,
                 myLibrary = library,
             ),
-            onCleanupClick = {},
         )
     }
 

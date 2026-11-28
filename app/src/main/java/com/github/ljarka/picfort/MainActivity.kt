@@ -432,15 +432,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     composable<Screen.TimelineSettings> {
-                                        val picfortServer = hiltViewModel<ServerStatusViewModel>()
-                                        TimelineSettingsScreen(
-                                            onBack = { navController.popBackStack() },
-                                            onCleanupClick = if (picfortServer.configured) {
-                                                { navController.navigate(Screen.Cleanup) }
-                                            } else {
-                                                null
-                                            },
-                                        )
+                                        TimelineSettingsScreen(onBack = { navController.popBackStack() })
                                     }
                                     composable<Screen.ExperimentalFeatures> {
                                         ExperimentalFeaturesScreen(onBack = { navController.popBackStack() })

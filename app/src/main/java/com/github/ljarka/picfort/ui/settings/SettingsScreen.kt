@@ -314,13 +314,6 @@ fun SettingsContent(
                 headlineContent = { Text(picfortServer.ifEmpty { "Not set" }) },
                 supportingContent = { Text("Picture frame, slideshow and the Family Wall") },
             )
-            if (showFamily) {
-                ListItem(
-                    modifier = Modifier.clickable(onClick = onFamilyClick),
-                    headlineContent = { Text("Family") },
-                    supportingContent = { Text("Names, photos and hidden accounts") },
-                )
-            }
 
             if (eventReminders != null) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))

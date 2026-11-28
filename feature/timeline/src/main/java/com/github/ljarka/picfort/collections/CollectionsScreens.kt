@@ -1,6 +1,12 @@
 package com.github.ljarka.picfort.collections
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -72,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -660,20 +668,51 @@ fun SearchContent(
                 // Someone picked under "All people" joins at the end: scroll there so they're seen.
                 val rowState = rememberLazyListState()
                 var addedSeen by rememberSaveable { mutableIntStateOf(state.addedToRow.size) }
+                var peopleExpanded by rememberSaveable { mutableStateOf(true) }
+                val arrowRotation by animateFloatAsState(
+                    targetValue = if (peopleExpanded) 180f else 0f,
+                    label = "peopleArrowRotation",
+                )
                 LaunchedEffect(state.addedToRow.size) {
-                    if (state.addedToRow.size > addedSeen) rowState.animateScrollToItem(row.lastIndex)
+                    if (state.addedToRow.size > addedSeen) {
+                        peopleExpanded = true
+                        rowState.animateScrollToItem(row.lastIndex)
+                    }
                     addedSeen = state.addedToRow.size
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
                 ) {
-                    Text(
-                        "People",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                keyboard?.hide()
+                                peopleExpanded = !peopleExpanded
+                            }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                    ) {
+                        val label = if (!peopleExpanded && state.selectedPeople.isNotEmpty()) {
+                            "People (${state.selectedPeople.size})"
+                        } else {
+                            "People"
+                        }
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (peopleExpanded) "Collapse people" else "Expand people",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp).rotate(arrowRotation),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     if (state.people.size > row.size) {
                         TextButton(onClick = {
                             keyboard?.hide()
@@ -684,17 +723,23 @@ fun SearchContent(
                         }
                     }
                 }
-                MemberCarousel(
-                    members = row,
-                    selectedId = null,
-                    selectedIds = state.selectedPeople,
-                    onSelect = { id ->
-                        keyboard?.hide()
-                        if (id != null) onTogglePerson(id, query)
-                    },
-                    onEditMember = null,
-                    state = rowState,
-                )
+                AnimatedVisibility(
+                    visible = peopleExpanded,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    MemberCarousel(
+                        members = row,
+                        selectedId = null,
+                        selectedIds = state.selectedPeople,
+                        onSelect = { id ->
+                            keyboard?.hide()
+                            if (id != null) onTogglePerson(id, query)
+                        },
+                        onEditMember = null,
+                        state = rowState,
+                    )
+                }
             }
             if (showAllPeople) {
                 ModalBottomSheet(
