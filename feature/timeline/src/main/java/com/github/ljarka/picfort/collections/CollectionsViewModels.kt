@@ -10,6 +10,8 @@ import com.github.ljarka.picfort.assets.AssetActions
 import com.github.ljarka.picfort.cleanup.AlbumSuggestionDto
 import com.github.ljarka.picfort.cleanup.PhotoInsightsClient
 import com.github.ljarka.picfort.core.database.AssetType
+import com.github.ljarka.picfort.core.database.UserEntity
+import com.github.ljarka.picfort.core.database.UsersDao
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.network.CleartextNotAllowedException
 import com.github.ljarka.picfort.ui.timeline.AlbumRoute
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
@@ -76,6 +79,11 @@ class AlbumsViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _filter = MutableStateFlow(AlbumsFilter.All)
+    val filter: StateFlow<AlbumsFilter> = _filter.asStateFlow()
+
+    val myId: String get() = family.myId
+
     init {
         reload()
         viewModelScope.launch {
@@ -85,6 +93,21 @@ class AlbumsViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            repository.updatedAlbums.collect { updated ->
+                _albums.update { state ->
+                    if (state is LoadState.Loaded) {
+                        LoadState.Loaded(state.value.map { if (it.id == updated.id) updated else it })
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    fun setFilter(filter: AlbumsFilter) {
+        _filter.value = filter
     }
 
     fun canDelete(album: AlbumDto): Boolean = album.canDelete(family.myId)
@@ -154,6 +177,8 @@ class AlbumViewModel @Inject constructor(
     private val repository: CollectionsRepository,
     private val assetActions: AssetActions,
     private val timelineRepository: TimelineRepository,
+    private val usersDao: UsersDao,
+    private val family: FamilyMemberProvider,
     private val urlProvider: UrlProvider,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
@@ -176,6 +201,9 @@ class AlbumViewModel @Inject constructor(
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _share = MutableStateFlow(AlbumShareUi(canManage = route.canDelete))
+    val share: StateFlow<AlbumShareUi> = _share.asStateFlow()
 
     init {
         reload()
@@ -276,6 +304,96 @@ class AlbumViewModel @Inject constructor(
     }
 
     fun deleteErrorShown() = _delete.update { it.copy(error = null) }
+
+    fun loadShareInfo() {
+        _share.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val album = repository.album(route.id)
+                val allUsers = usersDao.all().first()
+                _share.value = buildShareUi(album, allUsers, family.myId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _share.update { it.copy(loading = false, error = describeError(e)) }
+            }
+        }
+    }
+
+    fun shareWith(userIds: List<String>, role: String) {
+        if (userIds.isEmpty() || _share.value.busy) return
+        _share.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val updated = repository.shareAlbum(route.id, userIds.map { CreateAlbumUser(it, role) })
+                val allUsers = usersDao.all().first()
+                _share.value = buildShareUi(updated, allUsers, family.myId)
+                _message.value = if (userIds.size == 1) "Shared album" else "Shared with ${userIds.size} people"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _share.update { it.copy(busy = false, error = describeError(e)) }
+            }
+        }
+    }
+
+    fun changeUserRole(userId: String, role: String) {
+        if (_share.value.busy) return
+        _share.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val updated = repository.updateAlbumUserRole(route.id, userId, role)
+                val allUsers = usersDao.all().first()
+                _share.value = buildShareUi(updated, allUsers, family.myId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _share.update { it.copy(busy = false, error = describeError(e)) }
+            }
+        }
+    }
+
+    fun removeSharedUser(userId: String) {
+        if (_share.value.busy) return
+        _share.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val updated = repository.removeAlbumUser(route.id, userId)
+                val allUsers = usersDao.all().first()
+                _share.value = buildShareUi(updated, allUsers, family.myId)
+                _message.value = "Removed from album"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _share.update { it.copy(busy = false, error = describeError(e)) }
+            }
+        }
+    }
+}
+
+data class AlbumShareUi(
+    val loading: Boolean = false,
+    val busy: Boolean = false,
+    val albumUsers: List<AlbumUserDto> = emptyList(),
+    val availableUsers: List<UserEntity> = emptyList(),
+    val canManage: Boolean = false,
+    val error: String? = null,
+)
+
+internal fun buildShareUi(album: AlbumDto, allUsers: List<UserEntity>, myId: String): AlbumShareUi {
+    val existingIds = album.albumUsers.mapTo(HashSet()) { it.user.id }
+    val sortedMembers = album.albumUsers.sortedWith(
+        compareBy<AlbumUserDto> { !it.role.equals("owner", ignoreCase = true) }
+            .thenBy { (it.user.name.ifBlank { it.user.email }).lowercase() },
+    )
+    val available = allUsers.filter { it.id !in existingIds && it.id != myId }
+    return AlbumShareUi(
+        loading = false,
+        busy = false,
+        albumUsers = sortedMembers,
+        availableUsers = available,
+        canManage = album.canDelete(myId),
+    )
 }
 
 /** Deleting an album: in progress, refused (shown in the dialog) or done (the screen closes). */

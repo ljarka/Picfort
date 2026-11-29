@@ -54,7 +54,39 @@ class CollectionsRepository @Inject constructor(
     /** Ids of albums deleted in the app; the albums list drops them without a reload. */
     val deletedAlbums: SharedFlow<String> = _deletedAlbums.asSharedFlow()
 
+    private val _updatedAlbums = MutableSharedFlow<AlbumDto>(extraBufferCapacity = 8)
+
+    /** Albums whose sharing/metadata changed; the albums list updates them without a reload. */
+    val updatedAlbums: SharedFlow<AlbumDto> = _updatedAlbums.asSharedFlow()
+
     suspend fun albums(): List<AlbumDto> = service.get().albums().sortedBy { it.albumName.lowercase() }
+
+    suspend fun album(albumId: String): AlbumDto = service.get().album(albumId)
+
+    /** Shares [albumId] with [users] (Immich user id + role) and notifies the albums list. */
+    suspend fun shareAlbum(albumId: String, users: List<CreateAlbumUser>): AlbumDto {
+        val updated = service.get().shareAlbum(albumId, ShareAlbumUsersRequest(users))
+        _updatedAlbums.emit(updated)
+        return updated
+    }
+
+    /** Changes a shared user's role ("editor" or "viewer") and returns the refreshed album. */
+    suspend fun updateAlbumUserRole(albumId: String, userId: String, role: String): AlbumDto {
+        val response = service.get().updateAlbumUser(albumId, userId, UpdateAlbumUserRequest(role))
+        if (!response.isSuccessful) throw HttpException(response)
+        val updated = service.get().album(albumId)
+        _updatedAlbums.emit(updated)
+        return updated
+    }
+
+    /** Removes a user from a shared album and returns the refreshed album. */
+    suspend fun removeAlbumUser(albumId: String, userId: String): AlbumDto {
+        val response = service.get().removeAlbumUser(albumId, userId)
+        if (!response.isSuccessful) throw HttpException(response)
+        val updated = service.get().album(albumId)
+        _updatedAlbums.emit(updated)
+        return updated
+    }
 
     /**
      * Album contents, newest first. Uses the timeline bucket API with albumId,

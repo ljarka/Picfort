@@ -31,9 +31,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -42,17 +45,20 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +93,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -95,6 +102,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.github.ljarka.picfort.cleanup.AlbumSuggestionDto
 import com.github.ljarka.picfort.core.model.FamilyMember
+import com.github.ljarka.picfort.core.ui.R as CoreUiR
 import com.github.ljarka.picfort.core.ui.avatar.MemberCarousel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -159,11 +167,15 @@ fun AlbumsScreen(
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val busySuggestion by viewModel.busySuggestion.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val filter by viewModel.filter.collectAsStateWithLifecycle()
     AlbumsContent(
         albums = albums,
         thumbnail = viewModel::thumbnail,
         onBack = onBack,
         onRetry = viewModel::reload,
+        filter = filter,
+        myId = viewModel.myId,
+        onFilter = viewModel::setFilter,
         suggestions = suggestions,
         suggestionThumbnail = viewModel::assetThumbnail,
         busySuggestionKey = busySuggestion,
@@ -187,6 +199,9 @@ fun AlbumsContent(
     thumbnail: (AlbumDto) -> String?,
     onBack: () -> Unit = {},
     onRetry: () -> Unit = {},
+    filter: AlbumsFilter = AlbumsFilter.All,
+    myId: String = "",
+    onFilter: (AlbumsFilter) -> Unit = {},
     suggestions: List<AlbumSuggestionDto> = emptyList(),
     suggestionThumbnail: (String) -> String? = { null },
     busySuggestionKey: String? = null,
@@ -266,65 +281,112 @@ fun AlbumsContent(
             )
         },
     ) { padding ->
-        val modifier = Modifier.padding(padding)
-        LoadStateContent(albums, onRetry, modifier, {
-            it.isEmpty() && suggestions.isEmpty()
-        }, "No albums yet") { list ->
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(160.dp),
-                modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (suggestions.isNotEmpty()) {
-                    item(key = "suggested-header", span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            "Suggested albums",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    item(key = "suggested-row", span = { GridItemSpan(maxLineSpan) }) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(suggestions.size, key = { suggestions[it].clusterKey }) { idx ->
-                                val s = suggestions[idx]
-                                SuggestedAlbumCard(
-                                    suggestion = s,
-                                    coverUrl = suggestionThumbnail(s.coverAssetId),
-                                    busy = busySuggestionKey != null,
-                                    onOpen = { previewingKey = s.clusterKey },
-                                    onCreate = { creating = s },
-                                    onDismiss = { onDismissSuggested(s.clusterKey) },
-                                )
-                            }
-                        }
-                    }
+                AlbumsFilter.entries.forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = { onFilter(option) },
+                        label = { Text(option.label) },
+                    )
                 }
-                items(list, key = { it.id }) { album ->
-                    Column(Modifier.clickable { onAlbumClick(album) }) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.LightGray.copy(alpha = 0.3f)),
-                        ) {
-                            thumbnail(album)?.let {
-                                AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            val emptyMessage = when (filter) {
+                AlbumsFilter.Shared -> "No shared albums yet"
+                AlbumsFilter.Mine -> "No albums yet"
+                AlbumsFilter.All -> "No albums yet"
+            }
+            val visibleSuggestions = if (filter == AlbumsFilter.All) suggestions else emptyList()
+            LoadStateContent(
+                state = albums,
+                onRetry = onRetry,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                empty = { filterAlbums(it, filter, myId).isEmpty() && visibleSuggestions.isEmpty() },
+                emptyText = emptyMessage,
+            ) { allAlbums ->
+                val list = filterAlbums(allAlbums, filter, myId)
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(160.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (visibleSuggestions.isNotEmpty()) {
+                        item(key = "suggested-header", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                "Suggested albums",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        item(key = "suggested-row", span = { GridItemSpan(maxLineSpan) }) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(visibleSuggestions.size, key = { visibleSuggestions[it].clusterKey }) { idx ->
+                                    val s = visibleSuggestions[idx]
+                                    SuggestedAlbumCard(
+                                        suggestion = s,
+                                        coverUrl = suggestionThumbnail(s.coverAssetId),
+                                        busy = busySuggestionKey != null,
+                                        onOpen = { previewingKey = s.clusterKey },
+                                        onCreate = { creating = s },
+                                        onDismiss = { onDismissSuggested(s.clusterKey) },
+                                    )
+                                }
                             }
                         }
-                        Text(
-                            album.albumName.ifBlank { "Untitled" },
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        Text(
-                            "${album.assetCount} item${if (album.assetCount == 1) "" else "s"}",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                    }
+                    items(list, key = { it.id }) { album ->
+                        Column(Modifier.clickable { onAlbumClick(album) }) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.LightGray.copy(alpha = 0.3f)),
+                            ) {
+                                thumbnail(album)?.let {
+                                    AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                }
+                                if (album.isShared) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(8.dp)
+                                            .size(24.dp)
+                                            .background(Color.Black.copy(alpha = 0.4f), CircleShape),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(CoreUiR.drawable.ic_status_partner),
+                                            contentDescription = "Shared album",
+                                            tint = Color.White.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                album.albumName.ifBlank { "Untitled" },
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                            val countText = "${album.assetCount} item${if (album.assetCount == 1) "" else "s"}"
+                            Text(
+                                if (album.isShared) "$countText · Shared" else countText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -456,6 +518,7 @@ fun AlbumScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: Int,
     val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val share by viewModel.share.collectAsStateWithLifecycle()
     LaunchedEffect(delete.deleted) { if (delete.deleted) onBack() }
     AlbumContent(
         name = viewModel.name,
@@ -476,6 +539,11 @@ fun AlbumScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: Int,
         onRemoveSelectedFromAlbum = viewModel::removeSelectedFromAlbum,
         onTrashSelected = viewModel::trashSelected,
         onMessageShown = viewModel::messageShown,
+        share = share,
+        onOpenShare = viewModel::loadShareInfo,
+        onShareWith = viewModel::shareWith,
+        onChangeUserRole = viewModel::changeUserRole,
+        onRemoveSharedUser = viewModel::removeSharedUser,
     )
 }
 
@@ -505,6 +573,13 @@ fun AlbumContent(
     onMessageShown: () -> Unit = {},
     /** Opens the remove-from-album vs move-to-trash choice dialog at once (screenshots). */
     confirmingPhotoDelete: Boolean = false,
+    share: AlbumShareUi = AlbumShareUi(),
+    onOpenShare: () -> Unit = {},
+    onShareWith: (userIds: List<String>, role: String) -> Unit = { _, _ -> },
+    onChangeUserRole: (userId: String, role: String) -> Unit = { _, _ -> },
+    onRemoveSharedUser: (userId: String) -> Unit = {},
+    /** Opens the Share album sheet at once (screenshots). */
+    showingShare: Boolean = false,
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -516,6 +591,7 @@ fun AlbumContent(
     var menu by remember { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf(confirmingDelete) }
     var confirmPhotoDelete by rememberSaveable { mutableStateOf(confirmingPhotoDelete) }
+    var showShareSheet by rememberSaveable { mutableStateOf(showingShare) }
     val selecting = selectedIds.isNotEmpty()
     BackHandler(enabled = selecting) { onClearSelection() }
 
@@ -545,6 +621,12 @@ fun AlbumContent(
                         }
                     },
                     actions = {
+                        IconButton(onClick = {
+                            onOpenShare()
+                            showShareSheet = true
+                        }) {
+                            Icon(Icons.Default.Share, contentDescription = "Share album")
+                        }
                         if (canDelete) {
                             Box {
                                 IconButton(onClick = { menu = true }) {
@@ -607,6 +689,188 @@ fun AlbumContent(
             },
             onDismiss = { confirmPhotoDelete = false },
         )
+    }
+    if (showShareSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showShareSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            AlbumShareSheetContent(
+                albumName = name,
+                share = share,
+                onShareWith = onShareWith,
+                onChangeUserRole = onChangeUserRole,
+                onRemoveUser = onRemoveSharedUser,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AlbumShareSheetContent(
+    albumName: String,
+    share: AlbumShareUi,
+    onShareWith: (userIds: List<String>, role: String) -> Unit,
+    onChangeUserRole: (userId: String, role: String) -> Unit,
+    onRemoveUser: (userId: String) -> Unit,
+) {
+    var pickedIds by remember(share.availableUsers) { mutableStateOf(emptySet<String>()) }
+    var newRole by remember { mutableStateOf("editor") }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            "Share “${albumName.ifBlank { "Untitled" }}”",
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        share.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (share.loading) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Text(
+                "People with access",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            share.albumUsers.forEach { member ->
+                val isOwner = member.role.equals("owner", ignoreCase = true)
+                val displayName = member.user.name.ifBlank { member.user.email.ifBlank { member.user.id } }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            displayName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (member.user.email.isNotBlank() && member.user.email != displayName) {
+                            Text(
+                                member.user.email,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (isOwner) {
+                        Text(
+                            "Owner",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (share.canManage) {
+                        val isEditor = member.role.equals("editor", ignoreCase = true)
+                        FilterChip(
+                            selected = isEditor,
+                            enabled = !share.busy,
+                            onClick = { onChangeUserRole(member.user.id, if (isEditor) "viewer" else "editor") },
+                            label = { Text(if (isEditor) "Editor" else "Viewer") },
+                        )
+                        IconButton(
+                            onClick = { onRemoveUser(member.user.id) },
+                            enabled = !share.busy,
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove $displayName")
+                        }
+                    } else {
+                        Text(
+                            member.role.replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (share.canManage) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                Text(
+                    "Add people",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (share.availableUsers.isEmpty()) {
+                    Text(
+                        "Everyone on this Immich server already has access.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("editor" to "Editor", "viewer" to "Viewer").forEach { (role, label) ->
+                            FilterChip(
+                                selected = newRole == role,
+                                onClick = { newRole = role },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    share.availableUsers.forEach { user ->
+                        val checked = user.id in pickedIds
+                        val displayName = user.name.ifBlank { user.email.ifBlank { user.id } }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !share.busy) {
+                                    pickedIds = if (checked) pickedIds - user.id else pickedIds + user.id
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = {
+                                    pickedIds = if (checked) pickedIds - user.id else pickedIds + user.id
+                                },
+                                enabled = !share.busy,
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    displayName,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (user.email.isNotBlank() && user.email != displayName) {
+                                    Text(
+                                        user.email,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = { onShareWith(pickedIds.toList(), newRole) },
+                        enabled = pickedIds.isNotEmpty() && !share.busy,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp),
+                    ) {
+                        Text(
+                            if (pickedIds.size <= 1) "Share" else "Share with ${pickedIds.size} people",
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

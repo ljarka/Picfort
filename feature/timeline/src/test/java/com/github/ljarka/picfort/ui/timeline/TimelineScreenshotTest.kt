@@ -36,6 +36,10 @@ import com.github.ljarka.picfort.cleanup.SimilarGroupDto
 import com.github.ljarka.picfort.collections.AlbumContent
 import com.github.ljarka.picfort.collections.AlbumDeleteUi
 import com.github.ljarka.picfort.collections.AlbumDto
+import com.github.ljarka.picfort.collections.AlbumShareSheetContent
+import com.github.ljarka.picfort.collections.AlbumShareUi
+import com.github.ljarka.picfort.collections.AlbumUserDto
+import com.github.ljarka.picfort.collections.AlbumUserRef
 import com.github.ljarka.picfort.collections.AlbumsContent
 import com.github.ljarka.picfort.collections.GridAsset
 import com.github.ljarka.picfort.collections.LoadState
@@ -239,8 +243,37 @@ class TimelineScreenshotTest {
             "Frame favourites" to 46,
             "Winter 2024" to 158,
             "Garden" to 23,
-        ).mapIndexed { i, (name, count) -> AlbumDto("album-$i", name, "cover-$i", count) }
+        ).mapIndexed { i, (name, count) ->
+            AlbumDto("album-$i", name, "cover-$i", count, shared = i == 1 || i == 3)
+        }
         AlbumsContent(albums = LoadState.Loaded(albums), thumbnail = { it.albumThumbnailAssetId })
+    }
+
+    @Test
+    fun album_share() = snap {
+        AlbumShareSheetContent(
+            albumName = "Summer in Kraków",
+            share = AlbumShareUi(
+                albumUsers = listOf(
+                    AlbumUserDto(AlbumUserRef("u1", name = "Łukasz", email = "lukasz@example.com"), "owner"),
+                    AlbumUserDto(AlbumUserRef("u2", name = "Anna", email = "anna@example.com"), "editor"),
+                ),
+                availableUsers = listOf(
+                    com.github.ljarka.picfort.core.database.UserEntity(
+                        id = "u3",
+                        name = "Marek",
+                        email = "marek@example.com",
+                        avatarColor = null,
+                        hasProfileImage = false,
+                        profileChangedAt = null,
+                    ),
+                ),
+                canManage = true,
+            ),
+            onShareWith = { _, _ -> },
+            onChangeUserRole = { _, _ -> },
+            onRemoveUser = {},
+        )
     }
 
     @Test

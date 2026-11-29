@@ -20,15 +20,34 @@ data class AlbumDto(
     val albumThumbnailAssetId: String? = null,
     val assetCount: Int = 0,
     val shared: Boolean = false,
+    val hasSharedLink: Boolean = false,
     val albumUsers: List<AlbumUserDto> = emptyList(),
 )
 
 @Serializable
-data class AlbumUserRef(val id: String)
+data class AlbumUserRef(val id: String, val name: String = "", val email: String = "", val avatarColor: String? = null)
 
 /** Someone with access to an album; the owner has role "owner" (Immich 3). */
 @Serializable
 data class AlbumUserDto(val user: AlbumUserRef, val role: String = "")
+
+/** True when the album is shared with at least one other user or via a shared link. */
+val AlbumDto.isShared: Boolean
+    get() = shared || hasSharedLink || albumUsers.any { !it.role.equals("owner", ignoreCase = true) }
+
+/** Filter for the Albums list. */
+enum class AlbumsFilter(val label: String) {
+    All("All"),
+    Shared("Shared"),
+    Mine("My albums"),
+}
+
+/** Filters [albums] by [filter] for the current user [myId]. */
+fun filterAlbums(albums: List<AlbumDto>, filter: AlbumsFilter, myId: String): List<AlbumDto> = when (filter) {
+    AlbumsFilter.All -> albums
+    AlbumsFilter.Shared -> albums.filter { it.isShared }
+    AlbumsFilter.Mine -> albums.filter { it.canDelete(myId) }
+}
 
 /** The Immich user id of the album's owner, if the response names one. */
 val AlbumDto.ownerId: String? get() = albumUsers.firstOrNull { it.role == "owner" }?.user?.id
@@ -51,6 +70,9 @@ data class CreateAlbumRequest(
 
 @Serializable
 data class ShareAlbumUsersRequest(val albumUsers: List<CreateAlbumUser>)
+
+@Serializable
+data class UpdateAlbumUserRequest(val role: String)
 
 @Serializable
 data class BulkIdsRequest(val ids: List<String>)
@@ -155,6 +177,18 @@ interface CollectionsService {
 
     @PUT("/api/albums/{id}/users")
     suspend fun shareAlbum(@Path("id") albumId: String, @Body body: ShareAlbumUsersRequest): AlbumDto
+
+    /** Updates one user's role in an album ("editor" or "viewer"). 204 No Content. */
+    @PUT("/api/albums/{id}/user/{userId}")
+    suspend fun updateAlbumUser(
+        @Path("id") albumId: String,
+        @Path("userId") userId: String,
+        @Body body: UpdateAlbumUserRequest,
+    ): Response<Unit>
+
+    /** Removes a user from a shared album (or "me" to leave). 204 No Content. */
+    @DELETE("/api/albums/{id}/user/{userId}")
+    suspend fun removeAlbumUser(@Path("id") albumId: String, @Path("userId") userId: String): Response<Unit>
 
     /** The album only: its photos and videos stay in Immich. 204 No Content. */
     @DELETE("/api/albums/{id}")

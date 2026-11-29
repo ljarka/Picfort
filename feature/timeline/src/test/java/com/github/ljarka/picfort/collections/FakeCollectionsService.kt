@@ -12,6 +12,12 @@ open class FakeCollectionsService : CollectionsService {
     override suspend fun album(albumId: String): AlbumDto = error("unused")
     override suspend fun createAlbum(body: CreateAlbumRequest): AlbumDto = error("unused")
     override suspend fun shareAlbum(albumId: String, body: ShareAlbumUsersRequest): AlbumDto = error("unused")
+    override suspend fun updateAlbumUser(
+        albumId: String,
+        userId: String,
+        body: UpdateAlbumUserRequest,
+    ): Response<Unit> = Response.success(204, Unit)
+    override suspend fun removeAlbumUser(albumId: String, userId: String): Response<Unit> = Response.success(204, Unit)
     override suspend fun deleteAlbum(albumId: String): Response<Unit> = Response.success(204, Unit)
     override suspend fun addToAlbum(albumId: String, body: BulkIdsRequest): List<BulkIdResult> = emptyList()
     override suspend fun removeFromAlbum(albumId: String, body: BulkIdsRequest): List<BulkIdResult> = emptyList()
