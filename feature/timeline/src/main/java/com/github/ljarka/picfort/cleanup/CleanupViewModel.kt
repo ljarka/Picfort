@@ -39,7 +39,7 @@ sealed interface CleanupEvent {
 }
 
 data class CleanupUi(
-    val filter: CleanupFilter = CleanupFilter.All,
+    val filter: CleanupFilter = CleanupFilter.LowQuality,
     val items: List<CleanupCandidateDto> = emptyList(),
     val similarGroups: List<SimilarGroupDto> = emptyList(),
     /** Asset ids kept per similar group; defaults to the AI's recommended best shot. */
@@ -89,7 +89,7 @@ class CleanupViewModel @Inject constructor(
     private var pendingLocalDelete: PendingLocalDelete? = null
 
     init {
-        load(CleanupFilter.All)
+        load(CleanupFilter.LowQuality)
     }
 
     fun thumbnail(assetId: String): String = urlProvider.getThumbnail(assetId, AssetType.REMOTE, isVideo = false)
@@ -126,7 +126,7 @@ class CleanupViewModel @Inject constructor(
                         _state.update { it.copy(items = items, loading = false) }
                     }
 
-                    else -> {
+                    CleanupFilter.LowQuality, CleanupFilter.Documents -> {
                         val items = insights.cleanup(filter)
                         publishViewerList(items)
                         _state.update { it.copy(items = items, loading = false) }

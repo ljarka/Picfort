@@ -12,7 +12,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 enum class CleanupFilter(val label: String, val queryParam: String) {
-    All("All", "all"),
     LowQuality("Low quality", "low_quality"),
     Documents("Screenshots & docs", "documents"),
     Similar("Similar", "similar"),
@@ -189,7 +188,7 @@ class PhotoInsightsClient @Inject constructor(private val server: PicfortServerC
             AiLabel(id, category, sensitive)
         }
 
-    suspend fun cleanup(filter: CleanupFilter = CleanupFilter.All, limit: Int = 100): List<CleanupCandidateDto> {
+    suspend fun cleanup(filter: CleanupFilter = CleanupFilter.LowQuality, limit: Int = 100): List<CleanupCandidateDto> {
         val url = server.base().newBuilder()
             .addPathSegment("photo-insights")
             .addPathSegment("cleanup")
