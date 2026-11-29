@@ -399,6 +399,20 @@ def in_active_hours(window: tuple[int, int] | None, now: datetime) -> bool:
     return h >= start or h < end  # wraps midnight, e.g. 23 -> 7
 
 
+# Max ids per `IN (?, ...)`: SQLite's bound-variable limit is 999 before 3.32 (32766 after).
+SQL_IN_CHUNK = 500
+
+
+def _chunks(ids: list[str], size: int = SQL_IN_CHUNK):
+    ids = list(ids)
+    for i in range(0, len(ids), size):
+        yield ids[i:i + size]
+
+
+def _marks(ids: list[str]) -> str:
+    return ",".join("?" for _ in ids)
+
+
 class PhotoAiStore(SqliteStore):
     SCHEMA_VERSION = 7
     NAME = "photo_ai"
@@ -594,17 +608,19 @@ class PhotoAiStore(SqliteStore):
         """Ids the worker should not pick: analyzed, or failed MAX_ATTEMPTS times."""
         if not asset_ids:
             return set()
-        placeholders = ",".join("?" for _ in asset_ids)
+        found: set[str] = set()
         with closing(self.connect()) as conn:
-            rows = conn.execute(
-                f"""
-                SELECT asset_id FROM photo_insights WHERE asset_id IN ({placeholders})
-                UNION
-                SELECT asset_id FROM photo_failures WHERE asset_id IN ({placeholders}) AND attempts >= ?
-                """,
-                [*asset_ids, *asset_ids, MAX_ATTEMPTS],
-            ).fetchall()
-        return {r["asset_id"] for r in rows}
+            for chunk in _chunks(asset_ids):
+                rows = conn.execute(
+                    f"""
+                    SELECT asset_id FROM photo_insights WHERE asset_id IN ({_marks(chunk)})
+                    UNION
+                    SELECT asset_id FROM photo_failures WHERE asset_id IN ({_marks(chunk)}) AND attempts >= ?
+                    """,
+                    [*chunk, *chunk, MAX_ATTEMPTS],
+                ).fetchall()
+                found.update(r["asset_id"] for r in rows)
+        return found
 
     def record_failure(self, asset_id: str, error: str) -> int:
         """Counts a failed analysis of one asset; returns its attempts so far."""
@@ -724,12 +740,14 @@ class PhotoAiStore(SqliteStore):
     def owners_of(self, asset_ids: list[str]) -> dict[str, str]:
         if not asset_ids:
             return {}
-        placeholders = ",".join("?" for _ in asset_ids)
+        owners: dict[str, str] = {}
         with closing(self.connect()) as conn:
-            rows = conn.execute(
-                f"SELECT asset_id, owner_id FROM photo_insights WHERE asset_id IN ({placeholders})", asset_ids
-            ).fetchall()
-        return {r["asset_id"]: r["owner_id"] for r in rows}
+            for chunk in _chunks(asset_ids):
+                rows = conn.execute(
+                    f"SELECT asset_id, owner_id FROM photo_insights WHERE asset_id IN ({_marks(chunk)})", chunk
+                ).fetchall()
+                owners.update((r["asset_id"], r["owner_id"]) for r in rows)
+        return owners
 
     def labels_for_owners(self, owners: set[str]) -> list[tuple[str, str, bool]]:
         """Like [labels], only for assets of [owners] (plus rows whose owner is not known yet)."""
@@ -1056,18 +1074,20 @@ class PhotoAiStore(SqliteStore):
         """Analyzed camera photos for owner_id that still lack dhash or taken_at."""
         if not asset_ids:
             return set()
-        placeholders = ",".join("?" for _ in asset_ids)
+        found: set[str] = set()
         with closing(self.connect()) as conn:
-            rows = conn.execute(
-                f"""
-                SELECT asset_id FROM photo_insights
-                WHERE owner_id = ? AND category = 'photo'
-                  AND (dhash = '' OR taken_at = '')
-                  AND asset_id IN ({placeholders})
-                """,
-                [owner_id, *asset_ids],
-            ).fetchall()
-        return {r["asset_id"] for r in rows}
+            for chunk in _chunks(asset_ids):
+                rows = conn.execute(
+                    f"""
+                    SELECT asset_id FROM photo_insights
+                    WHERE owner_id = ? AND category = 'photo'
+                      AND (dhash = '' OR taken_at = '')
+                      AND asset_id IN ({_marks(chunk)})
+                    """,
+                    [owner_id, *chunk],
+                ).fetchall()
+                found.update(r["asset_id"] for r in rows)
+        return found
 
     def fill_dhash(self, asset_id: str, dhash: str, taken_at: str) -> None:
         with closing(self.connect()) as conn, conn:
@@ -1211,29 +1231,36 @@ class PhotoAiStore(SqliteStore):
     def scenes_for(self, asset_ids: list[str], limit: int = 10) -> list[str]:
         if not asset_ids:
             return []
-        placeholders = ",".join("?" for _ in asset_ids)
+        scenes: list[str] = []
         with closing(self.connect()) as conn:
-            rows = conn.execute(
-                f"SELECT scene FROM photo_insights WHERE asset_id IN ({placeholders}) AND scene != '' LIMIT ?",
-                [*asset_ids, limit],
-            ).fetchall()
-        return [r["scene"] for r in rows]
+            for chunk in _chunks(asset_ids):
+                rows = conn.execute(
+                    f"SELECT scene FROM photo_insights WHERE asset_id IN ({_marks(chunk)}) AND scene != '' LIMIT ?",
+                    [*chunk, limit - len(scenes)],
+                ).fetchall()
+                scenes.extend(r["scene"] for r in rows)
+                if len(scenes) >= limit:
+                    break
+        return scenes
 
     def best_cover(self, asset_ids: list[str]) -> str | None:
         if not asset_ids:
             return None
-        placeholders = ",".join("?" for _ in asset_ids)
+        best = None  # (frame_worthy, quality, asset_id): first chunk wins ties, as one query would
         with closing(self.connect()) as conn:
-            row = conn.execute(
-                f"""
-                SELECT asset_id FROM photo_insights
-                WHERE asset_id IN ({placeholders}) AND is_sensitive = 0 AND category = 'photo'
-                ORDER BY frame_worthy DESC, quality DESC
-                LIMIT 1
-                """,
-                asset_ids,
-            ).fetchone()
-        return row["asset_id"] if row else asset_ids[len(asset_ids) // 2]
+            for chunk in _chunks(asset_ids):
+                row = conn.execute(
+                    f"""
+                    SELECT asset_id, frame_worthy, quality FROM photo_insights
+                    WHERE asset_id IN ({_marks(chunk)}) AND is_sensitive = 0 AND category = 'photo'
+                    ORDER BY frame_worthy DESC, quality DESC
+                    LIMIT 1
+                    """,
+                    chunk,
+                ).fetchone()
+                if row and (best is None or (row["frame_worthy"], row["quality"]) > best[:2]):
+                    best = (row["frame_worthy"], row["quality"], row["asset_id"])
+        return best[2] if best else asset_ids[len(asset_ids) // 2]
 
     def last_album_scan_date(self) -> str | None:
         with closing(self.connect()) as conn:
@@ -1256,10 +1283,11 @@ class OllamaAnalyzer:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout
+        self.session = requests.Session()
 
     def analyze(self, image_bytes: bytes) -> dict:
         img_b64 = base64.b64encode(image_bytes).decode("ascii")
-        r = requests.post(
+        r = self.session.post(
             f"{self.base_url}/api/chat",
             json={
                 "model": self.model,
@@ -1285,7 +1313,7 @@ class OllamaAnalyzer:
             "Set worth_album=true for trips, outings, holidays, birthdays or events; "
             "set worth_album=false only if it clearly looks like random mundane clutter."
         )
-        r = requests.post(
+        r = self.session.post(
             f"{self.base_url}/api/chat",
             json={
                 "model": self.model,
@@ -1311,7 +1339,7 @@ class OllamaAnalyzer:
             "better framing, and no cut-off faces. "
             "Give a short, helpful reason (<= 100 chars) explaining why that shot is best."
         )
-        r = requests.post(
+        r = self.session.post(
             f"{self.base_url}/api/chat",
             json={
                 "model": self.model,
@@ -1481,8 +1509,10 @@ class PhotoAiWorker:
         self.clock = clock
         # api_key -> Immich client for a member's library (T-104); None: members are not analyzed.
         self.client_factory = client_factory
-        self.running = False
-        self.last_error: str | None = None
+        # Guards state shared with request threads (status, member keys, the server key's owner).
+        self._lock = threading.Lock()
+        self._running = False
+        self._last_error: str | None = None
         self._stop = threading.Event()
         self._turn = 0
         self._member_clients: dict[str, tuple[object, ImmichTagger]] = {}
@@ -1490,9 +1520,30 @@ class PhotoAiWorker:
         self._server_user_resolved = False
         self._server_user_retry_at = 0.0
 
+    @property
+    def running(self) -> bool:
+        with self._lock:
+            return self._running
+
+    @running.setter
+    def running(self, value: bool):
+        with self._lock:
+            self._running = value
+
+    @property
+    def last_error(self) -> str | None:
+        with self._lock:
+            return self._last_error
+
+    @last_error.setter
+    def last_error(self, value: str | None):
+        with self._lock:
+            self._last_error = value
+
     def evict_member(self, user_id: str):
         """Drop cached client/tagger (holding the member's API key) from RAM when they opt out (T-108)."""
-        self._member_clients.pop(user_id, None)
+        with self._lock:
+            self._member_clients.pop(user_id, None)
 
     def libraries(self) -> list[Library]:
         """The server library first, then every member who added a key in the app (T-104)."""
@@ -1500,11 +1551,12 @@ class PhotoAiWorker:
         if self.client_factory is None:
             return libs
         for row in self.store.library_keys():
-            cached = self._member_clients.get(row["user_id"])
-            if cached is None or cached[0] is None or getattr(cached[0], "api_key", None) != row["api_key"]:
-                client = self.client_factory(row["api_key"])
-                cached = (client, ImmichTagger(client, enabled=self.config.tag_immich))
-                self._member_clients[row["user_id"]] = cached
+            with self._lock:
+                cached = self._member_clients.get(row["user_id"])
+                if cached is None or cached[0] is None or getattr(cached[0], "api_key", None) != row["api_key"]:
+                    client = self.client_factory(row["api_key"])
+                    cached = (client, ImmichTagger(client, enabled=self.config.tag_immich))
+                    self._member_clients[row["user_id"]] = cached
             libs.append(Library(row["user_id"], cached[0], cached[1], row["user_id"], row["user_name"]))
         return libs
 
@@ -1514,28 +1566,35 @@ class PhotoAiWorker:
         Cached permanently once resolved or on 401/403 (missing user.read); retried after
         SERVER_USER_RETRY_TTL on transient network/server errors (T-108).
         """
-        if self._server_user_resolved:
-            return self._server_user
         now = self.clock()
-        if now < self._server_user_retry_at:
-            return None
+        with self._lock:
+            if self._server_user_resolved:
+                return self._server_user
+            if now < self._server_user_retry_at:
+                return None
+        # The network call runs outside the lock; a parallel caller at worst asks Immich twice.
         try:
             me = self.immich.me()
-            self._server_user = me if isinstance(me, dict) and me.get("id") else None
-            self._server_user_resolved = True
-            return self._server_user
+            user = me if isinstance(me, dict) and me.get("id") else None
+            with self._lock:
+                self._server_user = user
+                self._server_user_resolved = True
+            return user
         except requests.HTTPError as e:
             if e.response is not None and e.response.status_code in (401, 403):
                 log.info("Can't tell whose library IMMICH_API_KEY is (%s); add user.read to see it", e)
-                self._server_user = None
-                self._server_user_resolved = True
+                with self._lock:
+                    self._server_user = None
+                    self._server_user_resolved = True
             else:
                 log.warning("Could not fetch IMMICH_API_KEY owner (%s); will retry", e)
-                self._server_user_retry_at = now + SERVER_USER_RETRY_TTL
+                with self._lock:
+                    self._server_user_retry_at = now + SERVER_USER_RETRY_TTL
             return None
         except Exception as e:
             log.warning("Could not fetch IMMICH_API_KEY owner (%s); will retry", e)
-            self._server_user_retry_at = now + SERVER_USER_RETRY_TTL
+            with self._lock:
+                self._server_user_retry_at = now + SERVER_USER_RETRY_TTL
             return None
 
     def server_user_id(self) -> str | None:
@@ -1816,8 +1875,9 @@ class PhotoAiWorker:
         """Takes "Best" off photos tagged under an older, looser rule (T-103). Returns how many."""
         fixed = 0
         libs = self.libraries()
-        owners = self.store.owners_of([aid for aid, _ in self.store.stale_best_tags()])
-        for asset_id, applied in self.store.stale_best_tags():
+        stale = self.store.stale_best_tags()
+        owners = self.store.owners_of([aid for aid, _ in stale])
+        for asset_id, applied in stale:
             if self._tagger_for(owners.get(asset_id, ""), libs).remove_tag(asset_id, FRAME_WORTHY_TAG):
                 self.store.set_tags_applied(asset_id, [t for t in applied if t != FRAME_WORTHY_TAG])
                 fixed += 1
@@ -1835,10 +1895,11 @@ class PhotoAiWorker:
         )
 
         def loop():
+            # One bounded owner pass, so the Best clean-up below mostly untags with the right key;
+            # the rest is backfilled a few per batch by run_batch(), so new photos are analyzed
+            # right away instead of after a library-wide owner scan.
             try:
-                # Owners first, so the Best clean-up below untags with the right key.
-                while self.fill_unknown_owners(limit=200):
-                    pass
+                self.fill_unknown_owners(limit=200)
             except Exception as e:
                 log.warning("Photo AI owner backfill failed: %s", e)
             try:

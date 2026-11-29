@@ -20,8 +20,8 @@ All family endpoints require `Authorization: Bearer <Immich access token>` (veri
 | `PUT /wall/<id>/pin` | Toggles `pinned` and returns the post. Own posts only (`403`). |
 | `POST /wall/<id>/reactions`, `DELETE /wall/<id>/reactions/<emoji>` | Add or remove the caller's emoji reaction on a post. |
 | `GET /wall/photo/<file>` | The photo attached to a post (`photo_url` in the post) |
-| `GET /photo-insights/status`, `GET /photo-insights/labels` | Photo AI status/counts and compact asset labels (`[id, category, sensitive]`) for the caller |
-| `GET /photo-insights/cleanup`, `POST /photo-insights/<id>/dismiss`, `DELETE /photo-insights/<id>` | Low-quality / screenshot cleanup candidates (owner-only) |
+| `GET /photo-insights/status`, `GET /photo-insights/labels` | Photo AI status/counts and compact asset labels (`[id, category, sensitive]`) for the caller; labels carry an `ETag` (304 on `If-None-Match`) |
+| `GET /photo-insights/cleanup`, `POST /photo-insights/<id>/dismiss`, `DELETE /photo-insights/<id>`, `POST /photo-insights/delete-batch` (`{"asset_ids": [...]}`, max 500) | Low-quality / screenshot cleanup candidates (owner-only) |
 | `GET /photo-insights/similar`, `POST /photo-insights/similar/<key>/dismiss`, `POST /photo-insights/similar/<key>/resolve` | Near-duplicate photo bursts with AI-selected best shot (owner-only) |
 | `GET /photo-insights/album-suggestions`, `POST /photo-insights/album-suggestions/<key>/created\|dismiss` | Suggested albums from unassigned location/date clusters (owner-only) |
 | `GET /photo-insights/my-library`, `PUT /photo-insights/my-library`, `DELETE /photo-insights/my-library` | Per-member Immich API key opt-in so Photo AI analyzes and tags their own library |

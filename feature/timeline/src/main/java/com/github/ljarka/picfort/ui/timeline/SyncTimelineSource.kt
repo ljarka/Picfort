@@ -1,5 +1,6 @@
 package com.github.ljarka.picfort.ui.timeline
 
+import android.content.Context
 import androidx.room.withTransaction
 import com.github.ljarka.picfort.cleanup.PhotoInsightsClient
 import com.github.ljarka.picfort.collections.CollectionsService
@@ -14,6 +15,7 @@ import com.github.ljarka.picfort.core.database.RemoteDocumentEntity
 import com.github.ljarka.picfort.core.network.AccessTokenStore
 import com.github.ljarka.picfort.core.network.ServerUrlStore
 import com.github.ljarka.picfort.sync.SyncEngine
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Provider
@@ -26,7 +28,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 
 private val DOCUMENT_OCR_TERMS = listOf("PARAGON", "NIP", "FAKTURA", "SUMA PLN", "VAT", "UMOWA", "PESEL")
-private const val OCR_REFRESH_INTERVAL_MS = 24L * 60 * 60 * 1000
+private const val SIGNAL_PREFS = "timeline_signals"
 
 /** Tag the Picfort server gives its frame-worthy picks (ADR 0019); feeds "Best of the month" (T-094). */
 const val BEST_TAG_VALUE = "ai/best/frame-worthy"
@@ -39,6 +41,7 @@ private const val BEST_MAX_PAGES = 50
  */
 @Singleton
 class SyncTimelineSource @Inject constructor(
+    @ApplicationContext context: Context,
     private val engine: SyncEngine,
     private val database: ImagesDatabase,
     private val collections: Provider<CollectionsService>,
@@ -47,7 +50,10 @@ class SyncTimelineSource @Inject constructor(
     private val accessTokenStore: AccessTokenStore,
 ) {
     private val dao = database.remoteAssetsDao()
-    private var lastOcrRefreshAt = 0L
+    private val schedule = OptionalSignalSchedule(
+        SharedSignalPrefs(context.getSharedPreferences(SIGNAL_PREFS, Context.MODE_PRIVATE)),
+        now = System::currentTimeMillis,
+    )
 
     /**
      * Server and login session. Checkpoints live on the server per session; the token is
@@ -63,18 +69,24 @@ class SyncTimelineSource @Inject constructor(
      * Returns whether anything may have changed.
      */
     suspend fun refresh(): Boolean {
-        val result = engine.sync(owner())
-        val now = System.currentTimeMillis()
-        if (result.wasReset || lastOcrRefreshAt == 0L || now - lastOcrRefreshAt >= OCR_REFRESH_INTERVAL_MS) {
-            refreshDocumentsQuietly(now)
-            refreshBestQuietly()
-            refreshAiLabelsQuietly()
+        val owner = owner()
+        val result = engine.sync(owner)
+        if (result.wasReset) schedule.reset(owner)
+        // Each signal on its own interval, persisted across restarts; a failure retries next time (T-109).
+        if (schedule.isDue(OptionalSignal.Documents, owner) && refreshDocumentsQuietly()) {
+            schedule.markFetched(OptionalSignal.Documents, owner)
+        }
+        if (schedule.isDue(OptionalSignal.Best, owner) && refreshBestQuietly()) {
+            schedule.markFetched(OptionalSignal.Best, owner)
+        }
+        if (schedule.isDue(OptionalSignal.AiLabels, owner) && refreshAiLabelsQuietly(owner)) {
+            schedule.markFetched(OptionalSignal.AiLabels, owner)
         }
         return result.wasReset || result.lines > 1 // a stream with no changes is just SyncCompleteV1
     }
 
     /** Refreshes OCR document ids (T-088); failures (e.g. older Immich without OCR) are ignored. */
-    private suspend fun refreshDocumentsQuietly(now: Long) {
+    private suspend fun refreshDocumentsQuietly(): Boolean {
         try {
             val ids = LinkedHashSet<String>()
             val service = collections.get()
@@ -86,11 +98,12 @@ class SyncTimelineSource @Inject constructor(
                 dao.clearDocuments()
                 if (ids.isNotEmpty()) dao.upsertDocuments(ids.map(::RemoteDocumentEntity))
             }
-            lastOcrRefreshAt = now
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // Optional signal: keep whatever was cached previously.
+            return false
         }
     }
 
@@ -98,7 +111,7 @@ class SyncTimelineSource @Inject constructor(
      * Refreshes the ids tagged [BEST_TAG_VALUE] (T-094). No such tag (server tagging off) empties
      * the cache; any failure keeps what was cached before.
      */
-    private suspend fun refreshBestQuietly() {
+    private suspend fun refreshBestQuietly(): Boolean {
         try {
             val service = collections.get()
             val tagId = service.tags().firstOrNull { it.value.equals(BEST_TAG_VALUE, ignoreCase = true) }?.id
@@ -124,32 +137,43 @@ class SyncTimelineSource @Inject constructor(
                 dao.clearBest()
                 if (ids.isNotEmpty()) dao.upsertBest(ids.map(::RemoteBestEntity))
             }
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // Optional signal: keep whatever was cached previously.
+            return false
         }
     }
 
     /**
      * Refreshes the photo AI's labels from the Picfort server (T-102, T-099). No server, or one
-     * without photo insights: keeps the previous cache (then the guesses decide).
+     * without photo insights: keeps the previous cache (then the guesses decide). An unchanged
+     * set (ETag, 304) leaves the Room table as it is (T-109).
      */
-    private suspend fun refreshAiLabelsQuietly() {
+    private suspend fun refreshAiLabelsQuietly(owner: String): Boolean {
         val client = photoInsights.get()
-        if (!client.isConfigured) return
+        if (!client.isConfigured) return false
         try {
-            val labels = client.labels()
-            database.withTransaction {
-                dao.clearAiLabels()
-                labels.chunked(1000).forEach { chunk ->
-                    dao.upsertAiLabels(chunk.map { AiLabelEntity(it.assetId, it.category, it.sensitive) })
+            // An emptied cache (e.g. a wiped database) must download again, whatever the ETag says.
+            val known = schedule.labelsEtag(owner)?.takeIf { dao.aiLabelsCount() > 0 }
+            val fetch = client.labels(knownEtag = known)
+            val labels = fetch.labels
+            if (labels != null) {
+                database.withTransaction {
+                    dao.clearAiLabels()
+                    labels.chunked(1000).forEach { chunk ->
+                        dao.upsertAiLabels(chunk.map { AiLabelEntity(it.assetId, it.category, it.sensitive) })
+                    }
                 }
             }
+            schedule.setLabelsEtag(owner, fetch.etag)
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // Optional signal: keep whatever was cached previously.
+            return false
         }
     }
 

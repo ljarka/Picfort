@@ -1,6 +1,6 @@
 # T-109 — Server & timeline performance and reliability (P1)
 
-**Status:** ready  
+**Status:** in-progress  
 **Component:** Picfort server (`picfort-server/`), Android (`:feature:timeline`)  
 **Origin:** Code review of T-088..T-107 and earlier server/Android foundations (2026-11-28).
 
@@ -49,8 +49,20 @@ timeline sync/scroll smoothness.
 
 ## Acceptance criteria
 
-- [ ] SQLite WAL enabled and tested with pre-migration `Connection.backup()` in `picfort-server/tests/`.
-- [ ] `PhotoAiStore` chunking tested with >1000 IDs.
-- [ ] `SyncTimelineSource` refreshes OCR, Best, and AI labels independently; `/photo-insights/labels`
+- [x] SQLite WAL enabled and tested with pre-migration `Connection.backup()` in `picfort-server/tests/`.
+- [x] `PhotoAiStore` chunking tested with >1000 IDs.
+- [x] `SyncTimelineSource` refreshes OCR, Best, and AI labels independently; `/photo-insights/labels`
       supports `ETag` / `304`.
-- [ ] All Python and Android unit/Paparazzi/boundary/ktlint checks green.
+- [x] All Python and Android unit/Paparazzi/boundary/ktlint checks green.
+
+## Implementation notes
+
+- WAL is set once per file in `SqliteStore._init_schema()`; `synchronous = NORMAL` per connection.
+  `test_pre_migration_backup_includes_uncheckpointed_wal_writes` fails with the old `shutil.copy2`.
+- `ImmichClient.check()` keeps plain `requests.get`: a one-off start-up diagnostic.
+- `PhotoAiWorker.start()` does one bounded `fill_unknown_owners(limit=200)` before the Best
+  clean-up instead of looping over the whole backlog; `run_batch()` does the rest.
+- `best_cover` compares each chunk's best `(frame_worthy, quality)`; `unhashed_ids` is chunked too.
+- Labels ETag: hash of the sorted rows per caller. The app sends `If-None-Match` only while
+  `ai_labels` has rows, so a wiped cache always downloads again.
+- `deleteRecords` falls back to one-by-one deletes on a server without `delete-batch` (404).

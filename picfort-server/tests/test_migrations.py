@@ -49,6 +49,40 @@ class MigrationTests(unittest.TestCase):
                 for v in range(1, store_cls.SCHEMA_VERSION):
                     self.assertIn(v, store_cls.MIGRATIONS, f"{store_cls.__name__} missing migration for v{v}")
 
+    def test_stores_open_in_wal_mode(self):
+        db = os.path.join(self.dir, "family.db")
+        store = FamilyStore(db, os.path.join(self.dir, "photos"))
+        with closing(store.connect()) as conn:
+            self.assertEqual("wal", conn.execute("PRAGMA journal_mode").fetchone()[0])
+            self.assertEqual(1, conn.execute("PRAGMA synchronous").fetchone()[0])  # NORMAL
+
+    def test_pre_migration_backup_includes_uncheckpointed_wal_writes(self):
+        class V1(SqliteStore):
+            NAME = "demo"
+            SCHEMA = "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);"
+
+        class V2(V1):
+            SCHEMA_VERSION = 2
+            MIGRATIONS = {1: ["ALTER TABLE items ADD COLUMN note TEXT"]}
+
+        db = os.path.join(self.dir, "demo.db")
+        V1(db)
+        # Keep a reader open so the write stays in the -wal file instead of being checkpointed.
+        holder = sqlite3.connect(db)
+        holder.execute("SELECT COUNT(*) FROM items").fetchone()
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("PRAGMA wal_autocheckpoint = 0")
+            conn.execute("INSERT INTO items (name) VALUES ('only in wal')")
+        self.assertGreater(os.path.getsize(db + "-wal"), 0)
+        try:
+            store = V2(db)
+        finally:
+            holder.close()
+        self.assertIsNone(store.migration_error)
+        with closing(sqlite3.connect(db + ".v1.bak")) as bak:
+            self.assertEqual(1, bak.execute("PRAGMA user_version").fetchone()[0])
+            self.assertEqual([("only in wal",)], bak.execute("SELECT name FROM items").fetchall())
+
     def test_photo_ai_v5_migrates_album_suggestions_with_owner_id(self):
         db = os.path.join(self.dir, "photo_ai.db")
         PhotoAiStore(db)

@@ -155,6 +155,9 @@ interface RemoteAssetsDao {
     @Query("SELECT * FROM ai_labels")
     fun aiLabelsFlow(): Flow<List<AiLabelEntity>>
 
+    @Query("SELECT COUNT(*) FROM ai_labels")
+    suspend fun aiLabelsCount(): Int
+
     /** Asset ids tagged `ai/best/frame-worthy` (T-094). */
     @Query("SELECT assetId FROM remote_best")
     fun bestAssetIdsFlow(): Flow<List<String>>

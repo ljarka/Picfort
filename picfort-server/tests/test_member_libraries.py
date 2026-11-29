@@ -245,6 +245,23 @@ class MemberLibrariesTest(unittest.TestCase):
         self.assertEqual(204, dad_client.delete(f"/photo-insights/{dad_asset}").status_code)
         self.assertEqual([], dad_client.get("/photo-insights/cleanup").get_json()["items"])
 
+    def test_delete_batch_deletes_own_and_skips_others(self):
+        own = ["33333333-3333-3333-3333-%012d" % i for i in range(3)]
+        moms = "44444444-4444-4444-4444-444444444444"
+        for aid in own:
+            self.store.save(aid, "m", {"category": "photo"}, owner_id=DAD)
+        self.store.save(moms, "m", {"category": "photo"}, owner_id=MOM)
+        dad = self.client("dad-token")
+
+        reply = dad.post("/photo-insights/delete-batch", json={"asset_ids": [*own, moms, own[0]]})
+        self.assertEqual(200, reply.status_code)
+        self.assertEqual({"deleted": 3, "forbidden": [moms]}, reply.get_json())
+        self.assertEqual({moms: MOM}, self.store.owners_of([*own, moms]))
+
+        self.assertEqual(400, dad.post("/photo-insights/delete-batch", json={"asset_ids": ["nope"]}).status_code)
+        self.assertEqual(400, dad.post("/photo-insights/delete-batch", json={"asset_ids": [own[0]] * 501}).status_code)
+        self.assertEqual(401, self.client("no-such-token").post("/photo-insights/delete-batch", json={"asset_ids": []}).status_code)
+
     def test_album_suggestions_are_isolated_per_owner(self):
         dad_cluster = {
             "cluster_key": "2026-02-14..2026-02-16|zakopane",

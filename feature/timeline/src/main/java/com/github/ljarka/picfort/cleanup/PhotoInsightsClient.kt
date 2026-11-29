@@ -49,6 +49,15 @@ private data class LabelsResponse(val items: List<kotlinx.serialization.json.Jso
 
 data class AiLabel(val assetId: String, val category: String, val sensitive: Boolean)
 
+/** `/photo-insights/labels` fetched with If-None-Match: [labels] is null when unchanged (304). */
+data class AiLabelsFetch(val labels: List<AiLabel>?, val etag: String?)
+
+@Serializable
+private data class DeleteBatchRequest(@SerialName("asset_ids") val assetIds: List<String>)
+
+/** Ids per `POST /photo-insights/delete-batch`, the server's limit. */
+private const val DELETE_BATCH_MAX = 500
+
 /** Whether the photo AI covers the logged-in user's own library (T-104). */
 @Serializable
 data class MyLibraryStatus(
@@ -153,22 +162,32 @@ class PhotoInsightsClient @Inject constructor(private val server: PicfortServerC
         return json.decodeFromString<RemovedKey>(reply.body).keyId
     }
 
-    /** Every asset the server's photo AI analyzed (T-102, T-099); throws when unavailable. */
-    suspend fun labels(): List<AiLabel> {
+    /**
+     * Every asset the server's photo AI analyzed (T-102, T-099); throws when unavailable.
+     * With [knownEtag], an unchanged set comes back as `labels = null` without a download (T-109).
+     */
+    suspend fun labels(knownEtag: String? = null): AiLabelsFetch {
         val url = server.base().newBuilder()
             .addPathSegment("photo-insights")
             .addPathSegment("labels")
             .build()
-        val reply = server.execute(Request.Builder().url(url).get().build()) {
+        val request = Request.Builder().url(url).get()
+            .apply { knownEtag?.let { header("If-None-Match", it) } }
+            .build()
+        val reply = server.execute(request) {
             PicfortServerException.Other("Photo insights not available on this server")
         }
-        return json.decodeFromString<LabelsResponse>(reply.body).items.mapNotNull { row ->
+        if (reply.code == 304) return AiLabelsFetch(labels = null, etag = reply.etag ?: knownEtag)
+        return AiLabelsFetch(parseLabels(reply.body), reply.etag)
+    }
+
+    private fun parseLabels(body: String): List<AiLabel> =
+        json.decodeFromString<LabelsResponse>(body).items.mapNotNull { row ->
             val id = (row.getOrNull(0) as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapNotNull null
             val category = (row.getOrNull(1) as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "photo"
             val sensitive = (row.getOrNull(2) as? kotlinx.serialization.json.JsonPrimitive)?.content == "1"
             AiLabel(id, category, sensitive)
         }
-    }
 
     suspend fun cleanup(filter: CleanupFilter = CleanupFilter.All, limit: Int = 100): List<CleanupCandidateDto> {
         val url = server.base().newBuilder()
@@ -192,6 +211,38 @@ class PhotoInsightsClient @Inject constructor(private val server: PicfortServerC
         val body = "{}".toRequestBody("application/json".toMediaType())
         server.execute(Request.Builder().url(url).post(body).build()) {
             PicfortServerException.Other("Photo insight not found")
+        }
+    }
+
+    /**
+     * Forgets the insights of trashed photos in one call per [DELETE_BATCH_MAX] ids (T-109). A
+     * server without the batch endpoint (404) gets the old one-by-one deletes. Best-effort: photos
+     * the server refuses (someone else's) are skipped.
+     */
+    suspend fun deleteRecords(assetIds: List<String>) {
+        for (chunk in assetIds.distinct().chunked(DELETE_BATCH_MAX)) {
+            val url = server.base().newBuilder()
+                .addPathSegment("photo-insights")
+                .addPathSegment("delete-batch")
+                .build()
+            val body = json.encodeToString(DeleteBatchRequest.serializer(), DeleteBatchRequest(chunk))
+                .toRequestBody("application/json".toMediaType())
+            var batchMissing = false
+            try {
+                server.execute(Request.Builder().url(url).post(body).build()) {
+                    batchMissing = true
+                    PicfortServerException.Other("No batch delete on this server")
+                }
+            } catch (e: PicfortServerException.Other) {
+                if (!batchMissing) throw e
+                for (id in chunk) {
+                    try {
+                        deleteRecord(id)
+                    } catch (_: PicfortServerException) {
+                        // Not found or someone else's: nothing left to forget.
+                    }
+                }
+            }
         }
     }
 

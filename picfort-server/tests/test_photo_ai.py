@@ -6,6 +6,7 @@ from datetime import datetime
 import requests
 
 from photo_ai import (
+    SQL_IN_CHUNK,
     ALL_AI_TAGS,
     MAX_ATTEMPTS,
     ImmichTagger,
@@ -357,8 +358,17 @@ class AiLabelsBeatGuessesTest(unittest.TestCase):
         self.assertEqual(401, client.get("/photo-insights/labels").status_code)  # family feature: Immich token
         client.environ_base["HTTP_AUTHORIZATION"] = "Bearer t"
         self.store.save("p", "m", {"category": "photo", "is_sensitive": True})
-        body = client.get("/photo-insights/labels").get_json()
-        self.assertEqual({"items": [["p", "photo", 1]], "count": 1}, body)
+        reply = client.get("/photo-insights/labels")
+        self.assertEqual({"items": [["p", "photo", 1]], "count": 1}, reply.get_json())
+
+        # T-109: unchanged labels answer 304 to the ETag; any change gives a new one.
+        etag = reply.headers["ETag"]
+        self.assertEqual(304, client.get("/photo-insights/labels", headers={"If-None-Match": etag}).status_code)
+        self.store.save("q", "m", {"category": "screenshot"})
+        changed = client.get("/photo-insights/labels", headers={"If-None-Match": etag})
+        self.assertEqual(200, changed.status_code)
+        self.assertNotEqual(etag, changed.headers["ETag"])
+        self.assertEqual(2, changed.get_json()["count"])
 
 
 class StricterBestTest(unittest.TestCase):
@@ -402,3 +412,38 @@ class StricterBestTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InQueryChunkingTest(unittest.TestCase):
+    """T-109: `IN (?, ...)` lookups stay under SQLite's bound-variable limit with >1000 ids."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = PhotoAiStore(os.path.join(self.tmp.name, "photo_ai.db"))
+        self.ids = [f"a{i:04d}" for i in range(1200)]
+        self.assertGreater(len(self.ids), 2 * SQL_IN_CHUNK)  # spans three chunks
+        for i, aid in enumerate(self.ids):
+            # Only the last id is frame-worthy, so best_cover must look past the first chunk.
+            self.store.save(aid, "m", {"category": "photo", "scene": f"scene {i}", "quality": 3,
+                                       "frame_worthy": aid == self.ids[-1]}, owner_id="mom")
+        self.store.record_failure("gone", "x")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_existing_ids_and_owners_with_many_ids(self):
+        asked = self.ids + ["unknown"]
+        self.assertEqual(set(self.ids), self.store.existing_ids(asked))
+        owners = self.store.owners_of(asked)
+        self.assertEqual(1200, len(owners))
+        self.assertEqual({"mom"}, set(owners.values()))
+
+    def test_scenes_for_respects_limit_across_chunks(self):
+        self.assertEqual(10, len(self.store.scenes_for(self.ids, limit=10)))
+        self.assertEqual(700, len(self.store.scenes_for(self.ids, limit=700)))
+
+    def test_best_cover_finds_best_in_a_later_chunk(self):
+        self.assertEqual(self.ids[-1], self.store.best_cover(self.ids))
+
+    def test_unhashed_ids_with_many_ids(self):
+        self.assertEqual(set(self.ids), self.store.unhashed_ids("mom", self.ids))

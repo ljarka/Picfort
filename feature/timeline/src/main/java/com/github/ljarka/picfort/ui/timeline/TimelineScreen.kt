@@ -69,6 +69,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -110,6 +111,8 @@ import com.github.ljarka.picfort.ui.timeline.layout.Viewport
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
@@ -257,13 +260,15 @@ fun TimelineScreen(
             viewModel.clearSelection()
         }
         // The first "Best" photo of the month at the top, blurred, tints the timeline (T-107).
-        val backdropUrl by remember(state.layout, header, people.selectedId) {
+        val liveBackdropUrl by remember(state.layout, header, people.selectedId) {
             derivedStateOf {
                 if (people.selectedId != null) return@derivedStateOf null
                 val firstRow = listState.firstVisibleItemIndex - (if (header != null) 1 else 0)
                 state.layout?.backdropUrlAt(firstRow.coerceAtLeast(0))
             }
         }
+        // Flings and fast-scroll drags skip months: only the month the list settles on loads (T-109).
+        val backdropUrl = rememberSettledBackdrop { liveBackdropUrl }
         val hazeState = rememberHazeState()
         Box(modifier = Modifier.fillMaxSize().hazeSource(state = hazeState)) {
             PhotoBackdrop(backdropUrl)
@@ -460,4 +465,23 @@ fun IconTextButton(text: String, icon: ImageVector, onClick: () -> Unit, modifie
         Spacer(modifier = Modifier.width(4.dp))
         Text(text = text)
     }
+}
+
+/** How long the top month must stay before its backdrop photo loads (T-109). */
+internal const val BACKDROP_SETTLE_MS = 150L
+
+/**
+ * [live] once it has stayed for [BACKDROP_SETTLE_MS]: switching from one photo to another waits,
+ * while the first photo and clearing it (no Best photo, a person picked) apply at once.
+ */
+@Composable
+private fun rememberSettledBackdrop(live: () -> String?): String? {
+    var settled by remember { mutableStateOf(live()) }
+    LaunchedEffect(Unit) {
+        snapshotFlow(live).collectLatest { url ->
+            if (settled != null && url != null) delay(BACKDROP_SETTLE_MS)
+            settled = url
+        }
+    }
+    return settled
 }

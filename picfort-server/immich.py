@@ -33,23 +33,25 @@ class ImmichClient:
         self.api_key = api_key
         self.headers = {"x-api-key": api_key}
         self.timeout = timeout
+        # One pooled session per client: TCP/TLS reuse across the many small API calls.
+        self.session = requests.Session()
 
     def asset_owner(self, asset_id: str, timeout: float = 10.0) -> str:
         """The owner's user id of one asset (asset.read; T-104 fills owners of older analyses)."""
-        r = requests.get(f"{self.base_url}/api/assets/{asset_id}", headers=self.headers, timeout=timeout)
+        r = self.session.get(f"{self.base_url}/api/assets/{asset_id}", headers=self.headers, timeout=timeout)
         r.raise_for_status()
         return r.json().get("ownerId") or ""
 
     def me(self, timeout: float = 5.0) -> dict:
         """The key's owner {"id", "name"} (needs user.read; T-104)."""
-        r = requests.get(f"{self.base_url}/api/users/me", headers=self.headers, timeout=timeout)
+        r = self.session.get(f"{self.base_url}/api/users/me", headers=self.headers, timeout=timeout)
         r.raise_for_status()
         u = r.json()
         return {"id": u.get("id", ""), "name": u.get("name") or u.get("email") or ""}
 
     def partners(self, timeout: float = 10.0) -> set[str]:
         """Ids of users who share their library with this key's owner (T-108)."""
-        r = requests.get(
+        r = self.session.get(
             f"{self.base_url}/api/partners",
             params={"direction": "shared-with"},
             headers=self.headers,
@@ -59,7 +61,7 @@ class ImmichClient:
         return {p["id"] for p in r.json() if isinstance(p, dict) and p.get("id")}
 
     def _post(self, path: str, body: dict):
-        r = requests.post(f"{self.base_url}/api{path}", json=body, headers=self.headers, timeout=self.timeout)
+        r = self.session.post(f"{self.base_url}/api{path}", json=body, headers=self.headers, timeout=self.timeout)
         r.raise_for_status()
         return r.json()
 
@@ -106,7 +108,7 @@ class ImmichClient:
         return ids
 
     def albums(self) -> list[dict]:
-        r = requests.get(f"{self.base_url}/api/albums", headers=self.headers, timeout=self.timeout)
+        r = self.session.get(f"{self.base_url}/api/albums", headers=self.headers, timeout=self.timeout)
         r.raise_for_status()
         return [{"id": a["id"], "name": a.get("albumName", "")} for a in r.json()]
 
@@ -124,7 +126,7 @@ class ImmichClient:
 
     def preview_bytes(self, asset_id: str) -> bytes:
         """Preview JPEG bytes for an asset (smaller than original, ideal for Vision LLM, T-089)."""
-        r = requests.get(
+        r = self.session.get(
             f"{self.base_url}/api/assets/{asset_id}/thumbnail",
             params={"size": "preview"},
             headers=self.headers,
@@ -135,7 +137,7 @@ class ImmichClient:
 
     def upsert_tags(self, names: list[str]) -> dict[str, str]:
         """Create/fetch hierarchical tags in Immich; returns {tag_value: tag_id} (T-089)."""
-        r = requests.put(f"{self.base_url}/api/tags", json={"tags": names}, headers=self.headers, timeout=self.timeout)
+        r = self.session.put(f"{self.base_url}/api/tags", json={"tags": names}, headers=self.headers, timeout=self.timeout)
         r.raise_for_status()
         return {t["value"]: t["id"] for t in r.json() if "value" in t and "id" in t}
 
@@ -143,7 +145,7 @@ class ImmichClient:
         """Assign tags to assets in Immich (requires tag.asset permission, T-089)."""
         if not tag_ids or not asset_ids:
             return
-        r = requests.put(
+        r = self.session.put(
             f"{self.base_url}/api/tags/assets",
             json={"tagIds": tag_ids, "assetIds": asset_ids},
             headers=self.headers,
@@ -153,7 +155,7 @@ class ImmichClient:
 
     def untag_asset(self, tag_id: str, asset_id: str) -> None:
         """Remove a tag from an asset in Immich (T-089)."""
-        r = requests.delete(
+        r = self.session.delete(
             f"{self.base_url}/api/tags/{tag_id}/assets",
             json={"ids": [asset_id]},
             headers=self.headers,
@@ -163,14 +165,14 @@ class ImmichClient:
 
     def server_version(self, timeout: float = 3.0) -> str:
         """Immich's version, e.g. "v3.3.5" (public endpoint, T-095)."""
-        r = requests.get(f"{self.base_url}/api/server/version", headers=self.headers, timeout=timeout)
+        r = self.session.get(f"{self.base_url}/api/server/version", headers=self.headers, timeout=timeout)
         r.raise_for_status()
         v = r.json()
         return f"v{v.get('major')}.{v.get('minor')}.{v.get('patch')}"
 
     def asset_statistics(self, timeout: float = 5.0) -> dict:
         """Library size {"images", "videos", "total"} (needs asset.statistics on the key, T-095)."""
-        r = requests.get(f"{self.base_url}/api/assets/statistics", headers=self.headers, timeout=timeout)
+        r = self.session.get(f"{self.base_url}/api/assets/statistics", headers=self.headers, timeout=timeout)
         r.raise_for_status()
         s = r.json()
         return {"images": s.get("images"), "videos": s.get("videos"), "total": s.get("total")}

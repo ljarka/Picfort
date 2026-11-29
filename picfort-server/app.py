@@ -71,6 +71,7 @@ School timetables (see school.py, T-028), same token auth; anyone can edit or de
     POST   /school/children/<id>/copy-periods -> {from_child}
 """
 
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -103,6 +104,8 @@ from wall import DEFAULT_LIMIT, MAX_LIMIT, MAX_PHOTO_BYTES, WallError, WallStore
 
 PHOTO_MIME_TYPES = {"jpg": "image/jpeg", "png": "image/png", "heic": "image/heic"}
 UUID_RE = re.compile(r"^[0-9a-fA-F-]{36}$")
+# Ids per POST /photo-insights/delete-batch (T-109).
+DELETE_BATCH_MAX = 500
 
 
 class Rejected(Exception):
@@ -1054,8 +1057,16 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
         """Analyzed assets the caller can see, as [id, category, sensitive 0/1], compact for the app's
         cache (T-102): their own and their Immich partners' (T-104)."""
         rows = store.labels_for_owners(my_owners())
-        items = [[asset_id, category, 1 if sensitive else 0] for asset_id, category, sensitive in rows]
-        return jsonify(items=items, count=len(items))
+        items = sorted([asset_id, category, 1 if sensitive else 0] for asset_id, category, sensitive in rows)
+        # Content hash (T-109): an unchanged set answers 304, so the app skips the download and
+        # its Room rebuild. Per caller, since each sees their own and partners' photos.
+        etag = hashlib.sha256(json.dumps(items, separators=(",", ":")).encode()).hexdigest()[:20]
+        if request.if_none_match.contains(etag):
+            resp = app.response_class(status=304)
+        else:
+            resp = jsonify(items=items, count=len(items))
+        resp.set_etag(etag)
+        return resp
 
     @app.route("/photo-insights/cleanup", methods=["GET"])
     def photo_insights_cleanup():
@@ -1096,6 +1107,24 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
         store.delete(asset_id)
         store.remove_asset_from_similar_groups(asset_id)
         return "", 204
+
+    @app.route("/photo-insights/delete-batch", methods=["POST"])
+    def photo_insights_delete_batch():
+        """Like DELETE /photo-insights/<id> for up to DELETE_BATCH_MAX ids in one call (T-109):
+        Clean up trashing many photos at once. Others' photos are skipped and listed, not fatal."""
+        ids = json_body().get("asset_ids")
+        if not isinstance(ids, list) or not all(isinstance(i, str) and UUID_RE.match(i) for i in ids):
+            return error("asset_ids must be a list of UUIDs", 400)
+        if len(ids) > DELETE_BATCH_MAX:
+            return error(f"at most {DELETE_BATCH_MAX} asset_ids per call", 400)
+        ids = list(dict.fromkeys(ids))
+        owners = store.owners_of(ids)
+        forbidden = [i for i in ids if i in owners and owners[i] != g.user.id]
+        deleted = [i for i in ids if i not in forbidden]
+        for asset_id in deleted:
+            store.delete(asset_id)
+            store.remove_asset_from_similar_groups(asset_id)
+        return jsonify(deleted=len(deleted), forbidden=forbidden)
 
     @app.route("/photo-insights/similar", methods=["GET"])
     def photo_insights_similar():

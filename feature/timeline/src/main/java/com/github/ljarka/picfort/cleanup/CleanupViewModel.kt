@@ -188,7 +188,7 @@ class CleanupViewModel @Inject constructor(
             try {
                 val localCopies = findLocalCopiesQuietly(toTrash)
                 assetActions.deleteRemote(toTrash)
-                toTrash.forEach { id -> runCatching { insights.deleteRecord(id) } }
+                forgetInsightsQuietly(toTrash)
                 runCatching { insights.resolveSimilarGroup(group.groupKey) }
                 val message = deleteLocalCopiesIfAny(toTrash.size, localCopies)
                 _state.update {
@@ -244,7 +244,7 @@ class CleanupViewModel @Inject constructor(
             try {
                 val localCopies = findLocalCopiesQuietly(assetIds)
                 assetActions.deleteRemote(assetIds)
-                assetIds.forEach { id -> runCatching { insights.deleteRecord(id) } }
+                forgetInsightsQuietly(assetIds)
                 val message = deleteLocalCopiesIfAny(assetIds.size, localCopies)
                 removeItems(assetIds.toSet(), message)
             } catch (e: CancellationException) {
@@ -279,6 +279,17 @@ class CleanupViewModel @Inject constructor(
     }
 
     fun messageShown() = _state.update { it.copy(message = null) }
+
+    /** Drops the trashed photos' insights on the server in one batch; they're in Immich's trash already. */
+    private suspend fun forgetInsightsQuietly(assetIds: List<String>) {
+        try {
+            insights.deleteRecords(assetIds)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not forget insights of trashed photos", e)
+        }
+    }
 
     private suspend fun findLocalCopiesQuietly(remoteIds: List<String>) = try {
         timelineRepository.localCopiesForRemote(remoteIds)
