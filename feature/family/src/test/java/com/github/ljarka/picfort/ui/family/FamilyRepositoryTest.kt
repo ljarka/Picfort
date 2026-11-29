@@ -626,4 +626,23 @@ class FamilyRepositoryTest {
         } catch (_: PicfortServerException.Outdated) {}
         assertFalse(repo.canAddMembers.value)
     }
+
+    @Test
+    fun `canAddMembers turns on when the server is set up after start`() = runBlocking {
+        // Fresh install: the repository is created before setup saves the Picfort server.
+        val backend = FakeFamilyBackend(isConfigured = false)
+        val repo = FamilyRepository(
+            backend = backend,
+            people = FakePeopleSource(),
+            offline = FakeOfflineCopy(),
+            usersDao = FakeUsersDao(emptyList()),
+            immichServerUrl = { "http://immich" },
+            currentUserId = { "mama" },
+        )
+        assertFalse(repo.canAddMembers.value)
+        backend.isConfigured = true
+        repo.refresh()
+        assertTrue(repo.canAddMembers.value)
+        assertTrue(repo.supported.value)
+    }
 }

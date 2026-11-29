@@ -155,7 +155,7 @@ fun PicfortServerForm(
             label = { Text("Server address") },
             placeholder = { Text("192.168.0.105:5000") },
             isError = address.isNotBlank() && !valid,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))

@@ -28,6 +28,9 @@ Family management vertical slice: member profiles, Immich users syncing, custom 
   wins over the shared photo. The shared photo is a fallback for viewers without a link: the first
   face sets it, later picks don't overwrite it. "Clear" unlinks my face and deletes the shared photo.
 
+- `canAddMembers` turns on after the first successful refresh (fresh install: the repository starts before
+  setup saves the server; "Add person" stayed hidden until restart).
+
 ## Birthday
 
 - A date picker; the year is always saved (no "hide the year" switch, removed 2026-11-12). A date without a

@@ -95,7 +95,11 @@ fun SchoolJournalSetup(form: SetupForm, status: JournalStatus?, clock: JournalCl
                 placeholder = { Text("192.168.1.10:5100") },
                 singleLine = true,
                 enabled = !form.connecting,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))

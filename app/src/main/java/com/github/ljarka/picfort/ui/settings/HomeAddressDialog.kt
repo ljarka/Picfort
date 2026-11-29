@@ -51,7 +51,11 @@ fun HomeAddressDialog(current: String, onSave: (String) -> Unit, onDismiss: () -
                     onValueChange = { field = it },
                     singleLine = true,
                     placeholder = { Text("192.168.0.10:2283") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done,
+                    ),
                     supportingText = {
                         when {
                             text.isBlank() -> Text("Empty: always the public address")

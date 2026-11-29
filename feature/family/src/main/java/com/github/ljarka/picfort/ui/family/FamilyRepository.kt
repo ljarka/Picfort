@@ -258,6 +258,8 @@ class FamilyRepository(
             // Optional: a server before T-052 has no /family/people; keep what we had.
             runCatching { backend.myPeople() }.onSuccess { _myPersonIds.value = it }
             _supported.value = true
+            // Set at creation from isConfigured: false on a fresh install until setup saves the server.
+            _canAddMembers.value = true
             null
         } catch (e: PicfortServerException.Outdated) {
             // Old server without /family: fall back to Immich names/pictures and hide the Settings row.
