@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.UrlProvider
 import com.github.ljarka.picfort.assets.AssetActions
+import com.github.ljarka.picfort.cleanup.PhotoInsightsClient
 import com.github.ljarka.picfort.collections.BulkIdsRequest
 import com.github.ljarka.picfort.collections.CollectionsRepository
 import com.github.ljarka.picfort.collections.CollectionsService
@@ -42,6 +43,7 @@ class TrashViewModel @Inject constructor(
     private val service: Provider<CollectionsService>,
     private val collections: CollectionsRepository,
     private val assetActions: AssetActions,
+    private val insights: PhotoInsightsClient,
     private val urlProvider: UrlProvider,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TrashUi())
@@ -130,6 +132,7 @@ class TrashViewModel @Inject constructor(
             _state.update { it.copy(busy = true) }
             try {
                 assetActions.deleteRemotePermanently(ids)
+                forgetInsightsQuietly(ids)
                 removeItems(
                     ids.toSet(),
                     if (ids.size == 1) "Permanently deleted 1 item" else "Permanently deleted ${ids.size} items",
@@ -169,8 +172,10 @@ class TrashViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             try {
+                val ids = _state.value.items.map { it.id }
                 val reply = service.get().emptyTrash()
                 if (!reply.isSuccessful) error("Empty trash failed (HTTP ${reply.code()})")
+                forgetInsightsQuietly(ids)
                 nextPage = null
                 publishViewerList(emptyList())
                 _state.update {
@@ -223,5 +228,16 @@ class TrashViewModel @Inject constructor(
 
     private fun publishViewerList(items: List<GridAsset>) {
         collections.putList(TRASH_VIEWER_SOURCE, items)
+    }
+
+    private suspend fun forgetInsightsQuietly(assetIds: List<String>) {
+        if (assetIds.isEmpty() || !insights.isConfigured) return
+        try {
+            insights.deleteRecords(assetIds)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not forget insights of permanently deleted photos", e)
+        }
     }
 }

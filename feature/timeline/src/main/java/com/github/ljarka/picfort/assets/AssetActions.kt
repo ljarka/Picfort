@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import retrofit2.HttpException
 
 /** An asset picked in the timeline, with the month bucket it belongs to. */
 data class SelectedAsset(val id: String, val type: AssetType, val bucket: Long, val isVideo: Boolean = false)
@@ -134,6 +135,14 @@ class AssetActions @Inject constructor(
         if (ids.isNotEmpty()) assetsService.get().deleteAssets(AssetBulkDeleteRequest(ids))
     }
 
+    /**
+     * Moves [ids] to Immich's trash, treating assets already permanently deleted in Immich (400/404)
+     * as already gone instead of failing the whole cleanup action. Returns how many assets were
+     * actually moved to trash.
+     */
+    suspend fun deleteRemoteIgnoringGone(ids: List<String>): Int =
+        deleteRemoteAssetsIgnoringGone(assetsService.get(), ids)
+
     /** Permanently deletes Immich assets (bypasses / removes from trash). */
     suspend fun deleteRemotePermanently(ids: List<String>) {
         if (ids.isNotEmpty()) assetsService.get().deleteAssets(AssetBulkDeleteRequest(ids, force = true))
@@ -176,4 +185,31 @@ class AssetActions @Inject constructor(
         "VIDEO" -> "video/*"
         else -> "image/*"
     }
+}
+
+internal suspend fun deleteRemoteAssetsIgnoringGone(service: AssetsService, ids: List<String>): Int {
+    if (ids.isEmpty()) return 0
+    try {
+        service.deleteAssets(AssetBulkDeleteRequest(ids))
+        return ids.size
+    } catch (e: HttpException) {
+        if (e.code() != 400 && e.code() != 404) throw e
+    }
+    var trashed = 0
+    for (id in ids) {
+        try {
+            service.deleteAssets(AssetBulkDeleteRequest(listOf(id)))
+            trashed++
+        } catch (e: HttpException) {
+            if (e.code() != 400 && e.code() != 404) throw e
+            val gone = try {
+                service.getAssetInfo(id)
+                false
+            } catch (infoError: HttpException) {
+                infoError.code() == 400 || infoError.code() == 404
+            }
+            if (!gone) throw e
+        }
+    }
+    return trashed
 }

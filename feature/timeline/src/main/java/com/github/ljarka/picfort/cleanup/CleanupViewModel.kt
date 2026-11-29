@@ -65,6 +65,8 @@ internal fun LargeRemoteAsset.toCleanupCandidate(): CleanupCandidateDto = Cleanu
 )
 
 internal fun deleteResultMessage(remoteCount: Int, localCount: Int): String = when {
+    remoteCount <= 0 && localCount <= 0 -> "Already deleted — removed from list"
+    remoteCount <= 0 -> if (localCount == 1) "Deleted from phone" else "Deleted $localCount from phone"
     localCount <= 0 -> if (remoteCount == 1) "Moved to Immich trash" else "Moved $remoteCount to Immich trash"
     remoteCount == 1 && localCount == 1 -> "Moved to Immich trash and deleted from phone"
     else -> "Moved $remoteCount to Immich trash and deleted $localCount from phone"
@@ -187,10 +189,10 @@ class CleanupViewModel @Inject constructor(
             _state.update { it.copy(busy = true) }
             try {
                 val localCopies = findLocalCopiesQuietly(toTrash)
-                assetActions.deleteRemote(toTrash)
+                val trashedCount = assetActions.deleteRemoteIgnoringGone(toTrash)
                 forgetInsightsQuietly(toTrash)
                 runCatching { insights.resolveSimilarGroup(group.groupKey) }
-                val message = deleteLocalCopiesIfAny(toTrash.size, localCopies)
+                val message = deleteLocalCopiesIfAny(trashedCount, localCopies)
                 _state.update {
                     it.copy(
                         similarGroups = it.similarGroups.filterNot { g -> g.groupKey == group.groupKey },
@@ -243,9 +245,9 @@ class CleanupViewModel @Inject constructor(
             _state.update { it.copy(busy = true) }
             try {
                 val localCopies = findLocalCopiesQuietly(assetIds)
-                assetActions.deleteRemote(assetIds)
+                val trashedCount = assetActions.deleteRemoteIgnoringGone(assetIds)
                 forgetInsightsQuietly(assetIds)
-                val message = deleteLocalCopiesIfAny(assetIds.size, localCopies)
+                val message = deleteLocalCopiesIfAny(trashedCount, localCopies)
                 removeItems(assetIds.toSet(), message)
             } catch (e: CancellationException) {
                 throw e

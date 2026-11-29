@@ -215,34 +215,26 @@ class PhotoInsightsClient @Inject constructor(private val server: PicfortServerC
 
     /**
      * Forgets the insights of trashed photos in one call per [DELETE_BATCH_MAX] ids (T-109). A
-     * server without the batch endpoint (404) gets the old one-by-one deletes. Best-effort: photos
-     * the server refuses (someone else's) are skipped.
+     * server without the batch endpoint (404, or 405 because Flask matches `/photo-insights/<id>`
+     * with DELETE only) gets the old one-by-one deletes. Best-effort: photos the server refuses
+     * (someone else's) are skipped.
      */
     suspend fun deleteRecords(assetIds: List<String>) {
-        for (chunk in assetIds.distinct().chunked(DELETE_BATCH_MAX)) {
-            val url = server.base().newBuilder()
-                .addPathSegment("photo-insights")
-                .addPathSegment("delete-batch")
-                .build()
-            val body = json.encodeToString(DeleteBatchRequest.serializer(), DeleteBatchRequest(chunk))
-                .toRequestBody("application/json".toMediaType())
-            var batchMissing = false
-            try {
+        deleteRecordsWithFallback(
+            assetIds = assetIds,
+            deleteBatch = { chunk ->
+                val url = server.base().newBuilder()
+                    .addPathSegment("photo-insights")
+                    .addPathSegment("delete-batch")
+                    .build()
+                val body = json.encodeToString(DeleteBatchRequest.serializer(), DeleteBatchRequest(chunk))
+                    .toRequestBody("application/json".toMediaType())
                 server.execute(Request.Builder().url(url).post(body).build()) {
-                    batchMissing = true
-                    PicfortServerException.Other("No batch delete on this server")
+                    PicfortServerException.Other("No batch delete on this server", httpCode = 404)
                 }
-            } catch (e: PicfortServerException.Other) {
-                if (!batchMissing) throw e
-                for (id in chunk) {
-                    try {
-                        deleteRecord(id)
-                    } catch (_: PicfortServerException) {
-                        // Not found or someone else's: nothing left to forget.
-                    }
-                }
-            }
-        }
+            },
+            deleteOne = ::deleteRecord,
+        )
     }
 
     suspend fun deleteRecord(assetId: String) {
@@ -314,6 +306,27 @@ class PhotoInsightsClient @Inject constructor(private val server: PicfortServerC
         val body = "{}".toRequestBody("application/json".toMediaType())
         server.execute(Request.Builder().url(url).post(body).build()) {
             PicfortServerException.Other("Album suggestion not found")
+        }
+    }
+}
+
+internal suspend fun deleteRecordsWithFallback(
+    assetIds: List<String>,
+    deleteBatch: suspend (List<String>) -> Unit,
+    deleteOne: suspend (String) -> Unit,
+) {
+    for (chunk in assetIds.distinct().chunked(DELETE_BATCH_MAX)) {
+        try {
+            deleteBatch(chunk)
+        } catch (e: PicfortServerException.Other) {
+            if (e.httpCode != 404 && e.httpCode != 405) throw e
+            for (id in chunk) {
+                try {
+                    deleteOne(id)
+                } catch (_: PicfortServerException) {
+                    // Not found or someone else's: nothing left to forget.
+                }
+            }
         }
     }
 }

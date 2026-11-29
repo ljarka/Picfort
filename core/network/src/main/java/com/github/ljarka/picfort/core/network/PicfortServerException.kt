@@ -25,5 +25,5 @@ sealed class PicfortServerException(message: String) : Exception(message) {
 
     /** 401 from the server's own PICFORT_API_KEY check, not from Immich. */
     class WrongApiKey : PicfortServerException(WRONG_API_KEY)
-    class Other(message: String) : PicfortServerException(message)
+    class Other(message: String, val httpCode: Int? = null) : PicfortServerException(message)
 }

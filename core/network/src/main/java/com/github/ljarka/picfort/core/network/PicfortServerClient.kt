@@ -69,6 +69,7 @@ class PicfortServerClient @Inject constructor(
 
                         else -> throw PicfortServerException.Other(
                             body.value?.message ?: "The Picfort server returned HTTP ${response.code}",
+                            httpCode = response.code,
                         )
                     }
                 }
