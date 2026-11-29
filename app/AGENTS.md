@@ -39,6 +39,7 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 ```bash
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:verifyPaparazziDebug
+./scripts/test-server.sh     # rebuild + recreate the test server (:5051) from picfort-server/; --status
 ./scripts/maestro-smoke.sh   # on a device: clean install, login, every tab (maestro/smoke.yaml)
 ./scripts/maestro-smoke.sh maestro/setup-errors.yaml   # T-058: setup errors, https:// default, Skip
 # Room filter test on a device (not in CI; uninstalls the app afterwards, log in again with smoke.yaml):

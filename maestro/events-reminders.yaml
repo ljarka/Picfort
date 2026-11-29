@@ -3,6 +3,15 @@
 # Takes up to ~4 minutes (waits for the alarm in the notification shade).
 appId: com.github.ljarka.picfort
 name: Events — reminder notification (T-039)
+# Exact alarms must be on (scripts/maestro-smoke.sh grants them); the shade must not stay open for
+# the next flows if the notification never comes.
+onFlowComplete:
+  - runFlow:
+      when:
+        visible: "Clear all"
+      commands:
+        - pressKey: Back
+  - pressKey: Home
 ---
 - runScript:
     file: scripts/test-data.js

@@ -6,7 +6,13 @@ name: Smoke — login and all tabs
 - launchApp:
     clearState: true
     permissions:
-      all: allow
+      # Listed one by one: 'all: allow' stops at the unknown aicore BIND_SERVICE permission
+      # (merged from the Gemini Nano library) and leaves notifications and photos denied.
+      android.permission.POST_NOTIFICATIONS: allow
+      android.permission.READ_MEDIA_IMAGES: allow
+      android.permission.READ_MEDIA_VIDEO: allow
+      android.permission.ACCESS_MEDIA_LOCATION: allow
+      android.permission.ACCESS_LOCAL_NETWORK: allow
 - runFlow: subflows/login.yaml
 
 # Wall (home)
@@ -28,7 +34,7 @@ name: Smoke — login and all tabs
 
 # School (T-029): the empty state, or a child's summary card
 - tapOn: "School"
-- assertVisible: "(Add a child to start a timetable|No school today|.*finish.*school.*)"
+- assertVisible: "(Tap \\+ and switch on .*Goes to school.*|No school today|.*finish.*school.*)"
 
 # Photos: timeline, no logo in the app bar
 - tapOn: "Photos"
@@ -49,12 +55,15 @@ name: Smoke — login and all tabs
 - assertVisible: "Backup"
 - scrollUntilVisible:
     element: "Colors from wallpaper"
+# Family moved to the quick-actions bar at the top (6d4b21f, 01fa0d1)
 - scrollUntilVisible:
-    element: "Names, photos and hidden accounts"
+    element: "Family"
     direction: UP
-- tapOn: "Names, photos and hidden accounts"
+- tapOn: "Family"
 - assertVisible: "Add person"
 - back
+- scrollUntilVisible:
+    element: "Picture frame, slideshow and the Family Wall"
 - tapOn: "Picture frame, slideshow and the Family Wall"
 - assertVisible: "Picture frame"
 - back

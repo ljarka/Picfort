@@ -8,8 +8,10 @@ name: Photos — selection actions above the tab bar
 - extendedWaitUntil:
     visible: "Timeline"
     timeout: 10000
+# A plain grid tile (third row): the top of the month can be the Best strip, whose long press
+# opens the viewer instead of selecting.
 - longPressOn:
-    point: "25%,45%"
+    point: "15%,78%"
 - extendedWaitUntil:
     visible: "1 selected"
     timeout: 5000

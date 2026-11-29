@@ -8,6 +8,10 @@
 // hand on its photos: 01 on two photos, 02 on the first of them, the others on one photo each);
 // ALBUM=<name> to create an Immich album <name> with the newest photo on the test account (T-070);
 // ALBUM_GONE=<name> to check no album <name> is left while that photo still is.
+// WALL_CLEAN=<text>|<text>… to delete the test account's Wall posts with exactly these texts, left
+// by earlier runs (T-084).
+// ALBUM_EMPTY=<name> (with PHOTO) to check album <name> is empty, the photo is in Immich and not
+// trashed, then delete the album (album photo removal).
 // REMINDER=<title> to put event <title> today, REMINDER_IN minutes from now (default 3, local time; T-039).
 // SHOPPING=<title> to put a fresh list <title> with "Mleko", "Chleb", "Jajka" (T-040); sets
 // output.reminderHour12 / reminderAmPm / reminderMinute (the time picker's 12-hour dial) and reminderLabel
@@ -52,6 +56,12 @@ if (typeof EVENTS !== "undefined" && EVENTS === "1") {
     return d.toISOString().substring(0, 10)
   }
   const upcoming = check(http.get(server + "/events?after=" + inDays(0), { headers: headers }), "GET /events")
+  // Copies left from earlier runs that are now in the past would fill "Past" (T-054 expects it
+  // empty for Kuba): delete them.
+  const past = check(http.get(server + "/events?before=" + inDays(0) + "&limit=100", { headers: headers }), "GET past events")
+  past.filter(function (e) { return e.title === "Basen T054" || e.title === "Wspolne T054" }).forEach(function (e) {
+    check(http.request(server + "/events/" + e.id, { method: "DELETE", headers: headers }), "DELETE old " + e.title)
+  })
   function ensure(title, members) {
     const found = upcoming.find(function (e) { return e.title === title })
     const body = { title: title, start_date: inDays(5), members: members }
@@ -139,6 +149,27 @@ if (typeof ALBUM_GONE !== "undefined" && ALBUM_GONE) {
   if (typeof PHOTO !== "undefined" && PHOTO) {
     check(http.get(immich + "/api/assets/" + PHOTO, { headers: headers }), "the album's photo is still in Immich")
   }
+}
+
+if (typeof WALL_CLEAN !== "undefined" && WALL_CLEAN) {
+  const texts = WALL_CLEAN.split("|")
+  const posts = check(http.get(server + "/wall?limit=100", { headers: headers }), "GET /wall")
+  const list = Array.isArray(posts) ? posts : posts.posts
+  list.filter(function (p) { return texts.indexOf(p.text) >= 0 }).forEach(function (p) {
+    check(http.request(server + "/wall/" + p.id, { method: "DELETE", headers: headers }), "DELETE old post " + p.text)
+  })
+}
+
+if (typeof ALBUM_EMPTY !== "undefined" && ALBUM_EMPTY) {
+  const albums = check(http.get(immich + "/api/albums", { headers: headers }), "GET albums")
+  const album = albums.find(function (a) { return a.albumName === ALBUM_EMPTY })
+  if (!album) throw new Error("Album " + ALBUM_EMPTY + " is gone, expected it empty")
+  if (album.assetCount !== 0) throw new Error("Album " + ALBUM_EMPTY + " still has " + album.assetCount + " photos")
+  if (typeof PHOTO !== "undefined" && PHOTO) {
+    const asset = check(http.get(immich + "/api/assets/" + PHOTO, { headers: headers }), "the removed photo is still in Immich")
+    if (asset.isTrashed) throw new Error("Photo removed from the album went to the trash")
+  }
+  check(http.request(immich + "/api/albums/" + album.id, { method: "DELETE", headers: headers }), "DELETE test album")
 }
 
 if (typeof REMINDER !== "undefined" && REMINDER) {

@@ -5,6 +5,11 @@ name: Wall reactions (T-084)
 tags:
   - wall
 ---
+# Posts left by earlier runs would show their own reaction counts
+- runScript:
+    file: scripts/test-data.js
+    env:
+      WALL_CLEAN: "Reactions check|Notify check"
 - runFlow: subflows/open-app.yaml
 - extendedWaitUntil:
     visible: "Family Wall"

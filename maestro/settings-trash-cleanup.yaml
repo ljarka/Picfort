@@ -1,0 +1,56 @@
+# Settings quick actions (6d4b21f): Trash, Clean up and Family tiles open their screens; Clean up
+# goes through every filter incl. Large files (dc55fbe) without crashing (41971d8: reading the
+# timeline while Clean up loads). Read only: nothing is restored, trashed or deleted (the test
+# account's library is real).
+appId: com.github.ljarka.picfort
+name: Settings — Trash, Clean up filters, Family
+---
+- runFlow: subflows/open-app.yaml
+- tapOn: "Photos"
+- tapOn:
+    text: "Allow all"
+    optional: true
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Clean up"
+    timeout: 10000
+
+# Trash: Immich trash, its options menu, back without changes
+- tapOn: "Trash"
+- extendedWaitUntil:
+    visible: "Trash options|Trash is empty"
+    timeout: 15000
+- assertNotVisible: "Retry"
+- back
+
+# Clean up: every filter loads (or says it has nothing) and the app stays up
+- tapOn: "Clean up"
+- extendedWaitUntil:
+    visible: "Low quality"
+    timeout: 15000
+- tapOn: "Low quality"
+- assertVisible: "Clean up"
+- tapOn: "Screenshots & docs"
+- assertVisible: "Clean up"
+- tapOn: "Similar"
+- assertVisible: "Clean up"
+# The filter chips scroll sideways: swipe the row, not the screen
+- swipe:
+    from: "Screenshots & docs"
+    direction: LEFT
+- tapOn: "Large files"
+- extendedWaitUntil:
+    notVisible:
+      id: "android:id/progress"
+    timeout: 15000
+- assertVisible: "Clean up"
+- assertNotVisible: "Move .* photos to Immich trash\\?"
+- back
+
+# Family
+- tapOn: "Family"
+- extendedWaitUntil:
+    visible: "Ola"
+    timeout: 10000
+- back
+- assertVisible: "Clean up"

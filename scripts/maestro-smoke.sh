@@ -6,7 +6,7 @@
 #   ./scripts/maestro-smoke.sh maestro/smoke.yaml  # one flow
 #
 # Needs: maestro (brew install mobile-dev-inc/tap/maestro), the debug app installed
-# (./gradlew :app:installDebug), and the picfort_test server on :5051 (docker start picfort_test).
+# (./gradlew :app:installDebug), and the picfort_test server on :5051 (./scripts/test-server.sh).
 # Credentials stay in ~/.config/picfort/test.env; Maestro reads MAESTRO_* from the environment,
 # so nothing is passed on the command line.
 set -euo pipefail
@@ -28,7 +28,7 @@ export MAESTRO_PICFORT_SERVER_HOST="http://localhost:$PICFORT_TEST_SERVER_PORT"
 
 # SKIP_SERVER_CHECK=1: for flows that need the server down (maestro/school-offline.yaml).
 if [ -z "${SKIP_SERVER_CHECK:-}" ] && ! curl -s -m 3 -o /dev/null "http://localhost:$PICFORT_TEST_SERVER_PORT/"; then
-  echo "Test server not reachable on :$PICFORT_TEST_SERVER_PORT. Start it: docker start picfort_test" >&2
+  echo "Test server not reachable on :$PICFORT_TEST_SERVER_PORT. Start it: ./scripts/test-server.sh" >&2
   exit 1
 fi
 
@@ -47,6 +47,12 @@ if ! curl -s -m 3 -o /dev/null "http://localhost:5101/_test/ping"; then
     exit 1
   fi
 fi
+
+# Exact alarms are off after a clean install (Android 12+): reminders then come minutes late and
+# events-reminders.yaml times out. Grant them on the device under test (survives clearState).
+ADB_ARGS=()
+[ -n "${DEVICE:-}" ] && ADB_ARGS=(-s "$DEVICE")
+adb "${ADB_ARGS[@]+"${ADB_ARGS[@]}"}" shell appops set com.github.ljarka.picfort SCHEDULE_EXACT_ALARM allow 2>/dev/null || true
 
 if [ $# -eq 0 ]; then set -- "$ROOT/maestro"; fi
 exec maestro "${DEVICE_ARGS[@]+"${DEVICE_ARGS[@]}"}" test "${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}" "$@"

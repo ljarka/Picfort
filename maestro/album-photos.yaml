@@ -1,0 +1,58 @@
+# Albums (20dcd7f, cf4b54e): All / Shared / My albums filters, the share sheet (opened and closed,
+# nobody is added), and removing a photo from an album only: it stays in Immich, not in the trash.
+# Test account only: scripts/test-data.js creates "Album Maestro" with the newest photo and deletes
+# it at the end. Never uses "Move to trash" (the test account's library is real).
+appId: com.github.ljarka.picfort
+name: Photos — album filters, share sheet, remove a photo
+---
+- runScript:
+    file: scripts/test-data.js
+    env:
+      ALBUM: "Album Maestro"
+- runFlow: subflows/open-app.yaml
+- tapOn: "Photos"
+- tapOn:
+    text: "Allow all"
+    optional: true
+- tapOn: "Albums"
+- extendedWaitUntil:
+    visible: "Album Maestro"
+    timeout: 10000
+
+# Filters: a new unshared album is under My albums, not under Shared
+- tapOn: "My albums"
+- assertVisible: "Album Maestro"
+- tapOn: "Shared"
+- assertNotVisible: "Album Maestro"
+- tapOn: "All"
+- assertVisible: "Album Maestro"
+
+# Share sheet: owner listed, people to add, closed without sharing
+- tapOn: "Album Maestro"
+- tapOn: "Share album"
+- extendedWaitUntil:
+    visible: "Share “Album Maestro”"
+    timeout: 10000
+- assertVisible: "Owner"
+- back
+- assertNotVisible: "Share “Album Maestro”"
+
+# Select the photo (long press), Delete selected → Remove from album
+- longPressOn:
+    point: "17%,20%"
+- assertVisible: "1 selected"
+- tapOn: "Delete selected"
+- assertVisible: "Delete photo?"
+- assertVisible: "Remove from “Album Maestro” only, or move to Immich trash?"
+- tapOn: "Cancel"
+- assertVisible: "1 selected"
+- tapOn: "Delete selected"
+- tapOn: "Remove from album"
+- extendedWaitUntil:
+    notVisible: "1 selected"
+    timeout: 10000
+- runScript:
+    file: scripts/test-data.js
+    env:
+      ALBUM_EMPTY: "Album Maestro"
+      PHOTO: ${output.albumPhoto}

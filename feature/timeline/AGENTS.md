@@ -67,4 +67,6 @@ DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/timeline-selection.yaml 
 DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/search-people.yaml       # T-057, tags test people; T-071 Photos/Videos
 DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/album-delete.yaml        # T-070, test account album
 DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/best-and-tags.yaml       # T-094/T-097/T-100: Best strip, Details tags, tag search
+DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/album-photos.yaml        # album filters, share sheet, remove from album (never trash)
+DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/settings-trash-cleanup.yaml  # Trash, Clean up filters incl. Large files (read only)
 ```

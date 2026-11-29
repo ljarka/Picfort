@@ -15,7 +15,9 @@ description: Check a Picfort change on an Android emulator or device with Maestr
 
 ## Before you start
 
-1. Test server up: `curl -s -m 3 -o /dev/null http://localhost:5051/ || docker start picfort_test`
+1. Test server up to date: `./scripts/test-server.sh --status` (image age, Immich key). After
+   server changes, or if the key is rejected: `./scripts/test-server.sh` rebuilds the image from
+   `picfort-server/` and recreates `picfort_test` with the key from `test.env`.
 2. Debug app installed: `./gradlew :app:installDebug`
 3. Maestro installed: `brew install mobile-dev-inc/tap/maestro`
 

@@ -4,7 +4,13 @@ appId: com.github.ljarka.picfort
 - launchApp:
     stopApp: true
     permissions:
-      all: allow
+      # Listed one by one: 'all: allow' stops at the unknown aicore BIND_SERVICE permission
+      # (merged from the Gemini Nano library) and leaves notifications and photos denied.
+      android.permission.POST_NOTIFICATIONS: allow
+      android.permission.READ_MEDIA_IMAGES: allow
+      android.permission.READ_MEDIA_VIDEO: allow
+      android.permission.ACCESS_MEDIA_LOCATION: allow
+      android.permission.ACCESS_LOCAL_NETWORK: allow
 - runFlow:
     when:
       visible: "Welcome to Picfort"
