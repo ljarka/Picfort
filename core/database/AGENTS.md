@@ -20,6 +20,10 @@ Room database, entities and DAOs for local caching and offline storage.
 
 If a future table holds user state that cannot be rebuilt (e.g. local reminders or unsynced drafts), replace the destructive fallback with explicit Room `Migration`s and `MigrationTestHelper` tests.
 
+## Large queries
+Queries whose result can exceed one CursorWindow (~2 MB, e.g. `timelineAll`) must be `@Transaction`:
+otherwise a concurrent delete between window fills crashes with "Couldn't read row N … CursorWindow".
+
 ## Verification
 ```bash
 ./gradlew :core:database:build

@@ -2,6 +2,7 @@ package com.github.ljarka.picfort.core.database
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -70,7 +71,14 @@ interface RemoteAssetsDao {
     @Query("DELETE FROM sync_state")
     suspend fun clearSyncState()
 
-    /** The whole timeline, newest first; re-emits on every change to the tables. */
+    /**
+     * The whole timeline, newest first; re-emits on every change to the tables.
+     *
+     * [Transaction] keeps the read on one snapshot: the result spans several CursorWindows, and
+     * a delete between window fills (e.g. Clean up trashing photos) otherwise leaves the cursor's
+     * row count stale and crashes with "Couldn't read row N, col 0 from CursorWindow".
+     */
+    @Transaction
     @Query("SELECT * FROM remote_assets a WHERE $TIMELINE_FILTER ORDER BY a.localDateTime DESC, a.id")
     fun timelineAll(userId: String): Flow<List<RemoteAssetEntity>>
 
