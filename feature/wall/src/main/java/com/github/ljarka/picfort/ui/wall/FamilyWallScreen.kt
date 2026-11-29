@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,6 +97,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.ui.R
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
@@ -110,6 +114,9 @@ private val CARD_WIDTH = 200.dp
 /** Room for the header, two lines of text and the reactions line (T-084). */
 private val CARD_HEIGHT = 124.dp
 private val HERO_HEIGHT = 220.dp
+private val HERO_PORTRAIT_HEIGHT = 288.dp
+private const val FRAME_BLUR_DECODE_PX = 64
+private val FRAME_BLUR_RADIUS = 24.dp
 private val GRID_GUTTER = 12.dp
 private val SPACING = 4.dp
 
@@ -370,6 +377,7 @@ private fun WallGrid(
             item(key = "frame-photo", span = StaggeredGridItemSpan.FullLine) {
                 FramePhotoCard(
                     photoUrl = framePhotoUrl,
+                    backdropUrl = state.frameBackdropUrl,
                     onClick = onOpenFrame,
                     onMemories = onOpenMemories,
                     modifier = Modifier.padding(bottom = 12.dp),
@@ -430,29 +438,79 @@ private fun WallGrid(
 /**
  * Full-colour photo currently shown on `/frame` (T-091); tapping opens the Frame screen. The
  * "Memories" button in the top-right corner opens Immich memories (T-096).
+ * Portrait photos are framed uncropped over an ambient blurred background so heads/edges aren't
+ * cut off by the horizontal hero card.
  */
 @Composable
 private fun FramePhotoCard(
     photoUrl: String,
+    backdropUrl: String? = null,
     onClick: (() -> Unit)?,
     onMemories: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val context = LocalContext.current
+    var photoRatio by remember(photoUrl) { mutableStateOf<Float?>(null) }
+    val isPortrait = photoRatio != null && (photoRatio ?: 1f) < 1f
+    val cardHeight by animateDpAsState(
+        targetValue = if (isPortrait) HERO_PORTRAIT_HEIGHT else HERO_HEIGHT,
+        label = "frameCardHeight",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(HERO_HEIGHT)
+            .height(cardHeight)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
-        AsyncImage(
-            model = photoUrl,
-            contentDescription = "On the frame",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (isPortrait) {
+            val ratio = (photoRatio ?: 0.75f).coerceAtLeast(0.45f)
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(backdropUrl ?: photoUrl)
+                    .size(FRAME_BLUR_DECODE_PX)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(FRAME_BLUR_RADIUS, BlurredEdgeTreatment.Rectangle),
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = "On the frame",
+                contentScale = ContentScale.Crop,
+                onSuccess = { state ->
+                    val img = state.result.image
+                    if (img.width > 0 && img.height > 0) {
+                        photoRatio = img.width.toFloat() / img.height.toFloat()
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(vertical = 10.dp)
+                    .fillMaxHeight()
+                    .aspectRatio(ratio)
+                    .shadow(8.dp, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp)),
+            )
+        } else {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = "On the frame",
+                contentScale = ContentScale.Crop,
+                onSuccess = { state ->
+                    val img = state.result.image
+                    if (img.width > 0 && img.height > 0) {
+                        photoRatio = img.width.toFloat() / img.height.toFloat()
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             Modifier
                 .align(Alignment.BottomCenter)

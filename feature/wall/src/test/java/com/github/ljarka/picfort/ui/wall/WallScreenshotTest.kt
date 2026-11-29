@@ -133,6 +133,48 @@ class WallScreenshotTest {
         )
     }
 
+    /** Portrait photo on the frame: uncropped in the center over an ambient blurred background. */
+    @OptIn(coil3.annotation.ExperimentalCoilApi::class)
+    @Test
+    fun wall_frame_photo_portrait() = snap {
+        val bitmap = android.graphics.Bitmap.createBitmap(90, 160, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(bitmap).apply {
+            drawPaint(
+                android.graphics.Paint().apply {
+                    shader = android.graphics.LinearGradient(
+                        0f,
+                        0f,
+                        0f,
+                        160f,
+                        intArrayOf(0xFF1F4E79.toInt(), 0xFF4CA1AF.toInt(), 0xFFF2D398.toInt()),
+                        null,
+                        android.graphics.Shader.TileMode.CLAMP,
+                    )
+                },
+            )
+            drawCircle(45f, 44f, 16f, android.graphics.Paint().apply { color = 0xFFFFF1C9.toInt() })
+        }
+        val handler = coil3.compose.AsyncImagePreviewHandler { bitmap.asImage() }
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalInspectionMode provides true,
+            coil3.compose.LocalAsyncImagePreviewHandler provides handler,
+        ) {
+            FamilyWallContent(
+                FamilyWallUiState(
+                    members = members,
+                    posts = wallPosts,
+                    myId = "mama",
+                    isLoading = false,
+                    framePhotoUrl = "frame-photo-portrait",
+                    frameBackdropUrl = "frame-backdrop-portrait",
+                ),
+                now = NOW,
+                onOpenFrame = {},
+                onOpenMemories = {},
+            )
+        }
+    }
+
     /** A warm sunset-like "photo" for the frame card and its blurred backdrop (T-106). */
     @OptIn(coil3.annotation.ExperimentalCoilApi::class)
     @Composable

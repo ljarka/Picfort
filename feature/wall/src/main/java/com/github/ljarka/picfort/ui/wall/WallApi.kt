@@ -233,8 +233,9 @@ class WallApi @Inject constructor(
             .addQueryParameter("v", state.version.toString())
             .build()
             .toString()
+        // Square bounding box so both landscape and portrait frame photos stay sharp.
         // The backdrop is drawn blurred over the whole Wall: a tiny copy is enough (T-106).
-        return FramePhoto(url = sized(1080, 720), backdropUrl = sized(BACKDROP_SIDE, BACKDROP_SIDE))
+        return FramePhoto(url = sized(1080, 1080), backdropUrl = sized(BACKDROP_SIDE, BACKDROP_SIDE))
     }
 
     private fun base(address: String = settings.frameUrl) = server.base(address)
