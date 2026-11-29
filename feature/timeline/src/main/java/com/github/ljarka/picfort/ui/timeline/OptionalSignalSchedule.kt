@@ -51,6 +51,7 @@ internal class OptionalSignalSchedule(private val prefs: SignalPrefs, private va
         return last == 0L || now - last >= signal.intervalMs || now < last
     }
 
+    @Synchronized
     fun markFetched(signal: OptionalSignal, owner: String) {
         claim(owner)
         prefs.put(mapOf(atKey(signal) to now()))
@@ -59,12 +60,14 @@ internal class OptionalSignalSchedule(private val prefs: SignalPrefs, private va
     /** The AI labels' ETag from the last full download for [owner] (null: download them all). */
     fun labelsEtag(owner: String): String? = if (belongsTo(owner)) prefs.getString(KEY_LABELS_ETAG) else null
 
+    @Synchronized
     fun setLabelsEtag(owner: String, etag: String?) {
         claim(owner)
         prefs.put(mapOf(KEY_LABELS_ETAG to etag))
     }
 
     /** Forgets everything, e.g. after the sync stream reset the local copy. */
+    @Synchronized
     fun reset(owner: String) {
         prefs.clear()
         prefs.put(mapOf(KEY_OWNER to owner))

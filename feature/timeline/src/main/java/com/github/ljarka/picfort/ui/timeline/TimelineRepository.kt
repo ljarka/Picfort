@@ -169,10 +169,13 @@ class TimelineRepository @Inject constructor(
     fun thumbnailUrl(asset: TimelineAsset): String = urlProvider.getThumbnail(asset.id, asset.type, asset.isVideo)
 
     /**
-     * Syncs the Immich copy, then re-reads the phone's media. Offline, the phone's media is
-     * still re-read (and the copy shown) before the network error is thrown.
+     * Loads the phone's media right away on cold start so the cached Room timeline renders without
+     * waiting for the network, then syncs the Immich copy. On later refreshes, re-reads phone media
+     * after the sync (including offline, before rethrowing any network error).
      */
     suspend fun refresh() {
+        val alreadyLoaded = local.value != null
+        if (!alreadyLoaded) reloadLocal()
         val syncError = try {
             remote.refresh()
             null
@@ -181,7 +184,7 @@ class TimelineRepository @Inject constructor(
         } catch (e: HttpException) {
             e
         }
-        reloadLocal()
+        if (alreadyLoaded) reloadLocal()
         syncError?.let { throw it }
     }
 

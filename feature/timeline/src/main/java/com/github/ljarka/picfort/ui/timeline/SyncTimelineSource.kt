@@ -22,10 +22,16 @@ import javax.inject.Provider
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 private val DOCUMENT_OCR_TERMS = listOf("PARAGON", "NIP", "FAKTURA", "SUMA PLN", "VAT", "UMOWA", "PESEL")
 private const val SIGNAL_PREFS = "timeline_signals"
@@ -72,15 +78,23 @@ class SyncTimelineSource @Inject constructor(
         val owner = owner()
         val result = engine.sync(owner)
         if (result.wasReset) schedule.reset(owner)
-        // Each signal on its own interval, persisted across restarts; a failure retries next time (T-109).
-        if (schedule.isDue(OptionalSignal.Documents, owner) && refreshDocumentsQuietly()) {
-            schedule.markFetched(OptionalSignal.Documents, owner)
-        }
-        if (schedule.isDue(OptionalSignal.Best, owner) && refreshBestQuietly()) {
-            schedule.markFetched(OptionalSignal.Best, owner)
-        }
-        if (schedule.isDue(OptionalSignal.AiLabels, owner) && refreshAiLabelsQuietly(owner)) {
-            schedule.markFetched(OptionalSignal.AiLabels, owner)
+        // Each due signal runs concurrently on its own interval, persisted across restarts (T-109).
+        coroutineScope {
+            if (schedule.isDue(OptionalSignal.Documents, owner)) {
+                launch {
+                    if (refreshDocumentsQuietly()) schedule.markFetched(OptionalSignal.Documents, owner)
+                }
+            }
+            if (schedule.isDue(OptionalSignal.Best, owner)) {
+                launch {
+                    if (refreshBestQuietly()) schedule.markFetched(OptionalSignal.Best, owner)
+                }
+            }
+            if (schedule.isDue(OptionalSignal.AiLabels, owner)) {
+                launch {
+                    if (refreshAiLabelsQuietly(owner)) schedule.markFetched(OptionalSignal.AiLabels, owner)
+                }
+            }
         }
         return result.wasReset || result.lines > 1 // a stream with no changes is just SyncCompleteV1
     }
@@ -88,11 +102,17 @@ class SyncTimelineSource @Inject constructor(
     /** Refreshes OCR document ids (T-088); failures (e.g. older Immich without OCR) are ignored. */
     private suspend fun refreshDocumentsQuietly(): Boolean {
         try {
-            val ids = LinkedHashSet<String>()
             val service = collections.get()
-            for (term in DOCUMENT_OCR_TERMS) {
-                val page = service.ocrSearch(OcrSearchRequest(ocr = term, type = "IMAGE", size = 1000))
-                page.assets.items.forEach { ids += it.id }
+            val limit = Semaphore(3)
+            val ids = coroutineScope {
+                DOCUMENT_OCR_TERMS.map { term ->
+                    async {
+                        limit.withPermit {
+                            service.ocrSearch(OcrSearchRequest(ocr = term, type = "IMAGE", size = 1000))
+                                .assets.items.map { it.id }
+                        }
+                    }
+                }.awaitAll().flatten().toCollection(LinkedHashSet())
             }
             database.withTransaction {
                 dao.clearDocuments()
