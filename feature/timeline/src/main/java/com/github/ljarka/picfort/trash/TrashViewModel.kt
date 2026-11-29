@@ -10,6 +10,7 @@ import com.github.ljarka.picfort.collections.BulkIdsRequest
 import com.github.ljarka.picfort.collections.CollectionsRepository
 import com.github.ljarka.picfort.collections.CollectionsService
 import com.github.ljarka.picfort.collections.GridAsset
+import com.github.ljarka.picfort.collections.SearchAssetDto
 import com.github.ljarka.picfort.collections.TrashSearchRequest
 import com.github.ljarka.picfort.collections.describeError
 import com.github.ljarka.picfort.collections.parseSearchDuration
@@ -27,6 +28,22 @@ import kotlinx.coroutines.launch
 private const val TAG = "TrashViewModel"
 internal const val TRASH_VIEWER_SOURCE = "trash"
 private const val EPOCH_ISO = "1970-01-01T00:00:00.000Z"
+private const val MAX_EMPTY_PAGES = 10
+
+/**
+ * Maps search results to Trash grid items, skipping assets with `status == "deleted"` (already
+ * queued for permanent deletion by `POST /api/trash/empty`, whose thumbnails are already gone).
+ */
+internal fun List<SearchAssetDto>.toTrashedGridAssets(): List<GridAsset> =
+    filterNot { it.status.equals("deleted", ignoreCase = true) }
+        .map {
+            val isVideo = it.type == "VIDEO"
+            GridAsset(
+                id = it.id,
+                isVideo = isVideo,
+                durationMs = if (isVideo) parseSearchDuration(it.duration) else null,
+            )
+        }
 
 data class TrashUi(
     val items: List<GridAsset> = emptyList(),
@@ -192,25 +209,24 @@ class TrashViewModel @Inject constructor(
 
     fun messageShown() = _state.update { it.copy(message = null) }
 
-    private suspend fun fetchPage(page: Int): Pair<List<GridAsset>, Int?> {
-        val response = service.get().trashedAssets(
-            TrashSearchRequest(
-                withDeleted = true,
-                trashedAfter = EPOCH_ISO,
-                page = page,
-                size = 100,
-                order = "desc",
-            ),
-        )
-        val assets = response.assets.items.map {
-            val isVideo = it.type == "VIDEO"
-            GridAsset(
-                id = it.id,
-                isVideo = isVideo,
-                durationMs = if (isVideo) parseSearchDuration(it.duration) else null,
+    private suspend fun fetchPage(startPage: Int): Pair<List<GridAsset>, Int?> {
+        var page = startPage
+        repeat(MAX_EMPTY_PAGES) {
+            val response = service.get().trashedAssets(
+                TrashSearchRequest(
+                    withDeleted = true,
+                    trashedAfter = EPOCH_ISO,
+                    page = page,
+                    size = 100,
+                    order = "desc",
+                ),
             )
+            val assets = response.assets.items.toTrashedGridAssets()
+            val next = response.assets.nextPage?.toIntOrNull()
+            if (assets.isNotEmpty() || next == null) return assets to next
+            page = next
         }
-        return assets to response.assets.nextPage?.toIntOrNull()
+        return emptyList<GridAsset>() to null
     }
 
     private fun removeItems(ids: Set<String>, message: String) {

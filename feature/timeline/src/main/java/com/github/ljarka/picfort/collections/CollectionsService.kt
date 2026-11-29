@@ -191,6 +191,8 @@ data class SearchAssetDto(
     val type: String = "IMAGE",
     /** "H:MM:SS.ffffff" on older servers, milliseconds on newer ones. */
     val duration: JsonElement? = null,
+    /** Immich asset status: "active", "trashed", or "deleted" (queued for permanent deletion). */
+    val status: String? = null,
 )
 
 @Serializable
