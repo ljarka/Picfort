@@ -88,6 +88,40 @@ class CollectionsRepository @Inject constructor(
         return updated
     }
 
+    /** Public shared links attached to [albumId]. */
+    suspend fun albumSharedLinks(albumId: String): List<SharedLinkDto> = service.get().sharedLinks(albumId)
+
+    /** Creates a public shared link for [albumId] and notifies the albums list so its shared badge updates. */
+    suspend fun createAlbumSharedLink(
+        albumId: String,
+        allowDownload: Boolean,
+        allowUpload: Boolean,
+        showMetadata: Boolean,
+        expiresAt: String?,
+        password: String?,
+    ): SharedLinkDto {
+        val created = service.get().createSharedLink(
+            CreateSharedLinkRequest(
+                type = "ALBUM",
+                albumId = albumId,
+                allowDownload = allowDownload,
+                allowUpload = allowUpload,
+                showMetadata = showMetadata,
+                expiresAt = expiresAt,
+                password = password?.takeIf { it.isNotEmpty() },
+            ),
+        )
+        runCatching { service.get().album(albumId) }.getOrNull()?.let { _updatedAlbums.emit(it) }
+        return created
+    }
+
+    /** Deletes (revokes) a public shared link and notifies the albums list. */
+    suspend fun deleteSharedLink(albumId: String, linkId: String) {
+        val response = service.get().deleteSharedLink(linkId)
+        if (!response.isSuccessful) throw HttpException(response)
+        runCatching { service.get().album(albumId) }.getOrNull()?.let { _updatedAlbums.emit(it) }
+    }
+
     /**
      * Album contents, newest first. Uses the timeline bucket API with albumId,
      * which works on every Immich version (album responses stopped including

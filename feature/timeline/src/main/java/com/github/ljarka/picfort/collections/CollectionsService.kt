@@ -3,6 +3,8 @@ package com.github.ljarka.picfort.collections
 import com.github.ljarka.picfort.memories.MemoryDto
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -73,6 +75,42 @@ data class ShareAlbumUsersRequest(val albumUsers: List<CreateAlbumUser>)
 
 @Serializable
 data class UpdateAlbumUserRequest(val role: String)
+
+/** An Immich public shared link for an album (`GET /api/shared-links`, `POST /api/shared-links`). */
+@Serializable
+data class SharedLinkDto(
+    val id: String,
+    val key: String,
+    val type: String = "ALBUM",
+    val slug: String? = null,
+    val description: String? = null,
+    val expiresAt: String? = null,
+    val allowDownload: Boolean = true,
+    val allowUpload: Boolean = false,
+    val showMetadata: Boolean = true,
+    /** Immich returns the password string, a boolean, or null depending on version. */
+    val password: JsonElement? = null,
+)
+
+/** True when this shared link requires a password. */
+val SharedLinkDto.hasPassword: Boolean
+    get() = when (val p = password) {
+        is JsonPrimitive -> if (p.isString) p.content.isNotEmpty() else p.booleanOrNull == true
+        else -> false
+    }
+
+/** Creates a public Immich share link for an album. No defaults on required fields: Json skips defaults. */
+@Serializable
+data class CreateSharedLinkRequest(
+    val type: String,
+    val albumId: String,
+    val allowDownload: Boolean,
+    val allowUpload: Boolean,
+    val showMetadata: Boolean,
+    val expiresAt: String? = null,
+    val password: String? = null,
+    val description: String? = null,
+)
 
 @Serializable
 data class BulkIdsRequest(val ids: List<String>)
@@ -189,6 +227,18 @@ interface CollectionsService {
     /** Removes a user from a shared album (or "me" to leave). 204 No Content. */
     @DELETE("/api/albums/{id}/user/{userId}")
     suspend fun removeAlbumUser(@Path("id") albumId: String, @Path("userId") userId: String): Response<Unit>
+
+    /** Lists public shared links for an album. */
+    @GET("/api/shared-links")
+    suspend fun sharedLinks(@Query("albumId") albumId: String): List<SharedLinkDto>
+
+    /** Creates a public shared link for an album. */
+    @POST("/api/shared-links")
+    suspend fun createSharedLink(@Body body: CreateSharedLinkRequest): SharedLinkDto
+
+    /** Deletes (revokes) a public shared link. 204 No Content. */
+    @DELETE("/api/shared-links/{id}")
+    suspend fun deleteSharedLink(@Path("id") linkId: String): Response<Unit>
 
     /** The album only: its photos and videos stay in Immich. 204 No Content. */
     @DELETE("/api/albums/{id}")

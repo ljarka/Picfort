@@ -1,5 +1,7 @@
 package com.github.ljarka.picfort.collections
 
+import android.content.ClipData
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -9,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,9 +96,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -104,6 +112,7 @@ import com.github.ljarka.picfort.cleanup.AlbumSuggestionDto
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.ui.R as CoreUiR
 import com.github.ljarka.picfort.core.ui.avatar.MemberCarousel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -544,6 +553,10 @@ fun AlbumScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: Int,
         onShareWith = viewModel::shareWith,
         onChangeUserRole = viewModel::changeUserRole,
         onRemoveSharedUser = viewModel::removeSharedUser,
+        sharedLinkUrl = viewModel::sharedLinkUrl,
+        onCreateSharedLink = viewModel::createSharedLink,
+        onDeleteSharedLink = viewModel::deleteSharedLink,
+        onNotify = viewModel::notifyMessage,
     )
 }
 
@@ -578,6 +591,16 @@ fun AlbumContent(
     onShareWith: (userIds: List<String>, role: String) -> Unit = { _, _ -> },
     onChangeUserRole: (userId: String, role: String) -> Unit = { _, _ -> },
     onRemoveSharedUser: (userId: String) -> Unit = {},
+    sharedLinkUrl: (SharedLinkDto) -> String = { "https://immich.example/share/${it.key}" },
+    onCreateSharedLink: (
+        allowDownload: Boolean,
+        allowUpload: Boolean,
+        showMetadata: Boolean,
+        expiry: ShareLinkExpiry,
+        password: String,
+    ) -> Unit = { _, _, _, _, _ -> },
+    onDeleteSharedLink: (linkId: String) -> Unit = {},
+    onNotify: (String) -> Unit = {},
     /** Opens the Share album sheet at once (screenshots). */
     showingShare: Boolean = false,
 ) {
@@ -701,6 +724,10 @@ fun AlbumContent(
                 onShareWith = onShareWith,
                 onChangeUserRole = onChangeUserRole,
                 onRemoveUser = onRemoveSharedUser,
+                sharedLinkUrl = sharedLinkUrl,
+                onCreateSharedLink = onCreateSharedLink,
+                onDeleteSharedLink = onDeleteSharedLink,
+                onNotify = onNotify,
             )
         }
     }
@@ -713,6 +740,16 @@ internal fun AlbumShareSheetContent(
     onShareWith: (userIds: List<String>, role: String) -> Unit,
     onChangeUserRole: (userId: String, role: String) -> Unit,
     onRemoveUser: (userId: String) -> Unit,
+    sharedLinkUrl: (SharedLinkDto) -> String = { "https://immich.example/share/${it.key}" },
+    onCreateSharedLink: (
+        allowDownload: Boolean,
+        allowUpload: Boolean,
+        showMetadata: Boolean,
+        expiry: ShareLinkExpiry,
+        password: String,
+    ) -> Unit = { _, _, _, _, _ -> },
+    onDeleteSharedLink: (linkId: String) -> Unit = {},
+    onNotify: (String) -> Unit = {},
 ) {
     var pickedIds by remember(share.availableUsers) { mutableStateOf(emptySet<String>()) }
     var newRole by remember { mutableStateOf("editor") }
@@ -738,6 +775,18 @@ internal fun AlbumShareSheetContent(
                 CircularProgressIndicator()
             }
         } else {
+            if (share.canManage) {
+                AlbumShareLinksSection(
+                    albumName = albumName,
+                    links = share.sharedLinks,
+                    busy = share.busy,
+                    sharedLinkUrl = sharedLinkUrl,
+                    onCreateSharedLink = onCreateSharedLink,
+                    onDeleteSharedLink = onDeleteSharedLink,
+                    onNotify = onNotify,
+                )
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            }
             Text(
                 "People with access",
                 style = MaterialTheme.typography.labelLarge,
@@ -871,6 +920,195 @@ internal fun AlbumShareSheetContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AlbumShareLinksSection(
+    albumName: String,
+    links: List<SharedLinkDto>,
+    busy: Boolean,
+    sharedLinkUrl: (SharedLinkDto) -> String,
+    onCreateSharedLink: (
+        allowDownload: Boolean,
+        allowUpload: Boolean,
+        showMetadata: Boolean,
+        expiry: ShareLinkExpiry,
+        password: String,
+    ) -> Unit,
+    onDeleteSharedLink: (linkId: String) -> Unit,
+    onNotify: (String) -> Unit,
+) {
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showOptions by remember { mutableStateOf(false) }
+    var allowDownload by remember { mutableStateOf(true) }
+    var allowUpload by remember { mutableStateOf(false) }
+    var showMetadata by remember { mutableStateOf(true) }
+    var expiry by remember { mutableStateOf(ShareLinkExpiry.Never) }
+    var password by remember { mutableStateOf("") }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            "Share link",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = { showOptions = !showOptions },
+            enabled = !busy,
+        ) {
+            Text(if (showOptions) "Hide options" else "Link options")
+        }
+    }
+    if (links.isEmpty()) {
+        Text(
+            "Anyone with a link can view this album without an Immich account.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        links.forEach { link ->
+            val url = sharedLinkUrl(link)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = url,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = formatSharedLinkMeta(link),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipEntry(ClipData.newPlainText(albumName.ifBlank { "Album link" }, url)),
+                                    )
+                                    onNotify("Link copied")
+                                }
+                            },
+                            enabled = !busy,
+                        ) { Text("Copy") }
+                        TextButton(
+                            onClick = {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, albumName.ifBlank { "Shared album" })
+                                    putExtra(Intent.EXTRA_TEXT, url)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share album link"))
+                            },
+                            enabled = !busy,
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Share")
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(
+                            onClick = { onDeleteSharedLink(link.id) },
+                            enabled = !busy,
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete share link")
+                        }
+                    }
+                }
+            }
+        }
+    }
+    AnimatedVisibility(
+        visible = showOptions,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = allowDownload,
+                    enabled = !busy,
+                    onClick = { allowDownload = !allowDownload },
+                    label = { Text("Download") },
+                )
+                FilterChip(
+                    selected = allowUpload,
+                    enabled = !busy,
+                    onClick = { allowUpload = !allowUpload },
+                    label = { Text("Upload") },
+                )
+                FilterChip(
+                    selected = showMetadata,
+                    enabled = !busy,
+                    onClick = { showMetadata = !showMetadata },
+                    label = { Text("Metadata") },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Expires:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ShareLinkExpiry.entries.forEach { option ->
+                    FilterChip(
+                        selected = expiry == option,
+                        enabled = !busy,
+                        onClick = { expiry = option },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                enabled = !busy,
+                singleLine = true,
+                placeholder = { Text("Password (optional)") },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    FilledTonalButton(
+        onClick = {
+            onCreateSharedLink(allowDownload, allowUpload, showMetadata, expiry, password)
+            password = ""
+            showOptions = false
+        },
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (links.isEmpty()) "Create share link" else "Create another link")
     }
 }
 

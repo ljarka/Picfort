@@ -18,6 +18,9 @@ open class FakeCollectionsService : CollectionsService {
         body: UpdateAlbumUserRequest,
     ): Response<Unit> = Response.success(204, Unit)
     override suspend fun removeAlbumUser(albumId: String, userId: String): Response<Unit> = Response.success(204, Unit)
+    override suspend fun sharedLinks(albumId: String): List<SharedLinkDto> = emptyList()
+    override suspend fun createSharedLink(body: CreateSharedLinkRequest): SharedLinkDto = error("unused")
+    override suspend fun deleteSharedLink(linkId: String): Response<Unit> = Response.success(204, Unit)
     override suspend fun deleteAlbum(albumId: String): Response<Unit> = Response.success(204, Unit)
     override suspend fun addToAlbum(albumId: String, body: BulkIdsRequest): List<BulkIdResult> = emptyList()
     override suspend fun removeFromAlbum(albumId: String, body: BulkIdsRequest): List<BulkIdResult> = emptyList()

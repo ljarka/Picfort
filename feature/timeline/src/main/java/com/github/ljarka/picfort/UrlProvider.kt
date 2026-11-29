@@ -31,6 +31,16 @@ class UrlProvider @Inject constructor(private val serverUrlStore: ServerUrlStore
         AssetType.REMOTE -> "${serverUrlStore.serverUrl}/api/assets/$assetId/video/playback"
     }
 
+    /** Public Immich share link URL (`/s/<slug>` when a custom slug is set, else `/share/<key>`). */
+    fun sharedLinkUrl(key: String, slug: String? = null): String =
+        formatSharedLinkUrl(serverUrlStore.serverUrl, key, slug)
+
     private fun localUri(id: String, isVideo: Boolean) =
         (if (isVideo) localVideoUri(id.toLong()) else localImageUri(id.toLong())).toString()
+}
+
+internal fun formatSharedLinkUrl(serverUrl: String, key: String, slug: String? = null): String {
+    val base = serverUrl.trimEnd('/')
+    val cleanSlug = slug?.trim()?.takeIf { it.isNotEmpty() }
+    return if (cleanSlug != null) "$base/s/$cleanSlug" else "$base/share/$key"
 }

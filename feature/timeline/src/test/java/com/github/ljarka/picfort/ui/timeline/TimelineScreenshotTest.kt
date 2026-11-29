@@ -268,6 +268,16 @@ class TimelineScreenshotTest {
                         profileChangedAt = null,
                     ),
                 ),
+                sharedLinks = listOf(
+                    com.github.ljarka.picfort.collections.SharedLinkDto(
+                        id = "link-1",
+                        key = "AbCdEf123456",
+                        allowDownload = true,
+                        allowUpload = false,
+                        showMetadata = true,
+                        expiresAt = "2026-12-06T12:00:00Z",
+                    ),
+                ),
                 canManage = true,
             ),
             onShareWith = { _, _ -> },

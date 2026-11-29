@@ -18,6 +18,8 @@ import com.github.ljarka.picfort.ui.timeline.AlbumRoute
 import com.github.ljarka.picfort.ui.timeline.TimelineRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -311,11 +313,77 @@ class AlbumViewModel @Inject constructor(
             try {
                 val album = repository.album(route.id)
                 val allUsers = usersDao.all().first()
-                _share.value = buildShareUi(album, allUsers, family.myId)
+                val links = if (album.canDelete(family.myId)) {
+                    runCatching { repository.albumSharedLinks(route.id) }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                _share.value = buildShareUi(album, allUsers, family.myId, links)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _share.update { it.copy(loading = false, error = describeError(e)) }
+            }
+        }
+    }
+
+    fun sharedLinkUrl(link: SharedLinkDto): String = urlProvider.sharedLinkUrl(link.key, link.slug)
+
+    fun notifyMessage(text: String) {
+        _message.value = text
+    }
+
+    fun createSharedLink(
+        allowDownload: Boolean,
+        allowUpload: Boolean,
+        showMetadata: Boolean,
+        expiry: ShareLinkExpiry,
+        password: String,
+    ) {
+        if (_share.value.busy) return
+        _share.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val created = repository.createAlbumSharedLink(
+                    albumId = route.id,
+                    allowDownload = allowDownload,
+                    allowUpload = allowUpload,
+                    showMetadata = showMetadata,
+                    expiresAt = expiryIsoTimestamp(expiry.days),
+                    password = password.trim().takeIf { it.isNotEmpty() },
+                )
+                _share.update { current ->
+                    current.copy(
+                        busy = false,
+                        sharedLinks = listOf(created) + current.sharedLinks.filterNot { it.id == created.id },
+                    )
+                }
+                _message.value = "Share link created"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _share.update { it.copy(busy = false, error = describeError(e)) }
+            }
+        }
+    }
+
+    fun deleteSharedLink(linkId: String) {
+        if (_share.value.busy) return
+        _share.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            try {
+                repository.deleteSharedLink(route.id, linkId)
+                _share.update { current ->
+                    current.copy(
+                        busy = false,
+                        sharedLinks = current.sharedLinks.filterNot { it.id == linkId },
+                    )
+                }
+                _message.value = "Share link deleted"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _share.update { it.copy(busy = false, error = describeError(e)) }
             }
         }
     }
@@ -327,7 +395,7 @@ class AlbumViewModel @Inject constructor(
             try {
                 val updated = repository.shareAlbum(route.id, userIds.map { CreateAlbumUser(it, role) })
                 val allUsers = usersDao.all().first()
-                _share.value = buildShareUi(updated, allUsers, family.myId)
+                _share.value = buildShareUi(updated, allUsers, family.myId, _share.value.sharedLinks)
                 _message.value = if (userIds.size == 1) "Shared album" else "Shared with ${userIds.size} people"
             } catch (e: CancellationException) {
                 throw e
@@ -344,7 +412,7 @@ class AlbumViewModel @Inject constructor(
             try {
                 val updated = repository.updateAlbumUserRole(route.id, userId, role)
                 val allUsers = usersDao.all().first()
-                _share.value = buildShareUi(updated, allUsers, family.myId)
+                _share.value = buildShareUi(updated, allUsers, family.myId, _share.value.sharedLinks)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -360,7 +428,7 @@ class AlbumViewModel @Inject constructor(
             try {
                 val updated = repository.removeAlbumUser(route.id, userId)
                 val allUsers = usersDao.all().first()
-                _share.value = buildShareUi(updated, allUsers, family.myId)
+                _share.value = buildShareUi(updated, allUsers, family.myId, _share.value.sharedLinks)
                 _message.value = "Removed from album"
             } catch (e: CancellationException) {
                 throw e
@@ -371,16 +439,41 @@ class AlbumViewModel @Inject constructor(
     }
 }
 
+enum class ShareLinkExpiry(val label: String, val days: Long?) {
+    Never("Never", null),
+    OneDay("1 day", 1),
+    SevenDays("7 days", 7),
+    ThirtyDays("30 days", 30),
+}
+
+internal fun expiryIsoTimestamp(days: Long?, now: Instant = Instant.now()): String? =
+    days?.let { now.plus(it, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString() }
+
+/** Compact summary for one shared link card (e.g. "Download · Password · Expires 2026-12-06"). */
+internal fun formatSharedLinkMeta(link: SharedLinkDto): String = buildList {
+    if (link.allowDownload) add("Download")
+    if (link.allowUpload) add("Upload")
+    if (link.showMetadata) add("Metadata")
+    if (link.hasPassword) add("Password")
+    link.expiresAt?.takeIf { it.length >= 10 }?.let { add("Expires ${it.substring(0, 10)}") }
+}.ifEmpty { listOf("View only") }.joinToString(" · ")
+
 data class AlbumShareUi(
     val loading: Boolean = false,
     val busy: Boolean = false,
     val albumUsers: List<AlbumUserDto> = emptyList(),
     val availableUsers: List<UserEntity> = emptyList(),
+    val sharedLinks: List<SharedLinkDto> = emptyList(),
     val canManage: Boolean = false,
     val error: String? = null,
 )
 
-internal fun buildShareUi(album: AlbumDto, allUsers: List<UserEntity>, myId: String): AlbumShareUi {
+internal fun buildShareUi(
+    album: AlbumDto,
+    allUsers: List<UserEntity>,
+    myId: String,
+    sharedLinks: List<SharedLinkDto> = emptyList(),
+): AlbumShareUi {
     val existingIds = album.albumUsers.mapTo(HashSet()) { it.user.id }
     val sortedMembers = album.albumUsers.sortedWith(
         compareBy<AlbumUserDto> { !it.role.equals("owner", ignoreCase = true) }
@@ -392,6 +485,7 @@ internal fun buildShareUi(album: AlbumDto, allUsers: List<UserEntity>, myId: Str
         busy = false,
         albumUsers = sortedMembers,
         availableUsers = available,
+        sharedLinks = sharedLinks,
         canManage = album.canDelete(myId),
     )
 }
