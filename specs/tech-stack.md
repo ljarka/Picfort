@@ -28,7 +28,7 @@ the Picfort server checks the caller's Immich token (ADR 0006).
 | **ML Kit GenAI Prompt (Gemini Nano)** | Receipt reading on the phone, no cloud (ADR 0009). | Only on phones with AICore; others type by hand. |
 | **Offline copies** (JSON files / Room) | The shop and the school run often have no connection to home. | Read-only offline; edits wait for the connection. |
 
-minSdk 26, compileSdk 37, JDK 21.
+minSdk 26, compileSdk 37.1, JDK 21.
 
 ## Picfort server (`picfort-server/`)
 
