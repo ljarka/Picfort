@@ -1,6 +1,6 @@
 # T-109 — Server & timeline performance and reliability (P1)
 
-**Status:** in-progress  
+**Status:** done (ef42d1e)  
 **Component:** Picfort server (`picfort-server/`), Android (`:feature:timeline`)  
 **Origin:** Code review of T-088..T-107 and earlier server/Android foundations (2026-11-28).
 
