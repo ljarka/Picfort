@@ -392,19 +392,23 @@ internal fun TimeLineContent(
     header: (@Composable () -> Unit)? = null,
 ) {
     val pullToRefreshState = rememberPullToRefreshState()
+    val hasContent = state.layout != null && state.layout.rows.isNotEmpty()
+    val isRefreshing = hasContent && state.loadingState == LoadingState.REFRESHING
     PullToRefreshBox(
-        isRefreshing = state.loadingState == LoadingState.REFRESHING,
+        isRefreshing = isRefreshing,
         onRefresh = { viewModel.refresh() },
         modifier = modifier,
         state = pullToRefreshState,
         indicator = {
-            Indicator(
-                modifier = Modifier.align(Alignment.TopCenter),
-                isRefreshing = state.loadingState == LoadingState.REFRESHING,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                state = pullToRefreshState,
-            )
+            if (hasContent) {
+                Indicator(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    isRefreshing = isRefreshing,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    state = pullToRefreshState,
+                )
+            }
         },
     ) {
         // The layout depends on the width: measure first, then lay out the whole timeline.

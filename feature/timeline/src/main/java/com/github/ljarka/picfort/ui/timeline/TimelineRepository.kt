@@ -90,6 +90,7 @@ class TimelineRepository @Inject constructor(
 
     private val merged: StateFlow<Merged?> = combine(
         remote.assets(),
+        remote.userId(),
         local.filterNotNull(),
         combine(
             remote.nonCameraAssetIds(),
@@ -99,7 +100,7 @@ class TimelineRepository @Inject constructor(
             ::NonPhotoFilter,
         ),
         combine(remote.bestAssetIds(), _showBest) { ids, show -> if (show) ids else emptySet() },
-    ) { assets, snapshot, filter, bestIds ->
+    ) { assets, userId, snapshot, filter, bestIds ->
         val zone = ZoneId.systemDefault()
         val localByRemoteId =
             localMediaByRemoteId(assets, snapshot.media, snapshot.backupLinks, snapshot.checksums, zone)
@@ -115,6 +116,7 @@ class TimelineRepository @Inject constructor(
                 documentIds = filter.documentIds,
                 ai = filter.ai,
                 bestIds = bestIds,
+                currentUserId = userId,
             ),
             onServer = onServer,
             localByRemoteId = localByRemoteId,

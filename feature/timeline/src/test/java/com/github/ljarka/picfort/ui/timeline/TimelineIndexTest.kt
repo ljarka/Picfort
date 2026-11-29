@@ -188,4 +188,21 @@ class TimelineIndexTest {
         assertEquals(setOf("shot"), ai.sensitive)
         assertEquals(setOf("shot"), ai.nonPhotos)
     }
+
+    @Test
+    fun `marks remote assets owned by someone else as partner photos`() {
+        val mine = remote("mine", "2026-10-20T12:00:00Z").copy(ownerId = "user-1")
+        val partner = remote("partner", "2026-10-19T12:00:00Z").copy(ownerId = "user-2")
+        val index = buildTimelineIndex(
+            remote = listOf(mine, partner),
+            local = listOf(local(1L, "2026-10-18T12:00:00Z")),
+            onServerLocalIds = emptySet(),
+            zone = warsaw,
+            currentUserId = "user-1",
+        )
+        val byId = index.months.single().assets.associateBy { it.id }
+        assertEquals(false, byId["mine"]?.isPartner)
+        assertEquals(true, byId["partner"]?.isPartner)
+        assertEquals(false, byId["1"]?.isPartner)
+    }
 }

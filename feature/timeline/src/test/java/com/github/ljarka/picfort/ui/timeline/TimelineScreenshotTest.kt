@@ -96,6 +96,7 @@ class TimelineScreenshotTest {
                     ratio = ratios[n % ratios.size],
                     isVideo = n % 6 == 4,
                     durationMs = if (n % 6 == 4) 8_000L + n * 3_000 else null,
+                    isPartner = n % 5 == 3,
                 )
             },
         )

@@ -20,6 +20,8 @@ data class TimelineAsset(
     val isVideo: Boolean = false,
     val durationMs: Long? = null,
     val thumbhash: String? = null,
+    /** True when the Immich asset belongs to a partner rather than the signed-in user. */
+    val isPartner: Boolean = false,
 )
 
 /**
@@ -126,6 +128,7 @@ fun buildTimelineIndex(
     documentIds: Set<String> = emptySet(),
     bestIds: Set<String> = emptySet(),
     ai: AiLabels = AiLabels(),
+    currentUserId: String = "",
 ): TimelineIndex {
     val assets = ArrayList<TimelineAsset>(remote.size + local.size)
     remote.forEach { a ->
@@ -140,6 +143,7 @@ fun buildTimelineIndex(
             // AssetV2.duration is milliseconds (Immich 3.3, T-062).
             durationMs = a.duration?.takeIf { a.isVideo && it > 0 },
             thumbhash = a.thumbhash,
+            isPartner = currentUserId.isNotBlank() && a.ownerId != currentUserId,
         )
     }
     local.forEach { m ->

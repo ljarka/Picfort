@@ -159,11 +159,12 @@ class SyncTimelineSource @Inject constructor(
     /** Immich asset ids tagged [BEST_TAG_VALUE] (T-094). */
     fun bestAssetIds(): Flow<Set<String>> = dao.bestAssetIdsFlow().map { it.toSet() }
 
+    /** The signed-in Immich user id (empty until the first sync). */
+    fun userId(): Flow<String> = dao.syncStateFlow().map { it?.userId.orEmpty() }.distinctUntilChanged()
+
     /** The timeline's Immich assets, newest first; follows every change to the copy. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun assets(): Flow<List<RemoteAssetEntity>> =
-        dao.syncStateFlow().map { it?.userId.orEmpty() }.distinctUntilChanged()
-            .flatMapLatest { userId -> dao.timelineAll(userId) }
+    fun assets(): Flow<List<RemoteAssetEntity>> = userId().flatMapLatest { userId -> dao.timelineAll(userId) }
 
     /** Immich asset ids whose synced EXIF has no camera make/model (T-088). */
     fun nonCameraAssetIds(): Flow<Set<String>> = dao.nonCameraAssetIdsFlow().map { it.toSet() }
