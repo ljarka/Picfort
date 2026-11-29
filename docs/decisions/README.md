@@ -25,3 +25,4 @@ Each file in this directory documents one major technical decision.
 | [0017](0017-school-journal-removable-module.md) | School journal in one removable module, own server and key, no `:core` changes |
 | [0018](0018-wall-reaction-notifications.md) | Wall reaction notifications: the author's phone asks every 15 min, no push service |
 | [0020](0020-member-immich-keys-for-photo-ai.md) | Family members' own narrow Immich API keys, added from the app, so the photo AI tags every library |
+| [0021](0021-crash-reports-to-own-server.md) | Crash reports to the family's own server, without exception messages (proposed) |
