@@ -1,0 +1,11 @@
+<!-- A photo frame on a stand: "Show on frame" (the e-paper frame). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M4,2h16a2,2 0,0 1,2 2v11a2,2 0,0 1,-2 2H4a2,2 0,0 1,-2 -2V4a2,2 0,0 1,2 -2zM4.5,4.5v10h15v-10zM6.5,12.5l3,-4 2.25,3 1.75,-2.25 3.5,3.25zM15,6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM11,17h2v2h4v2H7v-2h4z" />
+</vector>

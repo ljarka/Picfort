@@ -12,6 +12,7 @@ Design tokens, Theme, MemberAvatar, and reusable Compose components.
 - Justified photo rows: `justify(ratios, width, targetHeight, spacing)` (`core.ui.layout`), pure; used by the
   timeline and by birthday photos in Events.
 - App logo: `R.drawable.icon` (flat house + aperture, same as the launcher icon); shown only on the init/login screen.
+- `R.drawable.ic_photo_frame`: photo frame on a stand, the "Show on frame" action (T-118).
 - UI guidelines: Never hardcode hex color literals in feature screens; consume from `MaterialTheme.colorScheme`.
 
 ## Verification

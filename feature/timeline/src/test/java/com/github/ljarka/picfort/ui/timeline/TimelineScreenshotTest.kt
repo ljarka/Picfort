@@ -342,6 +342,43 @@ class TimelineScreenshotTest {
     }
 
     @Test
+    fun cleanupSensitive() = snap {
+        CleanupContent(
+            state = CleanupUi(
+                filter = CleanupFilter.Sensitive,
+                items = listOf(
+                    CleanupCandidateDto(
+                        assetId = "asset-1",
+                        scene = "ID card on a kitchen table",
+                        category = "document",
+                        quality = 4,
+                        isSensitive = true,
+                    ),
+                    CleanupCandidateDto(
+                        assetId = "asset-2",
+                        scene = "Bank card, front",
+                        category = "photo",
+                        quality = 3,
+                        isSensitive = true,
+                    ),
+                ),
+                loading = false,
+            ),
+            thumbnail = { it },
+            onBack = {},
+            onFilter = {},
+            onRefresh = {},
+            onOpenAsset = { _, _ -> },
+            onToggleSelect = {},
+            onClearSelection = {},
+            onKeep = {},
+            onTrashOne = {},
+            onTrashSelected = {},
+            onMessageShown = {},
+        )
+    }
+
+    @Test
     fun cleanupLargeFiles() = snap {
         CleanupContent(
             state = CleanupUi(

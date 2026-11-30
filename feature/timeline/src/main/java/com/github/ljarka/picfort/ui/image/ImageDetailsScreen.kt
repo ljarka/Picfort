@@ -1,6 +1,10 @@
 package com.github.ljarka.picfort.ui.image
 
+import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -16,17 +20,22 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -43,14 +52,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import com.github.ljarka.picfort.core.database.AssetType
+import com.github.ljarka.picfort.core.ui.R as CoreUiR
 import com.github.ljarka.picfort.ui.timeline.AssetIndex
 import kotlin.math.abs
 import kotlin.math.max
@@ -86,24 +98,41 @@ fun ImageDetailsScreen(
     }
     BackHandler(enabled = true) { dismiss() }
     val viewModel = hiltViewModel<ImageDetailsViewModel>()
+    val revision by viewModel.revision.collectAsState()
     val pagerState = rememberPagerState(
-        pageCount = { viewModel.getNumberOfPages() },
+        pageCount = {
+            revision // a trashed photo left the list
+            viewModel.getNumberOfPages()
+        },
         initialPage = imageIndex,
     )
     // The asset on screen now, not the one the viewer was opened with.
     val currentPage = pagerState.currentPage
-    val currentAsset by remember(currentPage) { viewModel.getAssetIndex(currentPage) }
+    val currentAsset by remember(currentPage, revision) { viewModel.getAssetIndex(currentPage) }
         .collectAsState(
-            initial = AssetIndex(imageIndex, assetId, assetType).takeIf { currentPage == imageIndex },
+            initial = AssetIndex(imageIndex, assetId, assetType).takeIf { currentPage == imageIndex && revision == 0 },
         )
     val isSending by viewModel.isSendingToFrame.collectAsState()
+    val isTrashing by viewModel.isTrashing.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showFrameSettings by remember { mutableStateOf(false) }
+    var confirmTrash by remember { mutableStateOf<AssetIndex?>(null) }
+    val localTrashLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result -> viewModel.onLocalTrashResult(result.resultCode == Activity.RESULT_OK) }
+
+    // The last photo of an album or Clean up list went to the trash: nothing left to show.
+    LaunchedEffect(revision) {
+        if (revision > 0 && viewModel.getNumberOfPages() == 0) onDismissRequest()
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.frameEvents.collect { event ->
             when (event) {
                 FrameEvent.OpenSettings -> showFrameSettings = true
+
+                is FrameEvent.ConfirmLocalTrash ->
+                    localTrashLauncher.launch(IntentSenderRequest.Builder(event.request).build())
 
                 is FrameEvent.Message -> {
                     snackbarHostState.currentSnackbarData?.dismiss()
@@ -115,6 +144,21 @@ fun ImageDetailsScreen(
 
     if (showFrameSettings) {
         frameSettingsDialog { showFrameSettings = false }
+    }
+
+    confirmTrash?.let { asset ->
+        AlertDialog(
+            onDismissRequest = { confirmTrash = null },
+            title = { Text(if (asset.isVideo) "Move video to trash?" else "Move photo to trash?") },
+            text = { Text("It stays in Immich's trash until you empty it, so you can still restore it.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmTrash = null
+                    viewModel.trash(asset)
+                }) { Text("Move to trash") }
+            },
+            dismissButton = { TextButton(onClick = { confirmTrash = null }) { Text("Cancel") } },
+        )
     }
 
     var showDetails by remember { mutableStateOf(false) }
@@ -162,9 +206,6 @@ fun ImageDetailsScreen(
                     ) {
                         Icon(Icons.Filled.Info, contentDescription = "Details")
                     }
-                    IconButton(onClick = { showFrameSettings = true }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Frame settings")
-                    }
                     val asset = currentAsset?.takeIf { it.index == currentPage && it.assetId.isNotEmpty() }
                     IconButton(
                         enabled = asset != null && !isSending,
@@ -177,8 +218,36 @@ fun ImageDetailsScreen(
                             )
                         } else {
                             Icon(
-                                Icons.AutoMirrored.Filled.Send,
+                                ImageVector.vectorResource(CoreUiR.drawable.ic_photo_frame),
                                 contentDescription = "Show on frame",
+                            )
+                        }
+                    }
+                    if (viewModel.canTrash) {
+                        IconButton(
+                            enabled = asset != null && !isTrashing,
+                            onClick = {
+                                asset?.let {
+                                    // Phone-only photos get the system's own trash dialog instead.
+                                    if (it.assetType == AssetType.LOCAL) viewModel.trash(it) else confirmTrash = it
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Move to trash")
+                        }
+                    }
+                    var showMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                        }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Frame settings") },
+                                onClick = {
+                                    showMenu = false
+                                    showFrameSettings = true
+                                },
                             )
                         }
                     }
@@ -252,7 +321,8 @@ private fun SharedTransitionScope.Page(
     animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val viewModel = hiltViewModel<ImageDetailsViewModel>()
-    val assetIndex by remember(page) { viewModel.getAssetIndex(page) }
+    val revision by viewModel.revision.collectAsState()
+    val assetIndex by remember(page, revision) { viewModel.getAssetIndex(page) }
         .collectAsState(AssetIndex(page, initialAssetId, initialAssetType))
 
     if (assetIndex.isVideo && isCurrentPage && assetIndex.index == page) {

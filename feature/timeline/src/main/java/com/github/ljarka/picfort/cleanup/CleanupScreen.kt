@@ -279,10 +279,10 @@ internal fun CleanupContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (state.filter == CleanupFilter.LargeFiles) {
-                            "No large files found."
-                        } else {
-                            "Nothing to clean up — your library looks great!"
+                        when (state.filter) {
+                            CleanupFilter.LargeFiles -> "No large files found."
+                            CleanupFilter.Sensitive -> "No photos with sensitive data found."
+                            else -> "Nothing to clean up — your library looks great!"
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -347,10 +347,7 @@ private fun CleanupCandidateCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = listOfNotNull(
-                    if (item.quality > 0) "Quality ${item.quality}/5" else null,
-                    item.cleanupReason.takeIf { it.isNotBlank() } ?: item.category.takeIf { it != "photo" },
-                ).joinToString(" · ")
+                val subtitle = cleanupSubtitle(item)
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -507,3 +504,10 @@ private fun SimilarGroupCard(
         }
     }
 }
+
+/** "Sensitive data" leads for photos the AI flagged, so the reason they're listed is clear in any filter. */
+internal fun cleanupSubtitle(item: CleanupCandidateDto): String = listOfNotNull(
+    "Sensitive data".takeIf { item.isSensitive },
+    if (item.quality > 0) "Quality ${item.quality}/5" else null,
+    item.cleanupReason.takeIf { it.isNotBlank() } ?: item.category.replace('_', ' ').takeIf { it != "photo" },
+).joinToString(" · ")

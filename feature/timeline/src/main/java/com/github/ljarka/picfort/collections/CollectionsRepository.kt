@@ -49,6 +49,18 @@ class CollectionsRepository @Inject constructor(
         lists[source] = assets
     }
 
+    private val _trashedAssets = MutableSharedFlow<Set<String>>(extraBufferCapacity = 8)
+
+    /** Assets moved to the trash from the full-screen viewer; open lists (album, search, Clean up) drop them. */
+    val trashedAssets: SharedFlow<Set<String>> = _trashedAssets.asSharedFlow()
+
+    /** Removes [ids] from every viewer list and tells the screens behind the viewer. */
+    fun forgetTrashed(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        lists.replaceAll { _, assets -> assets.filterNot { it.id in ids } }
+        _trashedAssets.tryEmit(ids)
+    }
+
     private val _deletedAlbums = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     /** Ids of albums deleted in the app; the albums list drops them without a reload. */

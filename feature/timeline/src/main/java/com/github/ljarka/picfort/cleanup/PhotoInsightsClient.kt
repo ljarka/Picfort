@@ -14,6 +14,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 enum class CleanupFilter(val label: String, val queryParam: String) {
     LowQuality("Low quality", "low_quality"),
     Documents("Screenshots & docs", "documents"),
+
+    /** Photos the AI marked `is_sensitive` (ID cards, bank or medical papers): better not kept at all. */
+    Sensitive("Sensitive", "sensitive"),
     Similar("Similar", "similar"),
     LargeFiles("Large files", "large_files"),
 }
@@ -37,6 +40,7 @@ data class CleanupCandidateDto(
     val issues: List<String> = emptyList(),
     @SerialName("cleanup_reason") val cleanupReason: String = "",
     @SerialName("analyzed_at") val analyzedAt: String = "",
+    @SerialName("is_sensitive") val isSensitive: Boolean = false,
     val fileSizeBytes: Long? = null,
     val isVideo: Boolean = false,
     val durationMs: Long? = null,

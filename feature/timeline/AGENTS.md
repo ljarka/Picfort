@@ -19,7 +19,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `ui/timeline/OptionalSignalSchedule.kt` | When OCR documents (24 h), Best (6 h) and AI labels (30 min) are due; persisted per server + login in SharedPreferences, with the labels' ETag (T-109) |
 | `ui/image/ImageDetailsScreen.kt` | Full-screen photo/video viewer, shared element transition |
 | `ui/image/AssetDetailsSheet.kt`, `assets/AssetDetails.kt` | "Details" sheet: tag chips on top (`assetTagLabels`, T-097), then date, file, camera, place, people |
-| `ui/image/ImageDetailsViewModel.kt` | Viewer ViewModel: zoom, EXIF metadata, pushing photo to frame via `FrameSender` |
+| `ui/image/ImageDetailsViewModel.kt` | Viewer ViewModel: EXIF metadata, frame push via `FrameSender` (`ic_photo_frame`; Frame settings in ⋮), Move to trash (not in Trash's viewer; `revision` re-reads pages; `CollectionsRepository.trashedAssets` updates lists behind, T-118) |
 | `collections/CollectionsScreens.kt` | Albums list (with shared badge, `All/Shared/My albums` filter chips, Suggested albums row & preview, T-098), album view (multi-select remove/trash, `AlbumShareSheet` for users, roles & public share links), search screen (T-057, T-071, T-090) |
 | `collections/CollectionsRepository.kt` | Album contents via `timeline/bucket?albumId`; durations text or ms (`parseSearchDuration`, T-061); `deleteAlbum` (T-070), `removeFromAlbum` |
 | `collections/CollectionsService.kt` | Immich albums/search API; `AlbumDto.ownerId` (albumUsers role "owner"), `canDelete(myId)`: ⋮ → "Delete album" for the owner only (photos stay) |
@@ -30,7 +30,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `ui/people/PeopleFilterViewModel.kt`, `PersonPhotosContent.kt` | Family carousel on Photos, photos of one person via `search/metadata` (T-052) |
 | `ui/timeline/DayPhotosRepository.kt` | `DayPhotosProvider` (bound in `TimelineBindingsModule`): photos of given days from the local copy; registers the viewer list under `source` (T-055) |
 | `memories/MemoriesModel.kt`, `MemoriesViewModel.kt`, `MemoriesScreen.kt` | Immich memories (`GET /api/memories`): sections Today/Saved/Earlier (`memorySections`), cover + thumbnails, viewer list `memory:<id>` (T-096) |
-| `cleanup/PhotoInsightsClient.kt`, `CleanupViewModel.kt`, `CleanupScreen.kt` | Photo cleanup screen (Low quality, Documents, Similar bursts, Large files >= 10 MB from synced EXIF size) backed by `/photo-insights/*` & Room; trashing also deletes local phone copies via MediaStore (ADR 0019, T-089) and forgets insights in one `POST /photo-insights/delete-batch` (`deleteRecords`, T-109) |
+| `cleanup/PhotoInsightsClient.kt`, `CleanupViewModel.kt`, `CleanupScreen.kt` | Photo cleanup screen (Low quality, Documents, Sensitive = AI `is_sensitive` (T-118), Similar bursts, Large files >= 10 MB from synced EXIF size) backed by `/photo-insights/*` & Room; trashing also deletes local phone copies via MediaStore (ADR 0019, T-089) and forgets insights in one `POST /photo-insights/delete-batch` (`deleteRecords`, T-109) |
 | `trash/TrashViewModel.kt`, `TrashScreen.kt` | Immich trash screen: list trashed assets, full-screen viewer, restore selected/all, delete permanently/empty trash |
 | `contract/ImmichV3ContractTest.kt` | Real Immich 3.3 responses (`test/resources/immich-v3/`) read with the app's DTOs; refresh on a new major (T-062) |
 | `ui/timeline/TimelineScreenshotTest.kt` | Paparazzi snapshots: timeline layouts, empty state, album, search, details, family carousel |

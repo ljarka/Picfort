@@ -262,6 +262,7 @@ Follow-up items from the 2026-11-28 review of T-088..T-107 and earlier server/An
 | [T-115](tasks/T-115-task-ids-and-docs-only-ci.md) | Process: `scripts/next-task-id.sh` (no reused task numbers) and no Android CI run for docs-only pushes | `done` |
 | [T-116](tasks/T-116-crash-reports.md) | Crash & ANR reports from the phones to the own server, grouped on the dashboard, no messages; `mapping.txt` on releases + `retrace.sh` ([ADR 0021](decisions/0021-crash-reports-to-own-server.md)) | `draft` |
 | [T-117](tasks/T-117-device-flows-green.md) | All Maestro device flows green again (test server rebuild script, permissions, exact alarms, stale data); new album and Trash/Clean up flows; `http://` autocorrect and Add person fixes | `done` |
+| [T-118](tasks/T-118-sensitive-cleanup-and-viewer-trash.md) | Clean up "Sensitive" filter (AI `is_sensitive`), Move to trash in the full-screen viewer, photo-frame icon for "Show on frame" | `in-progress` |
 
 ---
 

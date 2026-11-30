@@ -768,7 +768,9 @@ class PhotoAiStore(SqliteStore):
 
     def list_cleanup(self, kind: str = "all", limit: int = 100, owner_id: str | None = None) -> list[dict]:
         limit = max(1, min(500, int(limit)))
-        where = "cleanup_candidate = 1 AND dismissed = 0"
+        # Sensitive photos (ID cards, bank or medical papers) show whatever their quality: better
+        # not to keep them in the library at all.
+        where = "is_sensitive = 1 AND dismissed = 0" if kind == "sensitive" else "cleanup_candidate = 1 AND dismissed = 0"
         params: list = []
         if owner_id is not None:
             where += " AND owner_id = ?"
@@ -782,10 +784,10 @@ class PhotoAiStore(SqliteStore):
             rows = conn.execute(
                 f"""
                 SELECT asset_id, scene, category, is_nature, quality, issues,
-                       cleanup_reason, analyzed_at
+                       cleanup_reason, analyzed_at, is_sensitive
                 FROM photo_insights
                 WHERE {where}
-                ORDER BY quality ASC, analyzed_at DESC
+                ORDER BY {"analyzed_at DESC" if kind == "sensitive" else "quality ASC, analyzed_at DESC"}
                 LIMIT ?
                 """,
                 params,
@@ -800,6 +802,7 @@ class PhotoAiStore(SqliteStore):
                 "issues": json.loads(r["issues"] or "[]"),
                 "cleanup_reason": r["cleanup_reason"],
                 "analyzed_at": r["analyzed_at"],
+                "is_sensitive": bool(r["is_sensitive"]),
             }
             for r in rows
         ]

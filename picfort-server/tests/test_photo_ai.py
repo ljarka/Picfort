@@ -370,6 +370,44 @@ class AiLabelsBeatGuessesTest(unittest.TestCase):
         self.assertNotEqual(etag, changed.headers["ETag"])
         self.assertEqual(2, changed.get_json()["count"])
 
+    def test_sensitive_cleanup_filter(self):
+        # Sensitive shows whatever the quality, only the owner's, and not once kept.
+        self.store.save("id-card", "m", {"category": "document", "quality": 5, "is_sensitive": True}, owner_id="u1")
+        self.store.save("blurry", "m", {"category": "photo", "quality": 1, "cleanup_candidate": True,
+                                        "is_sensitive": True}, owner_id="u1")
+        self.store.save("other", "m", {"category": "document", "is_sensitive": True}, owner_id="u2")
+        self.store.save("plain", "m", {"category": "photo", "quality": 1, "cleanup_candidate": True}, owner_id="u1")
+        found = self.store.list_cleanup("sensitive", owner_id="u1")
+        self.assertEqual({"id-card", "blurry"}, {r["asset_id"] for r in found})
+        self.assertTrue(all(r["is_sensitive"] for r in found))
+        self.assertEqual(["blurry", "plain"], [r["asset_id"] for r in self.store.list_cleanup("all", owner_id="u1")])
+
+        self.store.dismiss("id-card")
+        self.assertEqual(["blurry"], [r["asset_id"] for r in self.store.list_cleanup("sensitive", owner_id="u1")])
+        # Kept, but still never on the shared frame.
+        self.assertIn("id-card", self.store.slideshow_excluded_ids())
+
+    def test_cleanup_endpoint_accepts_sensitive(self):
+        import frame
+        from app import FrameController, create_app
+        from auth import Authenticator, User
+        from helpers import FakeImmich
+        from slideshow import Picker, SettingsStore, Slideshow
+
+        cfg = frame.Config(immich_url="http://immich", immich_api_key="k",
+                           preview_path=os.path.join(self.tmp.name, "p.png"))
+        controller = FrameController(cfg, min_interval=0, display=lambda _: None, prepare=lambda a: a)
+        slideshow = Slideshow(SettingsStore(os.path.join(self.tmp.name, "s.json")), Picker(FakeImmich()),
+                              controller.try_show)
+        auth = Authenticator(lambda token: User("u1", "Mama") if token == "t" else None)
+        client = create_app(controller, slideshow, FakeImmich(), auth=auth, photo_ai=self.store).test_client()
+        client.environ_base["HTTP_AUTHORIZATION"] = "Bearer t"
+        self.store.save("passport", "m", {"category": "document", "is_sensitive": True}, owner_id="u1")
+        reply = client.get("/photo-insights/cleanup?filter=sensitive")
+        self.assertEqual(200, reply.status_code)
+        self.assertEqual(["passport"], [i["asset_id"] for i in reply.get_json()["items"]])
+        self.assertEqual(400, client.get("/photo-insights/cleanup?filter=bogus").status_code)
+
 
 class StricterBestTest(unittest.TestCase):
     """T-103: "Best" needs quality 5; photos tagged under the looser rule lose the tag."""

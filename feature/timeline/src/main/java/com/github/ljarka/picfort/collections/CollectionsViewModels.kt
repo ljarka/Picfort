@@ -209,6 +209,7 @@ class AlbumViewModel @Inject constructor(
 
     init {
         reload()
+        viewModelScope.launch { repository.trashedAssets.collect { dropAssets(it) } }
     }
 
     fun reload() {
@@ -593,6 +594,11 @@ class SearchViewModel @Inject constructor(
 
     init {
         startTag?.let { toggleTag(it.id, "") }
+        viewModelScope.launch {
+            repository.trashedAssets.collect { ids ->
+                _state.update { s -> s.copy(results = s.results.filterNot { it.id in ids }) }
+            }
+        }
     }
 
     fun search(query: String) {

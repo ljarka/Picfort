@@ -92,6 +92,23 @@ class CleanupViewModel @Inject constructor(
 
     init {
         load(CleanupFilter.LowQuality)
+        viewModelScope.launch { collections.trashedAssets.collect(::dropTrashedInViewer) }
+    }
+
+    /** Photos trashed from the full-screen viewer leave the list and their burst groups. */
+    private fun dropTrashedInViewer(ids: Set<String>) {
+        _state.update { s ->
+            val groups = s.similarGroups
+                .map { g -> g.copy(assetIds = g.assetIds.filterNot { it in ids }) }
+                .filter { it.assetIds.size > 1 }
+            s.copy(
+                items = s.items.filterNot { it.assetId in ids },
+                selectedIds = s.selectedIds - ids,
+                similarGroups = groups,
+                keepByGroup = s.keepByGroup.mapValues { (_, kept) -> kept - ids }
+                    .filterKeys { key -> groups.any { it.groupKey == key } },
+            )
+        }
     }
 
     fun thumbnail(assetId: String): String = urlProvider.getThumbnail(assetId, AssetType.REMOTE, isVideo = false)
@@ -128,7 +145,7 @@ class CleanupViewModel @Inject constructor(
                         _state.update { it.copy(items = items, loading = false) }
                     }
 
-                    CleanupFilter.LowQuality, CleanupFilter.Documents -> {
+                    CleanupFilter.LowQuality, CleanupFilter.Documents, CleanupFilter.Sensitive -> {
                         val items = insights.cleanup(filter)
                         publishViewerList(items)
                         _state.update { it.copy(items = items, loading = false) }

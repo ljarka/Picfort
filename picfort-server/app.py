@@ -1071,8 +1071,8 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
     @app.route("/photo-insights/cleanup", methods=["GET"])
     def photo_insights_cleanup():
         kind = request.args.get("filter", "all")
-        if kind not in ("all", "low_quality", "documents"):
-            return error("filter must be all, low_quality or documents", 400)
+        if kind not in ("all", "low_quality", "documents", "sensitive"):
+            return error("filter must be all, low_quality, documents or sensitive", 400)
         try:
             limit = int(request.args.get("limit", "100"))
         except ValueError:
