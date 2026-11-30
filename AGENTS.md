@@ -65,6 +65,10 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 
 - JDK 21, Android SDK (API 37 compileSdk, 26 minSdk).
 - Picfort server (Python) in `picfort-server/`.
+- Code intelligence (when Android Studio is open): MCP `android-studio-index` — prefer
+  `ide_find_references` (pass `paths: ["**/*.kt"]`), `ide_find_implementations`, `ide_call_hierarchy`
+  and `ide_refactor_rename` / `ide_refactor_safe_delete` over grep/sed for Kotlin; call `ide_sync_files`
+  after your own edits. MCP `android-studio`: `get_file_problems`, `build_project`. Not running → grep.
 - Device smoke test: `./scripts/maestro-smoke.sh` (Maestro flows in `maestro/`; test account from
   `~/.config/picfort/test.env`, test server `picfort_test` on :5051 — never the family's server).
   Feature flows set up their own data with `maestro/scripts/test-data.js` (test server only).
