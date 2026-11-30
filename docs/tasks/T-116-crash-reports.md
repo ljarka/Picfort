@@ -1,6 +1,6 @@
 # T-116 — Crash reports on the server dashboard
 
-**Status:** draft (becomes `ready` when the owner accepts [ADR 0021](../decisions/0021-crash-reports-to-own-server.md))  
+**Status:** in-progress ([ADR 0021](../decisions/0021-crash-reports-to-own-server.md) accepted 2026-11-29)  
 **Component:** Android (`:app`, `:core:network`), Picfort server (`picfort-server/`), CI (`release.yml`)  
 **Origin:** Owner request 2026-11-29, after the Clean up crash could only be read with `adb logcat`
 and a rebuilt R8 mapping.
@@ -29,6 +29,8 @@ dashboard, grouped, without exception messages. Releases carry `mapping.txt` so 
   (`{"reports": [...]}`, ≤ 20 per call) with `PicfortServerClient`; a file is deleted after 2xx.
   No server configured, or 404 (older server): keep the files, try next time.
 - Never blocks start-up; any failure is swallowed (logging only).
+- Reports are trimmed to 60 KB before writing and sending (`fittedTo`: fewer cause frames first);
+  a batch the server refuses with 400/413 is dropped, so one bad file can't block later uploads.
 
 ### 3. Server: store (`picfort-server/crashes.py`, `CrashStore(SqliteStore)`)
 - Table `crash_reports` (id, received_at, user_id, kind, signature, app_version, version_code,
@@ -53,14 +55,15 @@ dashboard, grouped, without exception messages. Releases carry `mapping.txt` so 
 
 ## Acceptance criteria
 
-- [ ] Unit tests: `CrashRecorder` writes a report without messages and chains to the previous
+- [x] Unit tests: `CrashRecorder` writes a report without messages and chains to the previous
       handler; the report builder keeps cause chains and caps frames; ANR trace parsing keeps
       only the main thread.
-- [ ] Server tests: `POST /crashes` auth, validation, signature grouping, retention (90 days /
+- [x] Server tests: `POST /crashes` auth, validation, signature grouping, retention (90 days /
       500), `/dashboard/data` crash groups, the open page shows no crash data without the key.
-- [ ] A forced crash on the **test** emulator (debug-only "Crash now" in developer settings, or
-      `adb shell am crash`) appears on the test server's dashboard after the next start.
+- [x] A forced crash on the **test** emulator (`adb shell am crash com.github.ljarka.picfort`)
+      appears on the test server's dashboard after the next start.
 - [ ] A release has `picfort-<tag>-mapping.txt`; `scripts/retrace.sh` turns an obfuscated trace
-      from that release into class/method/line names.
-- [ ] `AGENTS.md` of `:app` and `picfort-server/API.md` updated; all checks in the Definition of
+      from that release into class/method/line names. *(Workflow updated and `scripts/retrace.sh`
+      verified locally on a sample mapping/trace; live release asset check waits for next tag.)*
+- [x] `AGENTS.md` of `:app` and `picfort-server/API.md` updated; all checks in the Definition of
       Done green.

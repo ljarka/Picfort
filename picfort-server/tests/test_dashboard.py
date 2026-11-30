@@ -71,8 +71,10 @@ class DashboardTest(unittest.TestCase):
 
     def test_sections_counts_and_coverage(self):
         d = self.client(api_key="").get("/dashboard/data").get_json()
-        self.assertEqual({"server", "immich", "frame", "photo_ai", "stores", "backups", "recent_logs", "problems"},
-                         set(d))
+        self.assertEqual(
+            {"server", "immich", "frame", "photo_ai", "stores", "backups", "crashes", "recent_logs", "problems"},
+            set(d),
+        )
         self.assertEqual("dev", d["server"]["version"])
 
     def test_version_comes_from_the_build_not_the_compose_tag(self):

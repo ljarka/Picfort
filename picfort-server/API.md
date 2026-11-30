@@ -90,3 +90,11 @@ Weekly timetable per child: bell schedule (period times), lessons and extracurri
 | `POST /school/children/<id>/entries` | `{"kind": "lesson"\|"activity", "weekday": 1–7, "title", "period"? or "start_time"+"end_time", "place"?, "teacher"?, "note"?}` → `201`. |
 | `PATCH /school/children/<id>/entries/<entry>`, `DELETE …/<entry>` | Edit or delete an entry. |
 | `POST /school/children/<id>/copy-day`, `POST /school/children/<id>/copy-periods` | Copy a day's entries or another child's bell schedule. |
+
+## Crash reports
+
+Crash and ANR reports from family phones, without exception messages (T-116, ADR 0021). Stored in `crashes.db` (90 days / newest 500 rows) and surfaced grouped on `/dashboard` (via `/dashboard/data`, guarded by `PICFORT_API_KEY`).
+
+| Endpoint | Result |
+|---|---|
+| `POST /crashes` | `{"reports": [{time, app_version, version_code, android, device, kind: "crash"\|"anr"\|"native", thread?, exception?, frames?, causes?: [{exception, frames}]}]}` (≤ 20 reports, ≤ 64 KB each, no free-text/message fields) → `201 {"accepted": n}`. |

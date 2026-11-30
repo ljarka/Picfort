@@ -260,7 +260,7 @@ Follow-up items from the 2026-11-28 review of T-088..T-107 and earlier server/An
 | [T-110](tasks/T-110-monolith-cleanup-and-di.md) | Split oversized files (`photo_ai.py`, `app.py`, `MainActivity.kt`, large screens) & minor DI/naming cleanup | `draft` |
 | [T-111](tasks/T-111-coroutines-runtest-migration.md) | Migrate coroutine unit tests from `runBlocking` to `runTest` | `draft` |
 | [T-115](tasks/T-115-task-ids-and-docs-only-ci.md) | Process: `scripts/next-task-id.sh` (no reused task numbers) and no Android CI run for docs-only pushes | `done` |
-| [T-116](tasks/T-116-crash-reports.md) | Crash & ANR reports from the phones to the own server, grouped on the dashboard, no messages; `mapping.txt` on releases + `retrace.sh` ([ADR 0021](decisions/0021-crash-reports-to-own-server.md)) | `draft` |
+| [T-116](tasks/T-116-crash-reports.md) | Crash & ANR reports from the phones to the own server, grouped on the dashboard, no messages; `mapping.txt` on releases + `retrace.sh` ([ADR 0021](decisions/0021-crash-reports-to-own-server.md)) | `in-progress` |
 | [T-117](tasks/T-117-device-flows-green.md) | All Maestro device flows green again (test server rebuild script, permissions, exact alarms, stale data); new album and Trash/Clean up flows; `http://` autocorrect and Add person fixes | `done` |
 | [T-118](tasks/T-118-sensitive-cleanup-and-viewer-trash.md) | Clean up "Sensitive" filter (AI `is_sensitive`), Move to trash in the full-screen viewer, photo-frame icon for "Show on frame" | `in-progress` |
 
@@ -299,4 +299,4 @@ Follow-up items from the 2026-11-28 review of T-088..T-107 and earlier server/An
 | [0018](decisions/0018-wall-reaction-notifications.md) | Wall reaction notifications: the author's phone asks every 15 min, no push service |
 | [0019](decisions/0019-ollama-photo-insights.md) | Optional server-side Ollama photo insights, `ai/*` Immich tags & Clean up screen |
 | [0020](decisions/0020-member-immich-keys-for-photo-ai.md) | Family members' own Immich API keys for the photo AI, added from the app |
-| [0021](decisions/0021-crash-reports-to-own-server.md) | Crash reports to the family's own server, without exception messages (proposed) |
+| [0021](decisions/0021-crash-reports-to-own-server.md) | Crash reports to the family's own server, without exception messages |

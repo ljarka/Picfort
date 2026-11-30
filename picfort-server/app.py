@@ -90,6 +90,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 import frame
 from browser_frame import FRAME_PAGE_PATH, register_browser_frame
+from crashes import CrashStore
 from dashboard import DASHBOARD_PAGE_PATH, register_dashboard
 from auth import Authenticator, AuthError, AuthUnavailable, immich_lookup, immich_partners
 from events import DEFAULT_LIMIT as EVENTS_DEFAULT_LIMIT, EventStore
@@ -280,7 +281,7 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
                photo_ai: PhotoAiStore = None, photo_ai_worker: PhotoAiWorker = None,
                photo_ai_tagger: ImmichTagger = None,
                frame_fetch=None, clock=time.monotonic, data_dir: str | None = None,
-               partner_lookup=None) -> Flask:
+               partner_lookup=None, crashes: CrashStore = None) -> Flask:
     app = Flask(__name__)
     if api_key:
         # The browser frame's and dashboard's pages have no secrets: they ask for the key (T-072, T-095).
@@ -401,6 +402,8 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
     on_member_removed = []
     if photo_ai is not None:
         register_photo_insights(app, photo_ai, photo_ai_worker, photo_ai_tagger, partner_lookup, on_member_removed)
+    if crashes is not None:
+        register_crashes(app, crashes)
     if family is not None and events is not None:
         family.events = events
         events.family = family
@@ -408,14 +411,14 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
         name: store
         for name, store in (
             ("wall", wall), ("shopping", shopping), ("family", family), ("events", events),
-            ("school", school), ("photo_ai", photo_ai),
+            ("school", school), ("photo_ai", photo_ai), ("crashes", crashes),
         )
         if store is not None
     }
     evict_dashboard_member = register_dashboard(
         app, controller=controller, slideshow=slideshow, settings_json=settings_json, immich=immich,
         immich_health=immich_health, stores=stores, photo_ai=photo_ai, photo_ai_worker=photo_ai_worker,
-        browser_frame=bool(api_key), data_dir=data_dir, clock=clock,
+        crashes=crashes, browser_frame=bool(api_key), data_dir=data_dir, clock=clock,
     )
     if callable(evict_dashboard_member):
         on_member_removed.append(evict_dashboard_member)
@@ -511,7 +514,7 @@ def require_api_key(app: Flask, api_key: str, open_paths=frozenset(), clock=time
 # endpoints stay open on the home network (ADR 0004).
 AUTH_PREFIXES = (
     "/wall", "/lists", "/receipts", "/spending", "/wishlist",
-    "/events", "/school", "/family", "/photo-insights",
+    "/events", "/school", "/family", "/photo-insights", "/crashes",
 )
 
 
@@ -1183,6 +1186,14 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
         return jsonify(status="created", cluster_key=cluster_key)
 
 
+def register_crashes(app: Flask, crashes: CrashStore):
+    @app.route("/crashes", methods=["POST"])
+    def post_crashes():
+        body = json_body()
+        accepted = crashes.add_batch(g.user.id, body.get("reports"))
+        return jsonify(accepted=accepted), 201
+
+
 log = logging.getLogger("server")
 
 if __name__ == "__main__":
@@ -1227,6 +1238,7 @@ if __name__ == "__main__":
     event_store = EventStore(os.environ.get("EVENTS_DB_PATH", "events.db"))
     school_store = SchoolStore(os.environ.get("SCHOOL_DB_PATH", "school.db"),
                                os.environ.get("CHILD_PHOTOS_PATH", "child_photos"))
+    crash_store = CrashStore(os.environ.get("CRASHES_DB_PATH", "crashes.db"))
     wall_auth = Authenticator(immich_lookup(config.immich_url))
     api_key = os.environ.get("PICFORT_API_KEY", "").strip()
     if not api_key:
@@ -1234,7 +1246,7 @@ if __name__ == "__main__":
     app = create_app(frame_controller, show_slideshow, immich_client, family_wall, wall_auth, api_key,
                      shopping_store, family_store, event_store, school_store,
                      photo_ai_store, photo_ai_worker, photo_ai_tagger,
-                     partner_lookup=immich_partners(config.immich_url))
+                     partner_lookup=immich_partners(config.immich_url), crashes=crash_store)
     port = int(os.environ.get("PORT", "5000"))
     log.info("Listening on port %s", port)
     # waitress, not Flask's development server: made for long-running use, and it handles

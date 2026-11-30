@@ -1,6 +1,6 @@
 # ADR 0021 — Crash reports go to the family's own server, without messages
 
-**Status:** proposed  
+**Status:** accepted (2026-11-29)  
 **Date:** 2026-11-29  
 **Task:** [T-116](../tasks/T-116-crash-reports.md)
 

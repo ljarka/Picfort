@@ -14,6 +14,7 @@ import app as server_app
 import frame
 from app import FrameController
 from auth import Authenticator
+from crashes import CrashStore
 from events import EventStore
 from family import FamilyStore
 from helpers import FakeImmich
@@ -42,7 +43,7 @@ class MigrationTests(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def test_every_store_has_migrations_for_all_previous_versions(self):
-        stores = [WallStore, ShoppingStore, FamilyStore, EventStore, SchoolStore, PhotoAiStore]
+        stores = [WallStore, ShoppingStore, FamilyStore, EventStore, SchoolStore, PhotoAiStore, CrashStore]
         for store_cls in stores:
             with self.subTest(store=store_cls.__name__):
                 self.assertTrue(issubclass(store_cls, SqliteStore))

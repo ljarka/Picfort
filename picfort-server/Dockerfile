@@ -18,7 +18,8 @@ ENV PYTHONUNBUFFERED=1 \
     EVENTS_DB_PATH=/data/events.db \
     SCHOOL_DB_PATH=/data/school.db \
     CHILD_PHOTOS_PATH=/data/child_photos \
-    PHOTO_AI_DB_PATH=/data/photo_ai.db
+    PHOTO_AI_DB_PATH=/data/photo_ai.db \
+    CRASHES_DB_PATH=/data/crashes.db
 
 WORKDIR /app
 COPY requirements.txt requirements-heif.txt ./

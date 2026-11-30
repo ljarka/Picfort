@@ -8,6 +8,8 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.video.VideoFrameDecoder
 import com.github.ljarka.picfort.backup.BackupScheduler
+import com.github.ljarka.picfort.crash.CrashRecorder
+import com.github.ljarka.picfort.crash.CrashUploadScheduler
 import com.github.ljarka.picfort.local.LocalThumbnailFetcherFactory
 import com.github.ljarka.picfort.ui.events.reminders.ReminderScheduler
 import com.github.ljarka.picfort.ui.schooljournal.SchoolJournalNotifyScheduler
@@ -38,11 +40,20 @@ class PicfortApplication :
     @Inject
     lateinit var wallReactionNotifyScheduler: WallReactionNotifyScheduler
 
+    @Inject
+    lateinit var crashUploadScheduler: CrashUploadScheduler
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
         super.onCreate()
+        CrashRecorder(
+            crashesDir = CrashRecorder.defaultDir(this),
+            appVersion = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+        ).install()
+        crashUploadScheduler.start() // upload pending crashes & ANRs (T-116, ADR 0021)
         backupScheduler.apply() // keep the periodic backup in sync with settings
         reminderScheduler.start() // event reminders follow the events (T-039)
         schoolJournalNotifyScheduler.start() // school journal notifications (T-082, ADR 0017)

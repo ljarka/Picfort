@@ -128,12 +128,17 @@ def problems_of(data: dict) -> list[dict]:
     errors = sum(1 for r in data["recent_logs"] if r["level"] in ("ERROR", "CRITICAL"))
     if errors:
         out.append({"level": "warning", "text": f"{errors} error(s) in the recent log"})
+    crashes = data.get("crashes") or []
+    if crashes:
+        total = sum(c.get("count", 0) for c in crashes)
+        out.append({"level": "warning", "text": f"{total} app crash(es) recorded ({len(crashes)} group(s))"})
     return sorted(out, key=lambda p: p["level"] != "error")
 
 
 def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immich, immich_health,
-                       stores: dict, photo_ai=None, photo_ai_worker=None, browser_frame: bool = False,
-                       data_dir: str | None = None, now=time.time, clock=time.monotonic):
+                       stores: dict, photo_ai=None, photo_ai_worker=None, crashes=None,
+                       browser_frame: bool = False, data_dir: str | None = None,
+                       now=time.time, clock=time.monotonic):
     """`stores`: {name: SqliteStore}. `data_dir` defaults to the folder of the first store."""
     install_recent_log_handler()
     started_at = now()
@@ -297,6 +302,15 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             })
         return rows
 
+    def crashes_section() -> list[dict]:
+        if crashes is None or getattr(crashes, "migration_error", None):
+            return []
+        try:
+            return crashes.dashboard_groups()
+        except Exception as e:
+            log.debug("Dashboard crashes lookup failed: %s", e)
+            return []
+
     @app.route(DASHBOARD_PAGE_PATH + "/data")
     def dashboard_data():
         immich_info = immich_section()
@@ -307,6 +321,7 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             "photo_ai": photo_ai_section(immich_info["library"]),
             "stores": {name: store.summary() for name, store in stores.items()},
             "backups": backups_in(data_dir),
+            "crashes": crashes_section(),
             "recent_logs": RECENT_LOGS.recent(),
         }
         data["problems"] = problems_of(data)

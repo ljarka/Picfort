@@ -56,6 +56,10 @@
     background: var(--chip); display: none; }
   .log-level { font-weight: 600; font-size: 11px; }
   .log-level.ERROR, .log-level.CRITICAL { color: var(--err); } .log-level.WARNING { color: var(--warn); }
+  details.trace { margin-top: 4px; }
+  details.trace summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  pre.trace { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--chip);
+    font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; white-space: pre; }
   #login { display: none; max-width: 360px; margin: 12vh auto; padding: 0 16px; }
   #login form { display: flex; flex-direction: column; gap: 12px; }
   #login input { font: inherit; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
@@ -232,6 +236,24 @@
       `<div class="table-wrap"><table><tr><th>Store</th><th class="num">Size</th><th>Schema</th><th>Rows</th></tr>${body}</table></div>${bak}`, true);
   }
 
+  function crashesCard(crashes) {
+    if (!crashes || !crashes.length) return card("Crashes", "ok", `<p class="muted">No app crashes recorded.</p>`, true);
+    const total = crashes.reduce((acc, c) => acc + (c.count || 0), 0);
+    const body = crashes.map((c) => {
+      const frames = (c.latest_frames || []).join("\n");
+      const trace = frames
+        ? `<details class="trace"><summary>Latest trace (${c.latest_frames.length} lines)</summary><pre class="trace">${esc(frames)}</pre></details>`
+        : "";
+      return `<tr><td><span class="chip">${esc(c.kind)}</span> <strong>${esc(c.signature)}</strong>${trace}</td>` +
+        `<td class="num">${num(c.count)}</td><td class="muted">${when(c.last_seen)}</td>` +
+        `<td class="muted">${esc((c.app_versions || []).join(", "))}</td>` +
+        `<td class="muted">${esc((c.devices || []).join(", "))}</td></tr>`;
+    }).join("");
+    return card(`Crashes (${total})`, "warn",
+      `<div class="table-wrap"><table><tr><th>Signature</th><th class="num">Count</th><th>Last seen</th><th>Versions</th><th>Devices</th></tr>${body}</table></div>` +
+      `<p class="muted">Grouped by exception and first app frame; exception messages are never sent. Use <code>scripts/retrace.sh</code> to decode release traces.</p>`, true);
+  }
+
   function logsCard(logs) {
     if (!logs.length) return card("Recent problems", "ok", `<p class="muted">No warnings or errors since the server started.</p>`, true);
     const body = logs.map((r) => `<tr><td class="muted">${when(r.time)}</td><td><span class="log-level ${esc(r.level)}">${esc(r.level)}</span></td>` +
@@ -258,7 +280,7 @@
 
   function render(d) {
     $("main").innerHTML = problemsCard(d) + serverCard(d.server) + immichCard(d.immich) + frameCard(d.frame) +
-      aiCard(d.photo_ai) + storesCard(d.stores, d.backups) + logsCard(d.recent_logs);
+      aiCard(d.photo_ai) + crashesCard(d.crashes) + storesCard(d.stores, d.backups) + logsCard(d.recent_logs);
     $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
     loadThumb(d.frame.current_asset);
   }
