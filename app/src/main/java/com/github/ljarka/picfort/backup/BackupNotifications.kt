@@ -17,6 +17,8 @@ private const val CHANNEL_ID = "backup"
 private const val NOTIFICATION_ID = 1001
 private const val QUOTA_NOTIFICATION_ID = 1002
 private const val FINISHED_NOTIFICATION_ID = 1003
+private const val SHARE_NOTIFICATION_ID = 1004
+private const val SHARE_FINISHED_NOTIFICATION_ID = 1005
 
 private fun ensureChannel(context: Context) {
     val manager = context.getSystemService(NotificationManager::class.java)
@@ -96,4 +98,38 @@ fun backupForegroundInfo(context: Context, done: Int, total: Int): ForegroundInf
     } else {
         ForegroundInfo(NOTIFICATION_ID, notification)
     }
+}
+
+/** Ongoing "Uploading to Picfort… 1 of 3" for files shared to Picfort (T-119). */
+fun shareUploadForegroundInfo(context: Context, done: Int, total: Int): ForegroundInfo {
+    ensureChannel(context)
+    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(CoreUiR.drawable.ic_cloud)
+        .setContentTitle("Uploading to Picfort")
+        .setContentText(if (total > 0) "$done of $total" else "Preparing…")
+        .setProgress(total, done, total == 0)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setSilent(true)
+        .build()
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        ForegroundInfo(SHARE_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    } else {
+        ForegroundInfo(SHARE_NOTIFICATION_ID, notification)
+    }
+}
+
+/** How an upload of shared files ended (T-119). */
+fun shareUploadFinishedNotification(context: Context, title: String, text: String) {
+    if (!canNotify(context)) return
+    ensureChannel(context)
+    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(CoreUiR.drawable.ic_cloud)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setContentIntent(openApp(context))
+        .setAutoCancel(true)
+        .build()
+    context.getSystemService(NotificationManager::class.java).notify(SHARE_FINISHED_NOTIFICATION_ID, notification)
 }

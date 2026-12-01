@@ -43,6 +43,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Share → "Upload to Picfort" from a file manager or gallery (T-119). -->
+        <activity
+            android:name=".backup.share.ShareUploadActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/share_upload_label"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Picfort.Share">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

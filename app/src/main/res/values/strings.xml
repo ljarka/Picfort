@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Picfort</string>
+    <string name="share_upload_label">Upload to Picfort</string>
 </resources>

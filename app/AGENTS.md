@@ -18,6 +18,7 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 | `ui/login/*` | `LoginService` (`/api/auth/login`, via `Provider`: Retrofit reads the base URL when built) |
 | `ui/settings/*` | App settings, server info, backup status (`countInImmich` with the timeline's match, `BackupQueueRow`, Stop; T-063); `AppearanceSettingsStore` ("Colors from wallpaper", off by default → brand palette) |
 | `backup/*` | Android WorkManager periodic background photo backup; `BackupQueue` (what uploads now/next, T-063), `BackupScheduler.stop()`; `BackupRoute` (home-network address, 413 → waits for home, T-064); reads originals via `setRequireOriginal` (needs `ACCESS_MEDIA_LOCATION`, T-067); runs as a `dataSync` foreground service with Stop on its notification (`BackupStopReceiver`), and "Back up now" leaves a summary notification (`backupFinishedTitle`, T-006) |
+| `backup/share/*` | Share → "Upload to Picfort" (T-119): `ShareUploadActivity` (no UI) copies shared photos/videos to the cache (`SharedFiles`), `ShareUploadWorker` + `ShareUploader` upload them like the backup (checksum check, home address), notification with the result |
 
 ## Architecture & Rules
 

@@ -32,13 +32,20 @@ private val FILES_URI: Uri get() = MediaStore.Files.getContentUri("external")
 
 private val ALL_SELECTION =
     "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (" +
-        "${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})" +
-        " AND ${MediaStore.MediaColumns.DATE_TAKEN} IS NOT NULL"
+        "${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
+
+/**
+ * When the photo was taken, in epoch ms. Downloaded or edited files (e.g. a Photoshop export) often
+ * have no EXIF date taken, so MediaStore leaves DATE_TAKEN empty; they fall back to the file's
+ * DATE_MODIFIED (seconds) instead of disappearing from the timeline.
+ */
+internal fun effectiveDateTaken(dateTakenMs: Long?, dateModifiedSec: Long?): Long =
+    dateTakenMs?.takeIf { it > 0 } ?: ((dateModifiedSec ?: 0L) * 1000L)
 
 /** Reads the phone's photos and videos. Returns nothing if media access isn't granted. */
 class LocalImagesProvider {
 
-    /** Every photo and video with a date taken, newest first. One query for the whole timeline. */
+    /** Every photo and video, newest first (see [effectiveDateTaken]). One query for the whole timeline. */
     suspend fun getAll(context: Context): List<ImageData> {
         if (!hasMediaAccess(context)) return emptyList()
         return withContext(Dispatchers.IO) {
@@ -47,8 +54,8 @@ class LocalImagesProvider {
                 PROJECTION,
                 ALL_SELECTION,
                 null,
-                "${MediaStore.MediaColumns.DATE_TAKEN} DESC",
-            )?.use(::readAll).orEmpty()
+                null,
+            )?.use(::readAll).orEmpty().sortedByDescending { it.dateTaken }
         }
     }
 
@@ -56,6 +63,7 @@ class LocalImagesProvider {
         val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
         val nameColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
         val dateColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_TAKEN)
+        val modifiedColumn = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
         val widthColumn = cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH)
         val heightColumn = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
         val orientationColumn = cursor.getColumnIndex(ORIENTATION)
@@ -74,7 +82,10 @@ class LocalImagesProvider {
                 id = id,
                 uri = if (isVideo) localVideoUri(id) else localImageUri(id),
                 fileName = if (nameColumn != -1) cursor.getString(nameColumn) ?: "" else "",
-                dateTaken = if (dateColumn != -1) cursor.getLong(dateColumn) else 0,
+                dateTaken = effectiveDateTaken(
+                    dateTakenMs = cursor.longOrNull(dateColumn),
+                    dateModifiedSec = cursor.longOrNull(modifiedColumn),
+                ),
                 width = if (sideways) height else width,
                 height = if (sideways) width else height,
                 isVideo = isVideo,
@@ -92,6 +103,8 @@ class LocalImagesProvider {
     }
 }
 
+private fun Cursor.longOrNull(column: Int): Long? = if (column == -1 || isNull(column)) null else getLong(column)
+
 /** Images only; `orientation` exists in the Files table on all supported versions. */
 @Suppress("DEPRECATION")
 private const val ORIENTATION = MediaStore.Images.ImageColumns.ORIENTATION
@@ -103,6 +116,7 @@ private val PROJECTION: Array<String> = buildList {
     add(MediaStore.MediaColumns._ID)
     add(MediaStore.MediaColumns.DISPLAY_NAME)
     add(MediaStore.MediaColumns.DATE_TAKEN)
+    add(MediaStore.MediaColumns.DATE_MODIFIED)
     add(MediaStore.MediaColumns.WIDTH)
     add(MediaStore.MediaColumns.HEIGHT)
     add(ORIENTATION)
