@@ -166,6 +166,9 @@ class TimelineRepository @Inject constructor(
     /** For the full-screen viewer, which counts assets across the whole timeline. */
     fun getAsset(position: Int): AssetUi? = index.value?.get(position)?.toAssetUi()
 
+    /** For albums, search and other lists that don't carry the owner (viewer, T-120). */
+    suspend fun isPartnerAsset(id: String): Boolean = remote.isPartnerAsset(id)
+
     fun thumbnailUrl(asset: TimelineAsset): String = urlProvider.getThumbnail(asset.id, asset.type, asset.isVideo)
 
     /**
@@ -204,5 +207,6 @@ class TimelineRepository @Inject constructor(
         type = type,
         isVideo = isVideo,
         durationMs = durationMs,
+        isPartner = isPartner,
     )
 }

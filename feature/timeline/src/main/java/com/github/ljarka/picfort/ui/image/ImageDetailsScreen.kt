@@ -8,15 +8,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -55,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -223,7 +227,7 @@ fun ImageDetailsScreen(
                             )
                         }
                     }
-                    if (viewModel.canTrash) {
+                    if (viewModel.canTrash(asset)) {
                         IconButton(
                             enabled = asset != null && !isTrashing,
                             onClick = {
@@ -255,52 +259,81 @@ fun ImageDetailsScreen(
             )
         },
     ) { innerPadding ->
-        with(sharedTransitionScope) {
-            HorizontalPager(
-                state = pagerState,
-                beyondViewportPageCount = 3,
-                userScrollEnabled = scale == 1f && !sharedTransitionScope.isTransitionActive,
-                pageSpacing = 16.dp,
-                modifier = Modifier
-                    .pointerInput(imageSize) {
-                        detectTransformGestures { centroid: Offset, pan: Offset, zoom: Float, rotation: Float ->
-                            if (currentAsset?.isVideo == true) return@detectTransformGestures
-                            val offsetX =
-                                calculateOffset(offset.x, pan.x, imageSize.width / 2f, scale)
-                            val offsetY =
-                                calculateOffset(offset.y, pan.y, imageSize.height / 2f, scale)
-                            offset = Offset(
-                                x = offsetX,
-                                y = offsetY,
-                            )
-                            scale = max(
-                                ZoomStatus.Zoom1().scale,
-                                minOf(scale * zoom, ZoomStatus.Zoom4().scale),
-                            )
-                        }
-                    },
-            ) { page ->
+        Box(Modifier.fillMaxSize()) {
+            with(sharedTransitionScope) {
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 3,
+                    userScrollEnabled = scale == 1f && !sharedTransitionScope.isTransitionActive,
+                    pageSpacing = 16.dp,
+                    modifier = Modifier
+                        .pointerInput(imageSize) {
+                            detectTransformGestures { centroid: Offset, pan: Offset, zoom: Float, rotation: Float ->
+                                if (currentAsset?.isVideo == true) return@detectTransformGestures
+                                val offsetX =
+                                    calculateOffset(offset.x, pan.x, imageSize.width / 2f, scale)
+                                val offsetY =
+                                    calculateOffset(offset.y, pan.y, imageSize.height / 2f, scale)
+                                offset = Offset(
+                                    x = offsetX,
+                                    y = offsetY,
+                                )
+                                scale = max(
+                                    ZoomStatus.Zoom1().scale,
+                                    minOf(scale * zoom, ZoomStatus.Zoom4().scale),
+                                )
+                            }
+                        },
+                ) { page ->
 
-                val isCurrentPage = page == pagerState.currentPage
+                    val isCurrentPage = page == pagerState.currentPage
 
-                if (!(scale > 1f && !isCurrentPage)) {
-                    Page(
-                        modifier = Modifier.padding(innerPadding),
-                        isCurrentPage = isCurrentPage,
-                        initialAssetId = assetId,
-                        initialAssetType = assetType,
-                        scale = scale,
-                        offset = offset,
-                        page = page,
-                        dismissRequest = { dismiss() },
-                        onScaleChanged = { scale = it },
-                        onOffsetChanged = { offset = it },
-                        onImageSizeChanged = { imageSize = it },
-                        animatedVisibilityScope = animatedVisibilityScope,
-                    )
+                    if (!(scale > 1f && !isCurrentPage)) {
+                        Page(
+                            modifier = Modifier.padding(innerPadding),
+                            isCurrentPage = isCurrentPage,
+                            initialAssetId = assetId,
+                            initialAssetType = assetType,
+                            scale = scale,
+                            offset = offset,
+                            page = page,
+                            dismissRequest = { dismiss() },
+                            onScaleChanged = { scale = it },
+                            onOffsetChanged = { offset = it },
+                            onImageSizeChanged = { imageSize = it },
+                            animatedVisibilityScope = animatedVisibilityScope,
+                        )
+                    }
                 }
             }
+            if (scale == 1f && currentAsset?.takeIf { it.index == currentPage }?.isPartner == true) {
+                PartnerBadge(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(innerPadding)
+                        .navigationBarsPadding()
+                        .padding(16.dp),
+                )
+            }
         }
+    }
+}
+
+/** The timeline's partner icon, bigger: this photo is a partner's, shared with you (T-120). */
+@Composable
+private fun PartnerBadge(modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(32.dp)
+            .background(Color.Black.copy(alpha = 0.35f), CircleShape),
+    ) {
+        Icon(
+            painter = painterResource(CoreUiR.drawable.ic_status_partner),
+            contentDescription = "Partner's photo",
+            tint = Color.White.copy(alpha = 0.9f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

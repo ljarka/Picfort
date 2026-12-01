@@ -19,13 +19,13 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `ui/timeline/OptionalSignalSchedule.kt` | When OCR documents (24 h), Best (6 h) and AI labels (30 min) are due; persisted per server + login in SharedPreferences, with the labels' ETag (T-109) |
 | `ui/image/ImageDetailsScreen.kt` | Full-screen photo/video viewer, shared element transition |
 | `ui/image/AssetDetailsSheet.kt`, `assets/AssetDetails.kt` | "Details" sheet: tag chips on top (`assetTagLabels`, T-097), then date, file, camera, place, people |
-| `ui/image/ImageDetailsViewModel.kt` | Viewer ViewModel: EXIF metadata, frame push via `FrameSender` (`ic_photo_frame`; Frame settings in ⋮), Move to trash (not in Trash's viewer; `revision` re-reads pages; `CollectionsRepository.trashedAssets` updates lists behind, T-118) |
+| `ui/image/ImageDetailsViewModel.kt` | Viewer ViewModel: EXIF metadata, frame push via `FrameSender` (`ic_photo_frame`; Frame settings in ⋮), Move to trash (not in Trash's viewer, not for partners' photos: `canTrash(asset)`, partner badge bottom-right, T-120; `revision` re-reads pages; `CollectionsRepository.trashedAssets` updates lists behind, T-118) |
 | `collections/CollectionsScreens.kt` | Albums list (with shared badge, `All/Shared/My albums` filter chips, Suggested albums row & preview, T-098), album view (multi-select remove/trash, `AlbumShareSheet` for users, roles & public share links), search screen (T-057, T-071, T-090) |
 | `collections/CollectionsRepository.kt` | Album contents via `timeline/bucket?albumId`; durations text or ms (`parseSearchDuration`, T-061); `deleteAlbum` (T-070), `removeFromAlbum` |
 | `collections/CollectionsService.kt` | Immich albums/search API; `AlbumDto.ownerId` (albumUsers role "owner"), `canDelete(myId)`: ⋮ → "Delete album" for the owner only (photos stay) |
 | `collections/SearchPeople.kt` | `peopleRow` (first 12 in Immich's order stay put; picks from "All people" appended and scrolled to, T-060), `filterPeople` (case/accents), `PeoplePickerContent` ("All people" sheet) |
 | `sync/SyncEngine.kt` | Immich delta sync engine |
-| `local/LocalImagesProvider.kt` | Device MediaStore photo reader |
+| `local/LocalImagesProvider.kt` | Device MediaStore photo reader; no DATE_TAKEN (no EXIF date, e.g. exports) → DATE_MODIFIED (`effectiveDateTaken`) |
 | `local/MediaPermission.kt` | Media permissions + `ACCESS_MEDIA_LOCATION` (`hasOriginalAccess`, backup reads originals, T-067) |
 | `ui/people/PeopleFilterViewModel.kt`, `PersonPhotosContent.kt` | Family carousel on Photos, photos of one person via `search/metadata` (T-052) |
 | `ui/timeline/DayPhotosRepository.kt` | `DayPhotosProvider` (bound in `TimelineBindingsModule`): photos of given days from the local copy; registers the viewer list under `source` (T-055) |

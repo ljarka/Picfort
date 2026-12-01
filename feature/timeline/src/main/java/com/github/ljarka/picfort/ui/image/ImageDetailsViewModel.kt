@@ -61,8 +61,10 @@ class ImageDetailsViewModel @Inject constructor(
     /** Album or search result to page through; null = the timeline. */
     private val source: String? = savedStateHandle.toRoute<ImageDetailsRoute>().source
 
-    /** Every photo can go to the trash, except in the Trash screen's own viewer. */
-    val canTrash: Boolean = source != TRASH_VIEWER_SOURCE
+    private val trashAllowedHere: Boolean = source != TRASH_VIEWER_SOURCE
+
+    /** Not in the Trash screen's own viewer, and not a partner's photo: only its owner can trash it. */
+    fun canTrash(asset: AssetIndex?): Boolean = trashAllowedHere && asset?.isPartner != true
 
     private val _revision = MutableStateFlow(0)
 
@@ -103,7 +105,9 @@ class ImageDetailsViewModel @Inject constructor(
     fun getAssetIndex(index: Int): Flow<AssetIndex> = flow {
         if (source != null) {
             val asset = collections.list(source).getOrNull(index)
-            emit(AssetIndex(index, asset?.id ?: "", AssetType.REMOTE, asset?.isVideo ?: false))
+            val id = asset?.id.orEmpty()
+            val isPartner = id.isNotEmpty() && repository.isPartnerAsset(id)
+            emit(AssetIndex(index, id, AssetType.REMOTE, asset?.isVideo ?: false, isPartner))
             return@flow
         }
         val asset = repository.getAsset(index)
@@ -113,6 +117,7 @@ class ImageDetailsViewModel @Inject constructor(
                 assetId = asset?.id ?: "",
                 assetType = asset?.type ?: AssetType.LOCAL,
                 isVideo = asset?.isVideo ?: false,
+                isPartner = asset?.isPartner ?: false,
             ),
         )
     }
@@ -158,7 +163,7 @@ class ImageDetailsViewModel @Inject constructor(
      * through the system trash dialog. The viewer stays open on the next photo.
      */
     fun trash(asset: AssetIndex) {
-        if (_isTrashing.value || asset.assetId.isEmpty() || !canTrash) return
+        if (_isTrashing.value || asset.assetId.isEmpty() || !canTrash(asset)) return
         viewModelScope.launch {
             if (asset.assetType == AssetType.LOCAL) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

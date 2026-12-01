@@ -93,6 +93,10 @@ interface RemoteAssetsDao {
     )
     suspend fun takenOnMonthDays(userId: String, fromMillis: Long, monthDays: List<String>): List<RemoteAssetEntity>
 
+    /** Who owns an Immich asset in the local copy; null when it isn't there (e.g. a shared album's). */
+    @Query("SELECT ownerId FROM remote_assets WHERE id = :id")
+    suspend fun ownerOf(id: String): String?
+
     @Query("SELECT COUNT(*) FROM remote_assets")
     suspend fun countAll(): Int
 

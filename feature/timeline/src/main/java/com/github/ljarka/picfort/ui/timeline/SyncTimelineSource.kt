@@ -203,6 +203,13 @@ class SyncTimelineSource @Inject constructor(
     /** Immich asset ids tagged [BEST_TAG_VALUE] (T-094). */
     fun bestAssetIds(): Flow<Set<String>> = dao.bestAssetIdsFlow().map { it.toSet() }
 
+    /** True when the synced asset [id] belongs to a partner, not the signed-in user. */
+    suspend fun isPartnerAsset(id: String): Boolean {
+        val me = dao.syncState()?.userId?.takeIf { it.isNotBlank() } ?: return false
+        val owner = dao.ownerOf(id) ?: return false
+        return owner != me
+    }
+
     /** The signed-in Immich user id (empty until the first sync). */
     fun userId(): Flow<String> = dao.syncStateFlow().map { it?.userId.orEmpty() }.distinctUntilChanged()
 
