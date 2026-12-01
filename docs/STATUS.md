@@ -264,7 +264,7 @@ Follow-up items from the 2026-11-28 review of T-088..T-107 and earlier server/An
 | [T-117](tasks/T-117-device-flows-green.md) | All Maestro device flows green again (test server rebuild script, permissions, exact alarms, stale data); new album and Trash/Clean up flows; `http://` autocorrect and Add person fixes | `done` |
 | [T-118](tasks/T-118-sensitive-cleanup-and-viewer-trash.md) | Clean up "Sensitive" filter (AI `is_sensitive`), Move to trash in the full-screen viewer, photo-frame icon for "Show on frame" | `in-progress` |
 | [T-119](tasks/T-119-share-upload-and-dateless-photos.md) | Share → "Upload to Picfort" from a file manager or gallery; phone photos without a date taken show under the file date | `in-progress` |
-| [T-120](tasks/T-120-viewer-partner-badge.md) | Partner badge in the full-screen viewer; no trash for partners' photos | `in-progress` |
+| [T-120](tasks/T-120-viewer-partner-badge.md) | Partner badge in the full-screen viewer; no trash for partners' photos | `done` |
 
 ---
 

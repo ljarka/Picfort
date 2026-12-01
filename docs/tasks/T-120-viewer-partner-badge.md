@@ -1,6 +1,6 @@
 # T-120 — Partner badge in the full-screen viewer, no trash for partners' photos
 
-**Status:** in-progress  
+**Status:** done (38828e7)  
 **Component:** Android (`:feature:timeline`, `:core:database`)  
 **Origin:** owner request (2026-12-01)  
 **Depends on:** T-118 (viewer trash)
