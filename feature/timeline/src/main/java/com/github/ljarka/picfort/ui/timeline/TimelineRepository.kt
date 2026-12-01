@@ -103,7 +103,7 @@ class TimelineRepository @Inject constructor(
     ) { assets, userId, snapshot, filter, bestIds ->
         val zone = ZoneId.systemDefault()
         val localByRemoteId =
-            localMediaByRemoteId(assets, snapshot.media, snapshot.backupLinks, snapshot.checksums, zone)
+            localMediaByRemoteId(assets, snapshot.media, snapshot.backupLinks, snapshot.checksums, zone, userId)
         val onServer = localByRemoteId.values.flatten().mapTo(HashSet()) { it.id }
         Merged(
             index = buildTimelineIndex(

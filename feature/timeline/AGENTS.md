@@ -14,7 +14,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `core/ui/src/main/java/com/github/ljarka/picfort/core/ui/layout/JustifiedLayout.kt` | Shared justified row computation (`justify`) used by timeline layout |
 | `ui/timeline/layout/TimelineRows.kt` | Row measurement and tile placement; `BestRow` after a month header when `TimelineMonth.best` (3..12, `bestOfMonth`) is set (T-094) |
 | `ui/timeline/TimelineRepository.kt` | Merged index; `phoneOnServer` + `loadPhoneMediaIfNeeded()` for the backup count in Settings (T-063) |
-| `ui/timeline/LocalDuplicates.kt` | `localMediaByRemoteId` / `localIdsOnServer`: matches phone media to Immich (backup link, SHA-1, or file name + time taken ± zone offset) for timeline dedup and local deletion in Clean up |
+| `ui/timeline/LocalDuplicates.kt` | `localMediaByRemoteId` / `localIdsOnServer`: explicit backup links may match any visible asset; SHA-1 and file-name/time matches are restricted to the signed-in user's Immich assets (T-112) |
 | `ui/timeline/SyncTimelineSource.kt` | Local copy of Immich assets + EXIF (`AssetExifV1`) + daily OCR document ids (T-088) and `ai/best/frame-worthy` ids (T-094); photo AI labels from `/photo-insights/labels` into `ai_labels` (`aiLabels()`, T-102/T-099); each signal on its own interval, ETag for labels (T-109) |
 | `ui/timeline/OptionalSignalSchedule.kt` | When OCR documents (24 h), Best (6 h) and AI labels (30 min) are due; persisted per server + login in SharedPreferences, with the labels' ETag (T-109) |
 | `ui/image/ImageDetailsScreen.kt` | Full-screen photo/video viewer, shared element transition |

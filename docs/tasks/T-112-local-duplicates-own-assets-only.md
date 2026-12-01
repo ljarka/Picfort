@@ -1,16 +1,15 @@
 # T-112 — Bug: phone-copy deduplication matches partners' assets (clean-up shows photos you don't own)
 
-**Status:** ready  
-**Priority:** MEDIUM — theoretical regression from T-059; **needs device verification before implementing**
+**Status:** in progress (static fix and regression test added; device verification pending)
+**Priority:** MEDIUM — theoretical regression from T-059; **needs device verification before closing**
 **Component:** Android app (`:feature:timeline`)  
 **Depends on:** T-059 (the commit that introduced the bug: `ac7187c`)  
 **Note:** filed as T-088 in `74a0861`, renumbered — T-088 is the screenshots & documents task (`b6a883d`)
 
-> **⚠ Verification required:** This issue was identified by static code analysis, not reproduced
-> on a device. Before implementing the fix, verify that the symptom actually occurs: on a family
-> setup with two accounts sharing Immich libraries, check whether a phone photo whose name + time
-> (or checksum) matches *only* a partner's Immich asset disappears from the timeline. If it does
-> not reproduce, close this task with a note explaining why the matching is acceptable as-is.
+> **⚠ Device verification pending:** The owner requested the static fix and regression coverage
+> before the symptom was reproduced on a device. Validate it on a family setup with two accounts
+> sharing Immich libraries; explicit Picfort backup links remain valid, while checksum and
+> filename/time matches now use only the signed-in user's assets.
 
 ## Problem
 

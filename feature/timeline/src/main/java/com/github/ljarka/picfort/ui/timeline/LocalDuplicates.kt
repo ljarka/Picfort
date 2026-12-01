@@ -15,10 +15,12 @@ private const val SLACK_MS = 1_000L
  * Maps each Immich asset id to the matching local phone media item(s) on this device.
  * A file counts as a local copy of a remote asset when:
  * - Picfort's backup linked it to one of [remote] ([backupLinks]: local id → Immich id);
- * - its SHA-1, hashed by the backup ([localChecksums], hex), equals an asset's checksum;
- * - an asset has the same file name, taken at the same time. Other apps (e.g. Immich's own)
- *   upload under the original name; the time may differ by a time zone offset, since the
- *   phone's date is read in the current zone while Immich uses the one where it was taken.
+ * - its SHA-1, hashed by the backup ([localChecksums], hex), equals an asset owned by [currentUserId];
+ * - an asset owned by [currentUserId] has the same file name, taken at the same time. Other apps
+ *   (e.g. Immich's own) upload under the original name; the time may differ by a time zone offset,
+ *   since the phone's date is read in the current zone while Immich uses the one where it was taken.
+ * Similarity-based matches are restricted to [currentUserId]; explicit Picfort backup links remain
+ * authoritative for any visible asset.
  */
 fun localMediaByRemoteId(
     remote: List<RemoteAssetEntity>,
@@ -26,11 +28,14 @@ fun localMediaByRemoteId(
     backupLinks: Map<Long, String>,
     localChecksums: Map<Long, String>,
     zone: ZoneId,
+    currentUserId: String,
 ): Map<String, List<ImageData>> {
     val remoteIds = remote.mapTo(HashSet()) { it.id }
     val remoteByChecksum = HashMap<String, MutableList<String>>()
     val takenByName = HashMap<String, MutableList<Pair<String, Long>>>()
-    remote.forEach { a ->
+    // Similarity is not proof of ownership. Only compare against this user's assets; an explicit
+    // Picfort backup link remains valid for any visible asset because it records the actual upload.
+    remote.asSequence().filter { it.ownerId == currentUserId }.forEach { a ->
         if (a.checksum.isNotBlank()) {
             remoteByChecksum.getOrPut(a.checksum) { ArrayList(1) } += a.id
         }
@@ -65,7 +70,8 @@ fun localIdsOnServer(
     backupLinks: Map<Long, String>,
     localChecksums: Map<Long, String>,
     zone: ZoneId,
-): Set<Long> = localMediaByRemoteId(remote, local, backupLinks, localChecksums, zone)
+    currentUserId: String,
+): Set<Long> = localMediaByRemoteId(remote, local, backupLinks, localChecksums, zone, currentUserId)
     .values
     .flatten()
     .mapTo(HashSet()) { it.id }

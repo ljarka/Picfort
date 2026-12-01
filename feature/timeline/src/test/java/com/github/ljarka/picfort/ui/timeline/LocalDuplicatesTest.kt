@@ -14,8 +14,14 @@ class LocalDuplicatesTest {
     private val warsaw = ZoneId.of("Europe/Warsaw")
     private fun t(iso: String) = Instant.parse(iso).toEpochMilli()
 
-    private fun remote(id: String, name: String?, wallClock: String, checksum: String = "c-$id") = RemoteAssetEntity(
-        id = id, ownerId = "me", localDateTime = t(wallClock), fileCreatedAt = null, isVideo = false,
+    private fun remote(
+        id: String,
+        name: String?,
+        wallClock: String,
+        checksum: String = "c-$id",
+        ownerId: String = "me",
+    ) = RemoteAssetEntity(
+        id = id, ownerId = ownerId, localDateTime = t(wallClock), fileCreatedAt = null, isVideo = false,
         visibility = "timeline", deletedAt = null, width = 4, height = 3, thumbhash = null,
         duration = null, livePhotoVideoId = null, stackId = null, isFavorite = false, checksum = checksum,
         originalFileName = name,
@@ -29,7 +35,8 @@ class LocalDuplicatesTest {
         local: List<ImageData>,
         links: Map<Long, String> = emptyMap(),
         checksums: Map<Long, String> = emptyMap(),
-    ) = localIdsOnServer(remote, local, links, checksums, warsaw)
+        currentUserId: String = "me",
+    ) = localIdsOnServer(remote, local, links, checksums, warsaw, currentUserId)
 
     @Test
     fun `photo uploaded by another app matches by name and wall-clock time`() {
@@ -77,6 +84,37 @@ class LocalDuplicatesTest {
     }
 
     @Test
+    fun `similarity matches only own assets but explicit backup links still match partners`() {
+        val sha1Hex = "7be57ae44923b2efeaa5606fb4206f13ea81f110"
+        val ids = onServer(
+            remote = listOf(
+                remote(
+                    "partner-checksum",
+                    null,
+                    "2026-07-14T09:00:00Z",
+                    checksum = hexToBase64(sha1Hex)!!,
+                    ownerId = "partner",
+                ),
+                remote(
+                    "partner-name",
+                    "IMG_20260714_140000.jpg",
+                    "2026-07-14T14:00:00Z",
+                    ownerId = "partner",
+                ),
+            ),
+            local = listOf(
+                local(1, "different-name.jpg", "2026-01-01T00:00:00Z"),
+                local(2, "img_20260714_140000.JPG", "2026-07-14T12:00:00Z"),
+                local(3, "backup-linked.jpg", "2026-01-01T00:00:00Z"),
+            ),
+            links = mapOf(3L to "partner-checksum"),
+            checksums = mapOf(1L to sha1Hex),
+        )
+
+        assertEquals(setOf(3L), ids)
+    }
+
+    @Test
     fun `hex checksums convert to Immich's base64`() {
         assertEquals("e+V65Ekjsu/qpWBvtCBvE+qB8RA=", hexToBase64("7be57ae44923b2efeaa5606fb4206f13ea81f110"))
         assertNull(hexToBase64("abc"))
@@ -102,6 +140,7 @@ class LocalDuplicatesTest {
             backupLinks = mapOf(10L to "by-link"),
             localChecksums = mapOf(20L to sha1Hex),
             zone = warsaw,
+            currentUserId = "me",
         )
         assertEquals(listOf(10L), matches["by-link"]?.map { it.id })
         assertEquals(listOf(20L), matches["by-sha1"]?.map { it.id })
