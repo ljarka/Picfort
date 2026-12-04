@@ -275,7 +275,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 |------|-------------|--------|
 | [T-121](tasks/T-121-videos-feed-and-reels-android.md) | Videos screen (Android): icon next to Albums, Instagram-style muted auto-play feed & TikTok-style full-screen vertical pager with sound | `done` |
 | [T-122](tasks/T-122-video-ai-whisper-server.md) | Video AI worker (`picfort-server`): `ffmpeg` extraction, transcription in Ollama (`gemma4:e4b`, cut at pauses into captions) & optional descriptions (`video_ai.db`) | `done` |
-| [T-123](tasks/T-123-video-transcripts-and-captions-android.md) | Videos screen (Android): Room cache for `/video-insights/*`, AI descriptions, tap-to-seek transcript sheet & live CC captions | `ready` |
+| [T-123](tasks/T-123-video-transcripts-and-captions-android.md) | Videos screen (Android): Room cache for `/video-insights/*`, AI descriptions, tap-to-seek transcript sheet & live CC captions | `done` |
 
 ---
 

@@ -1,6 +1,6 @@
 # T-123 — Video descriptions, transcripts & live captions in Android Videos screen
 
-**Status:** ready (depends on T-121, T-122; [ADR 0022](../decisions/0022-video-ai-whisper-and-feed.md))  
+**Status:** done (c0ebda3; depends on T-121, T-122; [ADR 0022](../decisions/0022-video-ai-whisper-and-feed.md))  
 **Component:** Android (`:core:database`, `:feature:timeline`)  
 **Origin:** Owner request 2026-12-04.
 
@@ -53,14 +53,31 @@ and the TikTok-style full-screen viewer.
 
 ## Acceptance criteria
 
-- [ ] Room migration test verifies upgrading `ImagesDatabase` to the new version without data loss.
-- [ ] Unit tests cover `VideoInsightsClient` batching & 404 fallback, transcript segments JSON parsing,
-      and `activeCaptionAt(segments, positionMs)` edge cases.
-- [ ] Feed cards render AI summary/description + fallback to Immich description; works cleanly with
-      no Picfort server.
-- [ ] Full-screen viewer supports CC live captions toggle and tap-to-seek transcript sheet.
-- [ ] Paparazzi snapshots updated/added for feed card with AI description, full-screen CC overlay,
-      and transcript sheet.
-- [ ] `./scripts/check-modular-boundaries.sh`, `./gradlew ktlintCheck`,
-      `./gradlew testDebugUnitTest :feature:timeline:verifyPaparazziDebug` green.
-- [ ] `core/database/AGENTS.md` and `feature/timeline/AGENTS.md` updated.
+- [x] Room migration 27→28 (`MIGRATION_27_28`: `video_insights` table, `remote_asset_exif.description`)
+      keeps the cache: checked on the emulator by installing over the previous build (435 synced
+      assets kept, version 28, no crash). The project has no Room migration test setup
+      (no Robolectric / `room-testing`, schemas not exported), so there is no unit test for it.
+- [x] Unit tests cover `fetchInsightsInChunks` batching (200 distinct ids) & 404 fallback, segments
+      JSON parsing and the Room round trip, `activeCaptionAt` edge cases (pauses, ends, empty),
+      `withInsights` (AI description wins, Immich fallback, phone videos), search (case, Polish
+      accents, every word), and the Immich `description` from `AssetExifV1`.
+- [x] Feed cards render AI title/description with the Immich description as fallback; without a
+      Picfort server nothing is asked and the screen works as before.
+- [x] Full-screen viewer: CC toggle (remembered), live captions, transcript sheet with tap-to-seek —
+      checked on the emulator against the test server with one seeded insight.
+- [x] Paparazzi: feed card with AI description, search without results, full-screen CC overlay,
+      transcript list.
+- [x] `./scripts/check-modular-boundaries.sh`, `./gradlew ktlintCheck`,
+      `./gradlew testDebugUnitTest verifyPaparazziDebug lintDebug` green.
+- [x] `core/database/AGENTS.md` and `feature/timeline/AGENTS.md` updated.
+
+## Notes
+
+- DAO: `observeAll`, `upsertAll`, `observeVideoDescriptions`. Search runs in memory over the merged
+  list (`filterVideos`), so it ignores Polish accents, which SQLite `LIKE` would not.
+- Immich descriptions come with `AssetExifV1` from now on; EXIFs synced before this version get
+  theirs at the next change or full re-sync. AI descriptions written by the server arrive both ways.
+- `PHOTO_AI_KEY_PERMISSIONS` now includes `asset.update`: keys created from now on let the server
+  fill members' empty video descriptions; older member keys keep working without it.
+- No Maestro flow added: the test server has no API to create video insights; the device check
+  seeded one row in the test server's `video_ai.db` and removed it afterwards.
