@@ -9,14 +9,28 @@ Immich people; owner chose Immich ML embeddings + `ai/person/*` tags (2026-12-05
 ## Summary
 
 Immich recognizes faces on videos only on the extracted thumbnail (one frame). The video AI
-already pulls three keyframes per video; send them to the family's **Immich machine-learning
-service** (`POST /predict`, `facial-recognition` detection+recognition) — the same insightface
-model Immich clusters people with — and match the returned face embeddings against reference
-embeddings computed from each Immich person's face thumbnail. Matched people become Immich tags
-`ai/person/<name>` on the video, so they show up in Details chips (T-097) and tag search (T-100)
-with **zero app changes**. Everything stays on the home network.
+already pulls three keyframes per video; **the describing LLM first answers whether any frame
+shows a human face at all** (extra boolean in its existing JSON answer — no extra call). Only
+videos it marks get the `ai/face` tag and go to the family's **Immich machine-learning service**
+(`POST /predict`, `facial-recognition` detection+recognition) — the same insightface model Immich
+clusters people with — where face embeddings are matched against reference embeddings computed
+from each Immich person's face thumbnail. Matched people become Immich tags `ai/person/<name>`
+on the video, so they show up in Details chips (T-097) and tag search (T-100) with **zero app
+changes**. Everything stays on the home network.
 
 ## Design
+
+### Face gate: the LLM decides first (owner idea, 2026-12-05)
+- `DESCRIPTION_SCHEMA` gains `"has_face": {"type": "boolean"}` (required); the prompt asks:
+  true when a human face is clearly visible in any of the frames, else false. Presence is a much
+  easier judgement for a VLM than identity, so it makes a cheap filter.
+- `has_face` is stored in `video_ai.db` (v3 column on `video_insights`) and mirrored as the Immich
+  tag **`ai/face`** (searchable: "videos with faces"); on retry a false answer removes the tag.
+- **Only `has_face` videos go to ML recognition.** No describer (`OLLAMA_MODEL` unset) or a failed
+  describer answer = no gate answer = no face matching that run (transcript/description unaffected);
+  retry re-runs the gate. Face-less videos cost zero ML calls.
+- Known trade-off: a face visible only between the three keyframes, or missed by the VLM, skips
+  recognition — accepted by the owner as the price of the gate.
 
 ### ML client (`face_match.py`)
 - `POST {IMMICH_ML_URL}/predict`, multipart: `entries` = JSON
@@ -39,18 +53,19 @@ with **zero app changes**. Everything stays on the home network.
   `person_thumbnail(id)` (`GET /api/people/{id}/thumbnail`).
 - For each person: ML-predict their face thumbnail, keep the largest face's embedding.
 - Cache in `video_ai.db` **schema v3** (migration per ADR 0016): table
-  `person_faces(owner_id, person_id, name, embedding, fetched_at)`; refresh a person's row when
-  older than 24 h or missing; drop rows for people no longer listed.
+  `person_faces(owner_id, person_id, name, embedding, fetched_at)` plus a `has_face` column on
+  `video_insights`; refresh a person's row when older than 24 h or missing; drop rows for people
+  no longer listed.
 
 ### Matching & tagging in `VideoAiWorker.process()`
-- After `media.keyframes(...)` (frames already in hand): predict faces per frame, match, collect
-  the person set; tag the video with `ai/person/<name>` (name sanitized: no `/`, trimmed).
+- Only when the gate answered `has_face`: predict faces per keyframe, match, collect the person
+  set; tag the video with `ai/face` plus `ai/person/<name>` (name sanitized: no `/`, trimmed).
 - `ImmichTagger` today only knows the fixed `ALL_AI_TAGS`; add `apply_named(asset_id, names)`
   (upserts exactly those names, extends its id cache, same 401/403 degradation and stale-id retry
   as `apply`) and `remove_named(asset_id, names)` for cleanup.
 - On re-analysis (`/video-insights/<id>/retry`): read the asset's current tags (`asset_info`),
-  remove `ai/person/*` tags not in the new match set, then apply the new set (pattern of T-103's
-  old-Best removal).
+  remove `ai/person/*` tags not in the new match set (and `ai/face` when the gate now says false),
+  then apply the new set (pattern of T-103's old-Best removal).
 - Face matching failures (ML down, 4xx) never blame the video: log and keep the transcript /
   description result, like the describer fallback.
 
@@ -63,6 +78,8 @@ with **zero app changes**. Everything stays on the home network.
 
 - [ ] With `IMMICH_ML_URL` set, analyzed videos carry `ai/person/<name>` tags for people visible
       on the keyframes; names come from the owner's Immich people, never invented.
+- [ ] The describer's `has_face` gates recognition: face-less videos get no ML calls and no
+      `ai/face`; videos with faces get `ai/face` + person tags; no describer = no matching.
 - [ ] Public ML URL refuses the worker with a logged reason; empty URL leaves video AI as today.
 - [ ] Reference cache survives restarts (v3 migration), refreshes after 24 h, drops gone people.
 - [ ] Retry replaces stale person tags; ML outage does not fail the video analysis.
