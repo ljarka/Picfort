@@ -207,6 +207,25 @@
       (cats ? `<div class="chips">${cats}</div>` : ""));
   }
 
+  // T-122: video transcription with a local speech model in Ollama, descriptions by Ollama.
+  function videoCard(v) {
+    if (!v) return "";
+    if (!v.configured) return card("Video AI", "", `<p class="muted">Off. Set VIDEO_AI_TRANSCRIBE_MODEL (e.g. gemma4:e4b) and OLLAMA_URL to transcribe videos (ADR 0022).</p>` +
+      (v.analyzed ? rows([["Analyzed", num(v.analyzed)]]) : ""));
+    if (v.problem) return card("Video AI", "warn", rows([["Problem", esc(v.problem)]]));
+    const hours = v.active_hours ? `${hour(v.active_hours[0])}–${hour(v.active_hours[1])}` : "always";
+    return card("Video AI", v.last_error ? "warn" : "ok", rows([
+      ["Speech model", esc(v.transcribe_model)],
+      ["Descriptions", v.describe_model ? esc(v.describe_model) : "off"],
+      ["Status", v.running ? "analyzing now" : `idle · runs ${hours}, ${v.batch_size} every ${v.interval_minutes} min`],
+      ["Analyzed", num(v.analyzed) + ` <span class="muted">· ${num(v.with_speech)} with speech, ${num(v.no_audio)} silent, ${num(v.too_long)} too long</span>`],
+      ["Last analyzed", ago(v.last_analyzed_at)],
+      ["Described", num(v.described) + (v.write_immich_description ? ` <span class="muted">· ${num(v.written_to_immich)} written to Immich</span>` : "")],
+      ["Failed", `${num(v.failed_skipped)} skipped` + (v.failed_retrying ? ` · ${num(v.failed_retrying)} retrying` : "")],
+      v.last_error && ["Last error", esc(v.last_error)],
+    ]));
+  }
+
   // T-104: whose libraries the photo AI covers. Each member's coverage is of their own library.
   function librariesTable(libs) {
     if (!libs || !libs.length) return "";
@@ -280,7 +299,7 @@
 
   function render(d) {
     $("main").innerHTML = problemsCard(d) + serverCard(d.server) + immichCard(d.immich) + frameCard(d.frame) +
-      aiCard(d.photo_ai) + crashesCard(d.crashes) + storesCard(d.stores, d.backups) + logsCard(d.recent_logs);
+      aiCard(d.photo_ai) + videoCard(d.video_ai) + crashesCard(d.crashes) + storesCard(d.stores, d.backups) + logsCard(d.recent_logs);
     $("updated").textContent = "Updated " + new Date().toLocaleTimeString();
     loadThumb(d.frame.current_asset);
   }

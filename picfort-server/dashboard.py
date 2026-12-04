@@ -122,6 +122,9 @@ def problems_of(data: dict) -> list[dict]:
     ai = data.get("photo_ai")
     if ai and ai.get("last_error"):
         out.append({"level": "warning", "text": f"Photo AI: {ai['last_error']}"})
+    video = data.get("video_ai")
+    if video and (video.get("problem") or video.get("last_error")):
+        out.append({"level": "warning", "text": f"Video AI: {video.get('problem') or video['last_error']}"})
     disk = data["server"].get("disk")
     if disk and disk["total_bytes"] and disk["free_bytes"] / disk["total_bytes"] < 0.05:
         out.append({"level": "warning", "text": "Less than 5% disk space left on /data"})
@@ -137,6 +140,7 @@ def problems_of(data: dict) -> list[dict]:
 
 def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immich, immich_health,
                        stores: dict, photo_ai=None, photo_ai_worker=None, crashes=None,
+                       video_ai=None, video_ai_worker=None,
                        browser_frame: bool = False, data_dir: str | None = None,
                        now=time.time, clock=time.monotonic):
     """`stores`: {name: SqliteStore}. `data_dir` defaults to the folder of the first store."""
@@ -230,6 +234,31 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             body["libraries_error"] = str(e)
         return body
 
+    def video_ai_section() -> dict | None:
+        """Video transcription (local speech model in Ollama) and descriptions (ADR 0022, T-122)."""
+        if video_ai is None:
+            return None
+        cfg = video_ai_worker.config if video_ai_worker is not None else None
+        body = {
+            "enabled": bool(video_ai_worker and video_ai_worker.enabled),
+            "configured": bool(cfg and cfg.enabled),
+            "problem": video_ai_worker.problem if video_ai_worker else None,
+            "transcribe_model": cfg.transcribe_model if cfg else "",
+            "describe_model": cfg.ollama_model if cfg and cfg.ollama_configured else "",
+            "batch_size": cfg.batch_size if cfg else None,
+            "interval_minutes": cfg.interval_minutes if cfg else None,
+            "active_hours": list(cfg.active_hours) if cfg and cfg.active_hours else None,
+            "max_duration_seconds": cfg.max_duration_seconds if cfg else None,
+            "write_immich_description": bool(cfg and cfg.write_immich_description),
+            "running": bool(video_ai_worker and video_ai_worker.running),
+            "last_error": video_ai_worker.last_error if video_ai_worker else None,
+        }
+        try:
+            body.update(video_ai.dashboard_stats())
+        except Exception as e:
+            body["stats_error"] = str(e)
+        return body
+
     member_stats: dict[str, _Cached] = {}
     member_stats_lock = threading.Lock()
 
@@ -319,6 +348,7 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             "immich": immich_info,
             "frame": frame_section(),
             "photo_ai": photo_ai_section(immich_info["library"]),
+            "video_ai": video_ai_section(),
             "stores": {name: store.summary() for name, store in stores.items()},
             "backups": backups_in(data_dir),
             "crashes": crashes_section(),

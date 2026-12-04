@@ -1,0 +1,856 @@
+"""Optional video transcription and descriptions (ADR 0022, T-122).
+
+Speech is transcribed by a **local** model in the family's own Ollama (`gemma4:e4b`, through its
+OpenAI-compatible `/v1/audio/transcriptions`), never by a cloud service: a transcription or Ollama
+URL that resolves to a public address is refused. `ffmpeg` (in the image) pulls 16 kHz mono audio
+and a few keyframes out of Immich's playback stream. The audio is cut at pauses into pieces of a
+few seconds, so each transcribed piece is a caption with its own start and end. When `OLLAMA_MODEL`
+is set too, keyframes + transcript become a title and a short description. Results live in
+`video_ai.db` and are served on `/video-insights/*`.
+"""
+
+import base64
+import ipaddress
+import json
+import logging
+import os
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+import wave
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime
+from urllib.parse import urlparse
+
+import requests
+
+from photo_ai import MAX_ATTEMPTS, SERVER_LIBRARY, _chunks, _env_int, _marks, in_active_hours, parse_active_hours
+from store import SqliteStore
+
+log = logging.getLogger("video_ai")
+
+STATUSES = ("done", "no_audio", "too_long")
+# Pages of 100 the worker reads per batch while looking for unanalyzed videos.
+MAX_SCAN_PAGES = 20
+# Transcript characters sent to Ollama; keeps the prompt within a small model's context.
+PROMPT_TRANSCRIPT_CHARS = 6000
+# Longest description written back to Immich when there is no Ollama summary.
+IMMICH_DESCRIPTION_CHARS = 2000
+KEYFRAME_POSITIONS = (0.15, 0.5, 0.85)
+KEYFRAME_MAX_SIDE = 512
+
+# Caption pieces: cut at the pause closest to TARGET seconds, never shorter than MIN (unless the
+# audio ends) and never longer than MAX (then cut hard; the model takes 30 s at most).
+PIECE_MIN_SECONDS = 3.0
+PIECE_TARGET_SECONDS = 7.0
+PIECE_MAX_SECONDS = 15.0
+# ffmpeg silencedetect: quieter than this for at least this long is a pause.
+SILENCE_NOISE_DB = -35
+SILENCE_MIN_SECONDS = 0.35
+# A piece that is this silent is not sent to the model (it only invites made-up words).
+SILENT_PIECE_SHARE = 0.9
+
+DESCRIPTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string"},
+        "description": {"type": "string"},
+    },
+    "required": ["summary", "description"],
+}
+
+DESCRIPTION_PROMPT = """You describe a family video for the family's private photo library.
+You get up to three frames from the video and a transcript of what is said in it (it may be
+empty or imperfect). Answer in JSON:
+- "summary": a short title, at most 8 words, no quotes or emoji;
+- "description": 2-3 warm, factual sentences: what is seen, what happens, what is said.
+Do not invent names that are not in the transcript. Write in {language}.
+
+Transcript:
+{transcript}"""
+
+LANGUAGE_NAMES = {
+    "pl": "Polish", "en": "English", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian",
+    "uk": "Ukrainian", "ru": "Russian", "cs": "Czech", "sk": "Slovak", "nl": "Dutch", "pt": "Portuguese",
+    "sv": "Swedish", "no": "Norwegian", "da": "Danish", "fi": "Finnish", "lt": "Lithuanian",
+    "hu": "Hungarian", "ro": "Romanian", "tr": "Turkish",
+}
+
+# Hostnames that only ever name a machine in the home network (or the Docker host).
+LOCAL_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".localdomain")
+
+
+def local_url_problem(name: str, url: str, resolve=socket.getaddrinfo) -> str | None:
+    """Why `url` (setting `name`) is not on the family's own network, or None when it is.
+
+    Family audio and frames must not leave home (owner decision, ADR 0022): loopback, private,
+    link-local and CGNAT addresses are fine, and so are single-label and home-network names;
+    anything that resolves to a public address is refused.
+    """
+    parsed = urlparse(url or "")
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return f"{name} must be an http(s) URL, got {url!r}"
+    host = parsed.hostname.lower()
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        if host == "localhost" or "." not in host or host.endswith(LOCAL_SUFFIXES):
+            return None
+        try:
+            addresses = [ipaddress.ip_address(info[4][0].split("%")[0]) for info in resolve(host, None)]
+        except (OSError, ValueError) as e:
+            return f"{name} host {host} does not resolve ({e})"
+    public = [str(a) for a in addresses if a.is_global]
+    if public:
+        return (f"{name} {host} is a public address ({public[0]}): video AI runs only on the family's "
+                "own machines, not a cloud service")
+    return None
+
+
+def plan_pieces(duration: float, silences: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Cuts `duration` seconds of audio into caption pieces at pauses (middle of each silence)."""
+    if duration <= 0:
+        return []
+    cuts = sorted((a + b) / 2 for a, b in silences if 0 < (a + b) / 2 < duration)
+    pieces = []
+    start = 0.0
+    while duration - start > PIECE_MAX_SECONDS:
+        options = [c for c in cuts if start + PIECE_MIN_SECONDS <= c <= start + PIECE_MAX_SECONDS]
+        cut = min(options, key=lambda c: abs(c - start - PIECE_TARGET_SECONDS)) if options \
+            else start + PIECE_MAX_SECONDS
+        pieces.append((round(start, 2), round(cut, 2)))
+        start = cut
+    pieces.append((round(start, 2), round(duration, 2)))
+    return pieces
+
+
+def silent_share(start: float, end: float, silences: list[tuple[float, float]]) -> float:
+    """How much of [start, end] is silence, 0..1."""
+    if end <= start:
+        return 1.0
+    quiet = sum(max(0.0, min(end, b) - max(start, a)) for a, b in silences)
+    return min(1.0, quiet / (end - start))
+
+
+def slice_wav(src: str, dst: str, start: float, end: float):
+    """Copies [start, end] seconds of a PCM WAV into `dst` (no re-encoding)."""
+    with closing(wave.open(src, "rb")) as w:
+        rate = w.getframerate()
+        w.setpos(min(w.getnframes(), int(start * rate)))
+        frames = w.readframes(max(0, int((end - start) * rate)))
+        with closing(wave.open(dst, "wb")) as out:
+            out.setparams(w.getparams())
+            out.writeframes(frames)
+
+
+def parse_duration(value) -> float | None:
+    """Immich's "H:MM:SS.ffffff" (or seconds) into seconds; None when unknown or zero."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value) or None
+    try:
+        parts = [float(p) for p in str(value).strip().split(":")]
+    except ValueError:
+        return None
+    seconds = 0.0
+    for p in parts:
+        seconds = seconds * 60 + p
+    return seconds or None
+
+
+def _shorten(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1].rsplit(" ", 1)[0]
+    return cut + "…"
+
+
+def immich_description(summary: str, description: str, transcript: str) -> str:
+    """Text written into an empty Immich description: the AI title and description, else the transcript."""
+    if summary or description:
+        return "\n\n".join(p for p in (summary.strip(), description.strip()) if p)
+    return _shorten(transcript, IMMICH_DESCRIPTION_CHARS) if transcript.strip() else ""
+
+
+@dataclass
+class VideoAiConfig:
+    # Off unless a speech model is named: an audio-capable model in the family's Ollama.
+    transcribe_model: str = ""
+    # Ollama (or another local OpenAI-compatible speech server); defaults to OLLAMA_URL.
+    transcribe_url: str = ""
+    language: str = ""
+    transcribe_timeout: int = 120
+    ollama_url: str = ""
+    ollama_model: str = ""
+    batch_size: int = 5
+    interval_minutes: int = 30
+    active_hours: tuple[int, int] | None = None
+    max_duration_seconds: int = 600
+    write_immich_description: bool = True
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.transcribe_model and self.transcribe_url)
+
+    @property
+    def ollama_configured(self) -> bool:
+        return bool(self.ollama_url and self.ollama_model)
+
+    @staticmethod
+    def from_env() -> "VideoAiConfig":
+        hours = os.environ.get("VIDEO_AI_ACTIVE_HOURS", "").strip() or os.environ.get("OLLAMA_ACTIVE_HOURS", "")
+        ollama_url = os.environ.get("OLLAMA_URL", "").strip().rstrip("/")
+        return VideoAiConfig(
+            transcribe_model=os.environ.get("VIDEO_AI_TRANSCRIBE_MODEL", "").strip(),
+            transcribe_url=os.environ.get("VIDEO_AI_TRANSCRIBE_URL", "").strip().rstrip("/") or ollama_url,
+            language=os.environ.get("VIDEO_AI_LANGUAGE", "").strip().lower(),
+            transcribe_timeout=_env_int("VIDEO_AI_TRANSCRIBE_TIMEOUT_SECONDS", 120),
+            ollama_url=ollama_url,
+            ollama_model=os.environ.get("OLLAMA_MODEL", "").strip(),
+            batch_size=_env_int("VIDEO_AI_BATCH_SIZE", 5),
+            interval_minutes=_env_int("VIDEO_AI_INTERVAL_MINUTES", 30),
+            active_hours=parse_active_hours(hours),
+            max_duration_seconds=_env_int("VIDEO_AI_MAX_DURATION_SECONDS", 600),
+            write_immich_description=os.environ.get("VIDEO_AI_WRITE_IMMICH_DESCRIPTION", "true").strip().lower()
+            not in ("0", "false", "no"),
+        )
+
+
+class VideoAiStore(SqliteStore):
+    SCHEMA_VERSION = 1
+    NAME = "video_ai"
+    MIGRATIONS = {}
+    SCHEMA = """
+    CREATE TABLE video_insights (
+        asset_id                   TEXT PRIMARY KEY,
+        owner_id                   TEXT NOT NULL DEFAULT '',
+        status                     TEXT NOT NULL,
+        language                   TEXT NOT NULL DEFAULT '',
+        transcript                 TEXT NOT NULL DEFAULT '',
+        segments_json              TEXT NOT NULL DEFAULT '[]',
+        summary                    TEXT NOT NULL DEFAULT '',
+        description                TEXT NOT NULL DEFAULT '',
+        duration_sec               REAL,
+        model_transcribe           TEXT NOT NULL DEFAULT '',
+        model_llm                  TEXT NOT NULL DEFAULT '',
+        immich_description_written INTEGER NOT NULL DEFAULT 0,
+        created_at                 TEXT NOT NULL,
+        updated_at                 TEXT NOT NULL
+    );
+    CREATE INDEX idx_video_insights_owner ON video_insights(owner_id);
+    -- Videos whose analysis failed (download, ffmpeg, transcription error); skipped after MAX_ATTEMPTS.
+    CREATE TABLE video_failures (
+        asset_id   TEXT PRIMARY KEY,
+        owner_id   TEXT NOT NULL DEFAULT '',
+        attempts   INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+    );
+    -- Worker bookkeeping: the library page each deep scan resumes from.
+    CREATE TABLE worker_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    """
+
+    def save(self, asset_id: str, owner_id: str, status: str, *, language: str = "", transcript: str = "",
+             segments: list | None = None, summary: str = "", description: str = "",
+             duration_sec: float | None = None, model_transcribe: str = "", model_llm: str = ""):
+        if status not in STATUSES:
+            raise ValueError(f"unknown status {status!r}")
+        now = self.clock()
+        with closing(self.connect()) as conn, conn:
+            conn.execute(
+                """
+                INSERT INTO video_insights (asset_id, owner_id, status, language, transcript, segments_json,
+                    summary, description, duration_sec, model_transcribe, model_llm, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(asset_id) DO UPDATE SET
+                    owner_id = excluded.owner_id, status = excluded.status, language = excluded.language,
+                    transcript = excluded.transcript, segments_json = excluded.segments_json,
+                    summary = excluded.summary, description = excluded.description,
+                    duration_sec = excluded.duration_sec, model_transcribe = excluded.model_transcribe,
+                    model_llm = excluded.model_llm, updated_at = excluded.updated_at
+                """,
+                (asset_id, owner_id or "", status, language or "", transcript or "",
+                 json.dumps(segments or [], ensure_ascii=False), summary or "", description or "",
+                 duration_sec, model_transcribe or "", model_llm or "", now, now),
+            )
+            conn.execute("DELETE FROM video_failures WHERE asset_id = ?", (asset_id,))
+
+    def mark_written(self, asset_id: str):
+        with closing(self.connect()) as conn, conn:
+            conn.execute("UPDATE video_insights SET immich_description_written = 1 WHERE asset_id = ?", (asset_id,))
+
+    def existing_ids(self, asset_ids: list[str]) -> set[str]:
+        """Ids the worker should not pick: analyzed, or failed MAX_ATTEMPTS times."""
+        found: set[str] = set()
+        if not asset_ids:
+            return found
+        with closing(self.connect()) as conn:
+            for chunk in _chunks(asset_ids):
+                rows = conn.execute(
+                    f"""
+                    SELECT asset_id FROM video_insights WHERE asset_id IN ({_marks(chunk)})
+                    UNION
+                    SELECT asset_id FROM video_failures WHERE asset_id IN ({_marks(chunk)}) AND attempts >= ?
+                    """,
+                    [*chunk, *chunk, MAX_ATTEMPTS],
+                ).fetchall()
+                found.update(r["asset_id"] for r in rows)
+        return found
+
+    def record_failure(self, asset_id: str, owner_id: str, error: str) -> int:
+        """Counts a failed analysis of one video; returns its attempts so far."""
+        with closing(self.connect()) as conn, conn:
+            conn.execute(
+                """
+                INSERT INTO video_failures (asset_id, owner_id, attempts, last_error, updated_at)
+                VALUES (?, ?, 1, ?, ?)
+                ON CONFLICT(asset_id) DO UPDATE SET
+                    attempts = attempts + 1, last_error = excluded.last_error, updated_at = excluded.updated_at
+                """,
+                (asset_id, owner_id or "", error[:500], self.clock()),
+            )
+            row = conn.execute("SELECT attempts FROM video_failures WHERE asset_id = ?", (asset_id,)).fetchone()
+        return row["attempts"]
+
+    @staticmethod
+    def _row_json(row) -> dict:
+        try:
+            segments = json.loads(row["segments_json"] or "[]")
+        except ValueError:
+            segments = []
+        return {
+            "asset_id": row["asset_id"],
+            "status": row["status"],
+            "language": row["language"],
+            "summary": row["summary"],
+            "description": row["description"],
+            "transcript": row["transcript"],
+            "segments": segments,
+            "duration_sec": row["duration_sec"],
+            "updated_at": row["updated_at"],
+        }
+
+    def get(self, asset_id: str, owners: set[str]) -> dict | None:
+        """One analyzed video, if its owner is one of `owners` (the caller and their partners)."""
+        with closing(self.connect()) as conn:
+            row = conn.execute("SELECT * FROM video_insights WHERE asset_id = ?", (asset_id,)).fetchone()
+        if row is None or row["owner_id"] not in owners:
+            return None
+        return self._row_json(row)
+
+    def batch(self, asset_ids: list[str], owners: set[str]) -> dict[str, dict]:
+        out: dict[str, dict] = {}
+        with closing(self.connect()) as conn:
+            for chunk in _chunks(asset_ids):
+                rows = conn.execute(
+                    f"SELECT * FROM video_insights WHERE asset_id IN ({_marks(chunk)})", chunk
+                ).fetchall()
+                for row in rows:
+                    if row["owner_id"] in owners:
+                        out[row["asset_id"]] = self._row_json(row)
+        return out
+
+    def owner_of(self, asset_id: str) -> str | None:
+        with closing(self.connect()) as conn:
+            row = conn.execute(
+                "SELECT owner_id FROM video_insights WHERE asset_id = ? "
+                "UNION ALL SELECT owner_id FROM video_failures WHERE asset_id = ?",
+                (asset_id, asset_id),
+            ).fetchone()
+        return row["owner_id"] if row else None
+
+    def forget(self, asset_id: str):
+        """Drops a video's result and failures, so the worker analyzes it again."""
+        with closing(self.connect()) as conn, conn:
+            conn.execute("DELETE FROM video_insights WHERE asset_id = ?", (asset_id,))
+            conn.execute("DELETE FROM video_failures WHERE asset_id = ?", (asset_id,))
+
+    def stats(self, owner_id: str | None = None) -> dict:
+        where = " WHERE owner_id = ?" if owner_id is not None else ""
+        params = (owner_id,) if owner_id is not None else ()
+        with closing(self.connect()) as conn:
+            analyzed = conn.execute(f"SELECT COUNT(*) FROM video_insights{where}", params).fetchone()[0]
+            failed_where = (where + " AND" if where else " WHERE") + " attempts >= ?"
+            failed = conn.execute(
+                f"SELECT COUNT(*) FROM video_failures{failed_where}", (*params, MAX_ATTEMPTS)
+            ).fetchone()[0]
+        return {"analyzed_count": analyzed, "failed_count": failed}
+
+    def dashboard_stats(self) -> dict:
+        with closing(self.connect()) as conn:
+            row = conn.execute(
+                """
+                SELECT COUNT(*) AS analyzed,
+                       SUM(CASE WHEN status = 'done' AND transcript != '' THEN 1 ELSE 0 END) AS with_speech,
+                       SUM(CASE WHEN status = 'no_audio' THEN 1 ELSE 0 END) AS no_audio,
+                       SUM(CASE WHEN status = 'too_long' THEN 1 ELSE 0 END) AS too_long,
+                       SUM(CASE WHEN description != '' THEN 1 ELSE 0 END) AS described,
+                       SUM(immich_description_written) AS written,
+                       MAX(updated_at) AS last_analyzed_at
+                FROM video_insights
+                """
+            ).fetchone()
+            failed = conn.execute(
+                "SELECT SUM(CASE WHEN attempts >= ? THEN 1 ELSE 0 END) AS skipped, "
+                "SUM(CASE WHEN attempts < ? THEN 1 ELSE 0 END) AS retrying FROM video_failures",
+                (MAX_ATTEMPTS, MAX_ATTEMPTS),
+            ).fetchone()
+        return {
+            "analyzed": row["analyzed"] or 0,
+            "with_speech": row["with_speech"] or 0,
+            "no_audio": row["no_audio"] or 0,
+            "too_long": row["too_long"] or 0,
+            "described": row["described"] or 0,
+            "written_to_immich": row["written"] or 0,
+            "last_analyzed_at": row["last_analyzed_at"],
+            "failed_skipped": failed["skipped"] or 0,
+            "failed_retrying": failed["retrying"] or 0,
+        }
+
+    @staticmethod
+    def _scan_key(library: str) -> str:
+        return f"scan_page:{library}"
+
+    def scan_page(self, library: str = SERVER_LIBRARY) -> int:
+        with closing(self.connect()) as conn:
+            row = conn.execute("SELECT value FROM worker_state WHERE key = ?", (self._scan_key(library),)).fetchone()
+        try:
+            return max(1, int(row["value"])) if row else 1
+        except ValueError:
+            return 1
+
+    def set_scan_page(self, page: int, library: str = SERVER_LIBRARY):
+        with closing(self.connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO worker_state (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (self._scan_key(library), str(page)),
+            )
+
+
+_SILENCE_RE = re.compile(r"silence_(start|end): (-?[0-9.]+)")
+
+
+def parse_silences(log_text: str) -> list[tuple[float, float]]:
+    """(start, end) pairs from silencedetect's log; a pause still open at the end runs to infinity."""
+    out, start = [], None
+    for kind, value in _SILENCE_RE.findall(log_text):
+        if kind == "start":
+            start = max(0.0, float(value))
+        elif start is not None:
+            out.append((start, float(value)))
+            start = None
+    if start is not None:
+        out.append((start, float("inf")))
+    return out
+
+
+class MediaError(Exception):
+    """ffmpeg/ffprobe could not read this video: the video's fault, not the server's."""
+
+
+class MediaTools:
+    """Thin wrapper over the `ffmpeg` and `ffprobe` command-line tools (installed in the image)."""
+
+    def __init__(self, run=subprocess.run, timeout: float = 300.0):
+        self.run = run
+        self.timeout = timeout
+
+    @staticmethod
+    def available() -> bool:
+        return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
+    def _call(self, cmd: list[str]) -> bytes:
+        try:
+            result = self.run(cmd, capture_output=True, timeout=self.timeout, check=False)
+        except subprocess.TimeoutExpired as e:
+            raise MediaError(f"{cmd[0]} timed out") from e
+        if result.returncode != 0:
+            err = (result.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+            raise MediaError(f"{cmd[0]} failed: {err[-1] if err else result.returncode}")
+        return result.stdout or b""
+
+    def probe(self, path: str) -> dict:
+        """{"duration": seconds | None, "has_audio": bool, "has_video": bool}."""
+        out = self._call(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type",
+                          "-of", "json", path])
+        try:
+            info = json.loads(out or b"{}")
+        except ValueError as e:
+            raise MediaError(f"ffprobe returned invalid JSON: {e}") from e
+        kinds = {s.get("codec_type") for s in info.get("streams") or []}
+        return {
+            "duration": parse_duration((info.get("format") or {}).get("duration")),
+            "has_audio": "audio" in kinds,
+            "has_video": "video" in kinds,
+        }
+
+    def extract_audio(self, src: str, dst: str):
+        """16 kHz mono 16-bit WAV, what speech models expect."""
+        self._call(["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", src, "-vn", "-ac", "1", "-ar", "16000",
+                    "-c:a", "pcm_s16le", dst])
+
+    def silences(self, wav: str) -> list[tuple[float, float]]:
+        """Pauses in the audio as (start, end) seconds, from ffmpeg's silencedetect."""
+        try:
+            result = self.run(["ffmpeg", "-nostdin", "-v", "info", "-i", wav, "-af",
+                               f"silencedetect=noise={SILENCE_NOISE_DB}dB:d={SILENCE_MIN_SECONDS}",
+                               "-f", "null", "-"], capture_output=True, timeout=self.timeout, check=False)
+        except subprocess.TimeoutExpired as e:
+            raise MediaError("ffmpeg timed out") from e
+        if result.returncode != 0:
+            raise MediaError("ffmpeg silencedetect failed")
+        return parse_silences((result.stderr or b"").decode("utf-8", "replace"))
+
+    def keyframes(self, src: str, duration: float | None) -> list[bytes]:
+        """Up to three JPEG frames (longest side ≤ 512 px) spread over the video."""
+        frames = []
+        scale = (f"scale='min({KEYFRAME_MAX_SIDE},iw)':'min({KEYFRAME_MAX_SIDE},ih)'"
+                 ":force_original_aspect_ratio=decrease")
+        positions = [duration * p for p in KEYFRAME_POSITIONS] if duration else [0.0]
+        for at in positions:
+            try:
+                jpeg = self._call(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{at:.2f}", "-i", src,
+                                   "-frames:v", "1", "-vf", scale, "-f", "image2", "-c:v", "mjpeg",
+                                   "-q:v", "4", "pipe:1"])
+            except MediaError as e:
+                log.debug("Keyframe at %.1fs failed: %s", at, e)
+                continue
+            if jpeg:
+                frames.append(jpeg)
+        return frames
+
+
+class TranscribeTimeout(Exception):
+    """The speech model took too long on one piece of a video: counted against that video."""
+
+
+class TranscriberUnavailable(Exception):
+    """The speech model is missing or can't take audio: the server's setup, not the video's fault."""
+
+
+class Transcriber:
+    """Ollama's OpenAI-compatible `POST /v1/audio/transcriptions` with an audio-capable model."""
+
+    def __init__(self, base_url: str, model: str, language: str = "", timeout: float = 120.0):
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.language = language
+        self.timeout = timeout
+        self.session = requests.Session()
+
+    def transcribe(self, wav_path: str) -> str:
+        data = {"model": self.model, "response_format": "json", "temperature": "0"}
+        if self.language:
+            data["language"] = self.language
+        with open(wav_path, "rb") as f:
+            try:
+                r = self.session.post(f"{self.base_url}/v1/audio/transcriptions",
+                                      files={"file": ("audio.wav", f, "audio/wav")}, data=data,
+                                      timeout=(10, self.timeout))
+            except requests.ReadTimeout as e:
+                raise TranscribeTimeout(f"no transcript within {self.timeout:.0f} s") from e
+        if r.status_code in (400, 404):
+            message = _error_message(r)
+            if r.status_code == 404 or "not support audio" in message or "not found" in message:
+                raise TranscriberUnavailable(f"{self.model}: {message}")
+        r.raise_for_status()
+        return " ".join(str(r.json().get("text") or "").split())
+
+
+def _error_message(r) -> str:
+    try:
+        err = r.json().get("error")
+        return str(err.get("message") if isinstance(err, dict) else err or r.text)
+    except ValueError:
+        return r.text
+
+
+class VideoDescriber:
+    """Ollama `/api/chat` with keyframes + transcript, answering a title and a short description."""
+
+    def __init__(self, base_url: str, model: str, timeout: float = 300.0):
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.timeout = timeout
+        self.session = requests.Session()
+
+    def describe(self, frames: list[bytes], transcript: str, language: str) -> dict:
+        name = LANGUAGE_NAMES.get(language, language) if language else ""
+        prompt = DESCRIPTION_PROMPT.format(
+            language=name or "the language of the transcript (English if there is none)",
+            transcript=_shorten(transcript, PROMPT_TRANSCRIPT_CHARS) if transcript.strip() else "(no speech)",
+        )
+        message = {"role": "user", "content": prompt}
+        if frames:
+            message["images"] = [base64.b64encode(f).decode("ascii") for f in frames]
+        r = self.session.post(
+            f"{self.base_url}/api/chat",
+            json={"model": self.model, "stream": False, "think": False, "format": DESCRIPTION_SCHEMA,
+                  "messages": [message]},
+            timeout=self.timeout,
+        )
+        r.raise_for_status()
+        answer = json.loads(r.json()["message"]["content"])
+        return {
+            "summary": _shorten(str(answer.get("summary") or ""), 120),
+            "description": _shorten(str(answer.get("description") or ""), 800),
+        }
+
+
+class VideoAiWorker:
+    """Periodically transcribes (and describes) unanalyzed Immich videos into VideoAiStore.
+
+    `libraries()` returns the same libraries as the photo AI (the server key, then each member's
+    own key, ADR 0020): objects with `key`, `immich`, `user_id` (None for the server) and `name`.
+    """
+
+    def __init__(self, config: VideoAiConfig, store: VideoAiStore, libraries, transcriber: Transcriber,
+                 describer: VideoDescriber | None = None, media: MediaTools | None = None,
+                 now=datetime.now, resolve=socket.getaddrinfo, media_available=MediaTools.available):
+        self.config = config
+        self.store = store
+        self.libraries = libraries
+        self.transcriber = transcriber
+        self.describer = describer
+        self.media = media or MediaTools()
+        self.now = now
+        self.resolve = resolve
+        self.media_available = media_available
+        self._lock = threading.Lock()
+        self._running = False
+        self._last_error: str | None = None
+        self._problem: str | None = None
+        self._update_warned = False
+        self._stop = threading.Event()
+        self._turn = 0
+
+    @property
+    def running(self) -> bool:
+        with self._lock:
+            return self._running
+
+    @property
+    def last_error(self) -> str | None:
+        with self._lock:
+            return self._last_error
+
+    def _set(self, **values):
+        with self._lock:
+            for name, value in values.items():
+                setattr(self, "_" + name, value)
+
+    @property
+    def problem(self) -> str | None:
+        """Why a configured worker can't run (non-local URL, no ffmpeg); None when it can."""
+        with self._lock:
+            return self._problem
+
+    def check(self) -> str | None:
+        problem = None
+        if self.config.enabled:
+            urls = [("VIDEO_AI_TRANSCRIBE_URL", self.config.transcribe_url)]
+            if self.describer is not None:
+                urls.append(("OLLAMA_URL", self.config.ollama_url))
+            for name, url in urls:
+                problem = problem or local_url_problem(name, url, self.resolve)
+            if problem is None and not self.media_available():
+                problem = "ffmpeg/ffprobe not found: install ffmpeg on the server"
+        self._set(problem=problem)
+        return problem
+
+    @property
+    def enabled(self) -> bool:
+        return self.config.enabled and self.problem is None
+
+    def run_batch(self) -> int:
+        """Analyze up to config.batch_size new videos of one library. Returns how many were saved.
+
+        A failure tied to one video (download 4xx, ffmpeg, transcription error or timeout) is
+        recorded and the batch moves on; after MAX_ATTEMPTS the video is skipped. Ollama or Immich
+        being unreachable, or the speech model missing, stops the batch without blaming the video.
+        """
+        if not self.config.enabled or self.check() is not None:
+            return 0
+        if not in_active_hours(self.config.active_hours, self.now()):
+            return 0
+        libs = self.libraries()
+        if not libs:
+            return 0
+        lib = libs[self._turn % len(libs)]
+        self._turn += 1
+        self._set(running=True)
+        saved = 0
+        errors: list[str] = []
+        try:
+            for item in self._pick_unanalyzed(self.config.batch_size, lib):
+                if self._stop.is_set():
+                    break
+                try:
+                    self.process(lib, item)
+                except (requests.ConnectionError, requests.Timeout, TranscriberUnavailable):
+                    raise  # a service is down, overloaded or set up wrong: not this video's fault
+                except Exception as e:
+                    attempts = self.store.record_failure(item["id"], item.get("ownerId") or "", str(e))
+                    log.warning("Video AI analysis of %s failed (attempt %s/%s): %s",
+                                item["id"], attempts, MAX_ATTEMPTS, e)
+                    errors.append(f"{item['id']}: {e}")
+                    continue
+                saved += 1
+            self._set(last_error=errors[-1] if errors else None)
+        except Exception as e:
+            log.warning("Video AI batch failed (%s library): %s", lib.name or lib.key, e)
+            self._set(last_error=str(e))
+        finally:
+            self._set(running=False)
+        return saved
+
+    def process(self, lib, item: dict):
+        """Download, transcribe, describe and save one video; then fill an empty Immich description."""
+        asset_id = item["id"]
+        owner_id = item.get("ownerId") or lib.user_id or ""
+        max_duration = self.config.max_duration_seconds
+        duration = parse_duration(item.get("duration"))
+        if duration and duration > max_duration:
+            self.store.save(asset_id, owner_id, "too_long", duration_sec=duration)
+            return
+        segments: list[dict] = []
+        summary = description = model_llm = ""
+        with tempfile.TemporaryDirectory(prefix="picfort-video-") as tmp:
+            video = os.path.join(tmp, "video")
+            lib.immich.download_video(asset_id, video)
+            info = self.media.probe(video)
+            duration = info["duration"] or duration
+            if duration and duration > max_duration:
+                self.store.save(asset_id, owner_id, "too_long", duration_sec=duration)
+                return
+            status = "no_audio"
+            if info["has_audio"]:
+                wav = os.path.join(tmp, "audio.wav")
+                self.media.extract_audio(video, wav)
+                segments = self.transcribe(wav, duration, tmp)
+                status = "done"
+            text = " ".join(seg["text"] for seg in segments)
+            language = self.config.language
+            if self.describer is not None:
+                frames = self.media.keyframes(video, duration) if info["has_video"] else []
+                if frames or text:
+                    try:
+                        answer = self.describer.describe(frames, text, language)
+                    except (requests.ConnectionError, requests.Timeout):
+                        raise
+                    except Exception as e:  # keep the transcript; the description is a bonus
+                        log.warning("Video description of %s failed: %s", asset_id, e)
+                    else:
+                        summary, description = answer["summary"], answer["description"]
+                        model_llm = self.describer.model
+        self.store.save(
+            asset_id, owner_id, status, language=language, transcript=text,
+            segments=segments, summary=summary, description=description,
+            duration_sec=duration, model_transcribe=self.transcriber.model if info["has_audio"] else "",
+            model_llm=model_llm,
+        )
+        if self.config.write_immich_description:
+            self._write_description(lib, asset_id, immich_description(summary, description, text))
+
+    def transcribe(self, wav: str, duration: float | None, tmp: str) -> list[dict]:
+        """Captions [{"start", "end", "text"}]: the audio cut at pauses, each piece transcribed alone."""
+        with closing(wave.open(wav, "rb")) as w:
+            total = w.getnframes() / float(w.getframerate() or 16000)
+        silences = self.media.silences(wav)
+        segments = []
+        for i, (start, end) in enumerate(plan_pieces(total or duration or 0.0, silences)):
+            if self._stop.is_set():
+                raise InterruptedError("server stopping")
+            if silent_share(start, end, silences) >= SILENT_PIECE_SHARE:
+                continue
+            piece = os.path.join(tmp, f"piece-{i}.wav")
+            slice_wav(wav, piece, start, end)
+            text = self.transcriber.transcribe(piece)
+            os.remove(piece)
+            if text:
+                segments.append({"start": start, "end": end, "text": text})
+        return segments
+
+    def _write_description(self, lib, asset_id: str, text: str) -> bool:
+        """Fills the Immich description only when it is empty: a family member's own text always wins."""
+        if not text:
+            return False
+        try:
+            current = (lib.immich.asset_info(asset_id).get("exifInfo") or {}).get("description") or ""
+            if current.strip():
+                return False
+            lib.immich.set_description(asset_id, text)
+        except requests.HTTPError as e:
+            status = e.response.status_code if e.response is not None else None
+            if status == 403:
+                if not self._update_warned:
+                    log.warning("Video AI: the Immich key (%s library) lacks asset.update; descriptions stay "
+                                "in Picfort only", lib.name or lib.key)
+                    self._update_warned = True
+            else:  # 400/404: not this key's asset (a partner's video) or gone
+                log.info("Video AI: could not write the description of %s (%s)", asset_id, e)
+            return False
+        except requests.RequestException as e:
+            log.info("Video AI: could not write the description of %s (%s)", asset_id, e)
+            return False
+        self.store.mark_written(asset_id)
+        return True
+
+    def _pick_unanalyzed(self, limit: int, lib) -> list[dict]:
+        """Newest page first, then a deep scan resumed from the stored page (like the photo AI)."""
+        chosen: list[dict] = []
+        chosen_ids: set[str] = set()
+
+        def take(page: int) -> bool:
+            items, has_next = lib.immich.recent_videos(page=page, size=100)
+            items = [a for a in items if "id" in a]
+            if lib.user_id:
+                items = [a for a in items if a.get("ownerId") == lib.user_id]
+            seen = self.store.existing_ids([a["id"] for a in items])
+            for a in items:
+                if len(chosen) >= limit:
+                    break
+                if a["id"] not in seen and a["id"] not in chosen_ids:
+                    chosen.append(a)
+                    chosen_ids.add(a["id"])
+            return has_next and bool(items)
+
+        has_next = take(1)
+        page = max(2, self.store.scan_page(lib.key))
+        scanned = 1
+        while has_next and len(chosen) < limit and scanned < MAX_SCAN_PAGES:
+            has_next = take(page)
+            scanned += 1
+            if len(chosen) >= limit:
+                break
+            page += 1
+        self.store.set_scan_page(page if has_next else 2, lib.key)
+        return chosen
+
+    def stop(self):
+        self._stop.set()
+
+    def start(self):
+        if not self.config.enabled:
+            return
+        problem = self.check()
+        if problem:
+            log.error("Video AI disabled: %s", problem)
+            return
+        log.info("Video AI worker enabled: speech=%s at %s, descriptions=%s, %s every %s min",
+                 self.config.transcribe_model, self.config.transcribe_url,
+                 self.config.ollama_model or "off", self.config.batch_size, self.config.interval_minutes)
+
+        def loop():
+            while not self._stop.is_set():
+                self.run_batch()
+                self._stop.wait(timeout=self.config.interval_minutes * 60)
+
+        threading.Thread(target=loop, daemon=True, name="video-ai").start()

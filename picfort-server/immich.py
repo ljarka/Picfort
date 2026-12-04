@@ -124,6 +124,37 @@ class ImmichClient:
         assets = self._post("/search/metadata", body).get("assets", {})
         return assets.get("items", []), bool(assets.get("nextPage"))
 
+    def recent_videos(self, page: int = 1, size: int = 100) -> tuple[list[dict], bool]:
+        """Newest videos (with `duration`, `ownerId`), with whether another page exists (T-122)."""
+        body = {"type": "VIDEO", "page": page, "size": size, "order": "desc"}
+        assets = self._post("/search/metadata", body).get("assets", {})
+        return assets.get("items", []), bool(assets.get("nextPage"))
+
+    def asset_info(self, asset_id: str, timeout: float = 10.0) -> dict:
+        """One asset with `exifInfo.description` (asset.read)."""
+        r = self.session.get(f"{self.base_url}/api/assets/{asset_id}", headers=self.headers, timeout=timeout)
+        r.raise_for_status()
+        return r.json()
+
+    def set_description(self, asset_id: str, text: str) -> None:
+        """Writes the asset's description (asset.update; only the owner's key may, T-122)."""
+        r = self.session.put(f"{self.base_url}/api/assets/{asset_id}", json={"description": text},
+                             headers=self.headers, timeout=self.timeout)
+        r.raise_for_status()
+
+    def download_video(self, asset_id: str, dest: str, chunk: int = 1 << 20) -> None:
+        """Streams Immich's transcoded playback video to `dest`; the original when there is none (T-122)."""
+        for path in (f"/api/assets/{asset_id}/video/playback", f"/api/assets/{asset_id}/original"):
+            with self.session.get(f"{self.base_url}{path}", headers=self.headers, stream=True,
+                                  timeout=(10, 120)) as r:
+                if r.status_code in (400, 404) and path.endswith("/playback"):
+                    continue
+                r.raise_for_status()
+                with open(dest, "wb") as f:
+                    for block in r.iter_content(chunk):
+                        f.write(block)
+                return
+
     def preview_bytes(self, asset_id: str) -> bytes:
         """Preview JPEG bytes for an asset (smaller than original, ideal for Vision LLM, T-089)."""
         r = self.session.get(

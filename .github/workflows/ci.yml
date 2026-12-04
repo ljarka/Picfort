@@ -141,6 +141,9 @@ jobs:
 
       - run: pip install -r requirements.txt
 
+      # The video AI tests run the real ffmpeg/ffprobe on generated clips (T-122).
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+
       - run: python -m unittest discover -s tests -t tests -v
 
   server-image:
@@ -155,6 +158,7 @@ jobs:
           docker build -t picfort-server:ci picfort-server
           docker run -d --name picfort -p 5000:5000 \
             -e IMMICH_URL=http://immich.invalid -e IMMICH_API_KEY=ci picfort-server:ci
+          docker exec picfort ffprobe -version > /dev/null  # video AI needs it (T-122)
           for i in $(seq 1 20); do curl -fsS localhost:5000/status && exit 0; sleep 1; done
           docker logs picfort
           exit 1

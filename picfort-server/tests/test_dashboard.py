@@ -72,7 +72,8 @@ class DashboardTest(unittest.TestCase):
     def test_sections_counts_and_coverage(self):
         d = self.client(api_key="").get("/dashboard/data").get_json()
         self.assertEqual(
-            {"server", "immich", "frame", "photo_ai", "stores", "backups", "crashes", "recent_logs", "problems"},
+            {"server", "immich", "frame", "photo_ai", "video_ai", "stores", "backups", "crashes", "recent_logs",
+             "problems"},
             set(d),
         )
         self.assertEqual("dev", d["server"]["version"])

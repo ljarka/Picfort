@@ -1,4 +1,4 @@
-# T-123 — Video descriptions, Whisper transcripts & live captions in Android Videos screen
+# T-123 — Video descriptions, transcripts & live captions in Android Videos screen
 
 **Status:** ready (depends on T-121, T-122; [ADR 0022](../decisions/0022-video-ai-whisper-and-feed.md))  
 **Component:** Android (`:core:database`, `:feature:timeline`)  
@@ -42,10 +42,10 @@ and the TikTok-style full-screen viewer.
 - **Live captions (CC):**
   - Toggleable `CC` button on the action rail (remembered in preferences).
   - Pure helper `activeCaptionAt(segments, positionMs)` matches `ExoPlayer.currentPosition` against
-    Whisper's timestamped `segments` and renders readable high-contrast subtitle text above the
+    the server's timestamped `segments` (pieces of a few seconds, cut at pauses) and renders readable high-contrast subtitle text above the
     bottom overlay.
 - **Transcript bottom sheet:**
-  - Button on the action rail opens a `ModalBottomSheet` listing all timestamped Whisper segments
+  - Button on the action rail opens a `ModalBottomSheet` listing all timestamped transcript segments
     (highlighting the currently spoken segment).
   - Tapping any segment seeks `ExoPlayer` directly to `segment.startMs`.
 - Local search bar/filter on `VideosFeedScreen` (optional icon in top bar) filters videos by
@@ -54,7 +54,7 @@ and the TikTok-style full-screen viewer.
 ## Acceptance criteria
 
 - [ ] Room migration test verifies upgrading `ImagesDatabase` to the new version without data loss.
-- [ ] Unit tests cover `VideoInsightsClient` batching & 404 fallback, Whisper segments JSON parsing,
+- [ ] Unit tests cover `VideoInsightsClient` batching & 404 fallback, transcript segments JSON parsing,
       and `activeCaptionAt(segments, positionMs)` edge cases.
 - [ ] Feed cards render AI summary/description + fallback to Immich description; works cleanly with
       no Picfort server.

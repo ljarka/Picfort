@@ -1,4 +1,4 @@
-# ADR 0022 — Dedicated Videos Feed (Instagram/TikTok) & Optional Server-Side Whisper + Ollama Video AI
+# ADR 0022 — Dedicated Videos Feed (Instagram/TikTok) & Optional Local Speech-to-Text + Ollama Video AI
 
 **Status:** proposed (2026-12-04)
 
@@ -10,7 +10,7 @@ video-first view: an Instagram-style vertical feed with muted auto-play, expandi
 TikTok-style full-screen vertical pager with sound.
 
 Additionally, family videos often contain spoken memories, conversations, or events that are hard to
-skim or remember from a single thumbnail. Running speech-to-text (Whisper) and multimodal
+skim or remember from a single thumbnail. Running speech-to-text and multimodal
 summarization on every phone would drain battery, duplicate work across family members, and require
 shipping large models in the APK.
 
@@ -41,35 +41,42 @@ shipping large models in the APK.
      overlay shows title/description, expandable timestamped transcript (tap-to-seek), and toggleable
      live captions (CC).
 
-3. **Optional server-side Whisper + Ollama worker (`picfort-server/video_ai.py`):**
+3. **Optional server-side video AI worker (`picfort-server/video_ai.py`), all in the family's Ollama:**
    - Follows the same opt-in pattern as Photo AI (ADR 0019) and per-member Immich API keys
-     (ADR 0020): configured exclusively via server environment variables (`WHISPER_URL`,
-     `WHISPER_MODEL`, `WHISPER_LANGUAGE`, `VIDEO_AI_BATCH_SIZE`, `VIDEO_AI_INTERVAL_MINUTES`,
-     `VIDEO_AI_ACTIVE_HOURS`, `VIDEO_AI_MAX_DURATION_SECONDS`).
-   - **Transcription runs on a local Whisper model, never a cloud service** (owner decision
-     2026-12-04). Like Ollama, the model runs **on the host**, not in the container: whisper.cpp's
-     `whisper-server` with a ggml model (default `large-v3-turbo`, good for Polish), which uses the
-     GPU (Metal on Apple Silicon; Docker on a Mac has no GPU access). `picfort-server` sends the
-     audio to `POST {WHISPER_URL}/inference` (`response_format=verbose_json`), e.g.
-     `WHISPER_URL=http://host.docker.internal:8178`. The image gets no Python ML packages and no
-     model weights.
-   - The worker **refuses a `WHISPER_URL` that resolves to a public address** (allowed: loopback,
-     private and link-local ranges, `host.docker.internal`, single-label hostnames), so family audio
-     cannot leave the home network by a configuration mistake. It logs why and stays disabled.
-   - Transcription and Ollama share the host's GPU: the worker handles one video at a time
-     (Whisper first, then Ollama), only within `VIDEO_AI_ACTIVE_HOURS`.
-   - `picfort-server` includes `ffmpeg` to extract 16 kHz mono audio for Whisper and 1–3 keyframes
-     from Immich's transcoded playback stream (falling back to original).
-   - When `OLLAMA_URL` and `OLLAMA_MODEL` are also configured, Ollama combines the keyframes and
-     Whisper transcript into a concise `summary` (1-line title) and `description` (2–3 sentences).
-     When Ollama is unset, Whisper-only transcription still works.
+     (ADR 0020): configured only via server environment variables (`VIDEO_AI_TRANSCRIBE_MODEL`,
+     `VIDEO_AI_TRANSCRIBE_URL`, `VIDEO_AI_LANGUAGE`, `VIDEO_AI_BATCH_SIZE`,
+     `VIDEO_AI_INTERVAL_MINUTES`, `VIDEO_AI_ACTIVE_HOURS`, `VIDEO_AI_MAX_DURATION_SECONDS`).
+   - **Transcription runs on a local model, never a cloud service** (owner decisions 2026-12-04:
+     no cloud speech API such as ElevenLabs Scribe; use Ollama). Ollama's OpenAI-compatible
+     `POST /v1/audio/transcriptions` with an audio-capable model, `gemma4:e4b` (`gemma4:31b` has no
+     audio encoder). Checked on the owner's Ollama 0.40.18 with `gemma4:e4b-mlx`: Polish speech
+     transcribed correctly, 72 s of audio in about 4 s. No extra service: the URL defaults to
+     `OLLAMA_URL`; any other local OpenAI-compatible speech server (e.g. whisper.cpp) can be set in
+     `VIDEO_AI_TRANSCRIBE_URL`. Community "whisper" uploads in the Ollama library don't take audio.
+   - **Captions from pauses.** Ollama returns one segment per ≤30 s chunk (no
+     `timestamp_granularities`), too coarse for live captions. The worker finds pauses with ffmpeg's
+     `silencedetect`, cuts the 16 kHz WAV at the pause nearest to ~7 s (3–15 s per piece), skips
+     pieces that are ≥90% silence, and transcribes each piece alone: every piece becomes a segment
+     with its own start and end. Cutting at pauses also avoids mangled words at piece edges.
+   - The worker **refuses a transcription or Ollama URL that resolves to a public address**
+     (allowed: loopback, private, link-local and CGNAT ranges, `host.docker.internal`, single-label
+     and home-network names), so family audio and frames cannot leave home by a configuration
+     mistake. It logs why, the dashboard shows it, and the worker stays off.
+   - A missing speech model or one without audio input (Ollama 404/400) stops the batch without
+     counting against the video. The worker handles one video at a time, only within
+     `VIDEO_AI_ACTIVE_HOURS` (defaults to `OLLAMA_ACTIVE_HOURS`), so it shares the GPU with Photo AI.
+   - `picfort-server` includes `ffmpeg` to extract 16 kHz mono audio, find pauses and take 1–3
+     keyframes from Immich's transcoded playback stream (falling back to the original).
+   - When `OLLAMA_MODEL` is also configured, Ollama combines the keyframes and the transcript into a
+     concise `summary` (1-line title) and `description` (2–3 sentences). Without it, transcription
+     alone still works.
    - **Automatic write-back to Immich descriptions:** When `VIDEO_AI_WRITE_IMMICH_DESCRIPTION` is
      enabled (default `true`) and the asset's current Immich description (`exifInfo.description`) is
-     empty, the worker writes the generated AI description (or cleaned transcript when Ollama is
-     unset) back to Immich via `PUT /api/assets/{id}` (`{"description": ...}`). Existing manual
-     descriptions in Immich are **never overwritten**. If the API key lacks `asset.update` (403),
-     the worker logs a warning and still stores the result in `video_ai.db`.
-   - When `WHISPER_URL` is unset (or rejected as non-local), the worker is completely disabled.
+     empty, the worker writes the generated AI description (or the transcript when there is no
+     description model) back to Immich via `PUT /api/assets/{id}` (`{"description": ...}`). Existing
+     manual descriptions in Immich are **never overwritten**. If the API key lacks `asset.update`
+     (403), the worker logs a warning once and still stores the result in `video_ai.db`.
+   - When `VIDEO_AI_TRANSCRIBE_MODEL` is unset (or a URL is rejected as non-local), the worker is off.
 
 4. **Dedicated SQLite cache (`video_ai.db`) & Android Room cache:**
    - Server results live in `video_ai.db` (`VideoAiStore(SqliteStore)` with migrations per ADR 0016):
@@ -81,12 +88,16 @@ shipping large models in the APK.
 
 ## Consequences
 
-- Zero impact on installs without Whisper or Ollama; the Videos screen works out of the box with
+- Zero impact on installs without the video AI settings; the Videos screen works out of the box with
   Immich + local videos.
-- `picfort-server` Docker image gains `ffmpeg` (lightweight CLI dependency, no Python ML packages).
-- Video AI needs one more host service next to Ollama (`whisper-server` + a ~1.6 GB model); the
-  install guide documents it. Audio never leaves the family's own machines.
+- `picfort-server` Docker image gains `ffmpeg` from Debian (no Python ML packages, no model weights).
+- Video AI needs no new service: one more model in Ollama (`ollama pull gemma4:e4b`, ~9.5 GB).
+  Audio and keyframes never leave the family's own machines.
+- Debian's `ffmpeg` grows the image from 269 MB to 854 MB, accepted by the owner (2026-12-04): the
+  layer sits before the code, so app updates don't download it again, and Debian patches it. Static
+  binaries from a third-party image (~+100 MB) were rejected as one more supply-chain dependency.
 - Single shared `ExoPlayer` keeps memory and MediaCodec usage predictable while scrolling the feed.
-- Timestamped Whisper segments unlock both synced live captions (CC) and tap-to-seek transcripts.
+- Pause-cut transcript segments (a few seconds each) unlock both synced live captions (CC) and
+  tap-to-seek transcripts.
 - Writing AI descriptions back to Immich makes spoken video content searchable in Immich itself
   while preserving any manual descriptions written by family members.

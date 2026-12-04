@@ -24,6 +24,7 @@ from shopping import ShoppingStore
 from slideshow import Picker, SettingsStore, Slideshow
 from store import SqliteStore
 from test_wall import Clock, FakeImmichAuth, MAMA
+from video_ai import VideoAiStore
 from wall import WallStore
 
 
@@ -43,7 +44,8 @@ class MigrationTests(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def test_every_store_has_migrations_for_all_previous_versions(self):
-        stores = [WallStore, ShoppingStore, FamilyStore, EventStore, SchoolStore, PhotoAiStore, CrashStore]
+        stores = [WallStore, ShoppingStore, FamilyStore, EventStore, SchoolStore, PhotoAiStore, CrashStore,
+                  VideoAiStore]
         for store_cls in stores:
             with self.subTest(store=store_cls.__name__):
                 self.assertTrue(issubclass(store_cls, SqliteStore))

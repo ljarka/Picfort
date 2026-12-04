@@ -25,6 +25,10 @@ All family endpoints require `Authorization: Bearer <Immich access token>` (veri
 | `GET /photo-insights/similar`, `POST /photo-insights/similar/<key>/dismiss`, `POST /photo-insights/similar/<key>/resolve` | Near-duplicate photo bursts with AI-selected best shot (owner-only) |
 | `GET /photo-insights/album-suggestions`, `POST /photo-insights/album-suggestions/<key>/created\|dismiss` | Suggested albums from unassigned location/date clusters (owner-only) |
 | `GET /photo-insights/my-library`, `PUT /photo-insights/my-library`, `DELETE /photo-insights/my-library` | Per-member Immich API key opt-in so Photo AI analyzes and tags their own library |
+| `GET /video-insights/status` | `{"enabled","transcription_configured","ollama_configured","problem","running","analyzed_count","failed_count"}` for the caller's videos; `problem` says why a configured worker is off (non-local transcription or Ollama URL, no ffmpeg) |
+| `POST /video-insights/batch` | `{"asset_ids": [...]}` (max 200) → `{"items": {id: {"asset_id","status","language","summary","description","transcript","segments":[{"start","end","text"}],"duration_sec","updated_at"}}}`; only the caller's and their partners' videos; missing ids are not analyzed yet. `status`: `done`, `no_audio`, `too_long` |
+| `GET /video-insights/<id>` | One video's insight (same shape); `404` if not analyzed yet or not visible to the caller |
+| `POST /video-insights/<id>/retry` | Forgets the caller's own video's result or failures so the next cycle analyzes it again; `404` otherwise |
 | `GET /wishlist`, `POST /wishlist`, `PATCH /wishlist/<id>`, `DELETE /wishlist/<id>`, `POST /wishlist/preview` | Shared family wishlist items, reservations and link metadata preview |
 
 A post looks like `{"id","author_id","author","text","photo_url","photo_width","photo_height","pinned","created"}`. `photo_width`/`photo_height` are the upright size, so the app can lay out photos before they load. Stored in `wall.db`.

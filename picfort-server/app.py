@@ -99,6 +99,7 @@ from immich import IMMICH_CHECK_LOG, IMMICH_OK, ImmichClient
 from photo_ai import ImmichTagger, OllamaAnalyzer, PhotoAiConfig, PhotoAiStore, PhotoAiWorker
 from shopping import ShoppingStore
 from school import SchoolStore
+from video_ai import Transcriber, VideoAiConfig, VideoAiStore, VideoAiWorker, VideoDescriber
 from slideshow import INTERVALS, MODES, Picker, SettingsStore, Slideshow, SlideshowSettings
 from store import StoreError
 from wall import DEFAULT_LIMIT, MAX_LIMIT, MAX_PHOTO_BYTES, WallError, WallStore
@@ -281,7 +282,8 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
                photo_ai: PhotoAiStore = None, photo_ai_worker: PhotoAiWorker = None,
                photo_ai_tagger: ImmichTagger = None,
                frame_fetch=None, clock=time.monotonic, data_dir: str | None = None,
-               partner_lookup=None, crashes: CrashStore = None) -> Flask:
+               partner_lookup=None, crashes: CrashStore = None,
+               video_ai: VideoAiStore = None, video_ai_worker: VideoAiWorker = None) -> Flask:
     app = Flask(__name__)
     if api_key:
         # The browser frame's and dashboard's pages have no secrets: they ask for the key (T-072, T-095).
@@ -402,6 +404,8 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
     on_member_removed = []
     if photo_ai is not None:
         register_photo_insights(app, photo_ai, photo_ai_worker, photo_ai_tagger, partner_lookup, on_member_removed)
+    if video_ai is not None:
+        register_video_insights(app, video_ai, video_ai_worker, partner_lookup)
     if crashes is not None:
         register_crashes(app, crashes)
     if family is not None and events is not None:
@@ -411,14 +415,15 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
         name: store
         for name, store in (
             ("wall", wall), ("shopping", shopping), ("family", family), ("events", events),
-            ("school", school), ("photo_ai", photo_ai), ("crashes", crashes),
+            ("school", school), ("photo_ai", photo_ai), ("video_ai", video_ai), ("crashes", crashes),
         )
         if store is not None
     }
     evict_dashboard_member = register_dashboard(
         app, controller=controller, slideshow=slideshow, settings_json=settings_json, immich=immich,
         immich_health=immich_health, stores=stores, photo_ai=photo_ai, photo_ai_worker=photo_ai_worker,
-        crashes=crashes, browser_frame=bool(api_key), data_dir=data_dir, clock=clock,
+        crashes=crashes, video_ai=video_ai, video_ai_worker=video_ai_worker,
+        browser_frame=bool(api_key), data_dir=data_dir, clock=clock,
     )
     if callable(evict_dashboard_member):
         on_member_removed.append(evict_dashboard_member)
@@ -514,7 +519,7 @@ def require_api_key(app: Flask, api_key: str, open_paths=frozenset(), clock=time
 # endpoints stay open on the home network (ADR 0004).
 AUTH_PREFIXES = (
     "/wall", "/lists", "/receipts", "/spending", "/wishlist",
-    "/events", "/school", "/family", "/photo-insights", "/crashes",
+    "/events", "/school", "/family", "/photo-insights", "/video-insights", "/crashes",
 )
 
 
@@ -965,6 +970,59 @@ def register_wall(app: Flask, wall: WallStore):
         return _send_private_photo(wall.photo_path(filename), filename)
 
 
+MAX_VIDEO_INSIGHTS_BATCH = 200
+
+
+def register_video_insights(app: Flask, store: VideoAiStore, worker: VideoAiWorker = None, partner_lookup=None):
+    """Transcripts and AI descriptions of videos (ADR 0022, T-122): the caller's own videos and
+    their Immich partners' (whose videos are in the caller's timeline)."""
+
+    def my_owners() -> set[str]:
+        owners = {g.user.id}
+        if partner_lookup is not None:
+            try:
+                owners |= set(partner_lookup(request.headers.get("Authorization", "")))
+            except Exception as e:
+                log.warning("Partner lookup failed: %s", e)
+        return owners
+
+    @app.route("/video-insights/status", methods=["GET"])
+    def video_insights_status():
+        cfg = worker.config if worker else None
+        return jsonify({
+            "enabled": bool(worker and worker.enabled),
+            "transcription_configured": bool(cfg and cfg.enabled),
+            "ollama_configured": bool(cfg and cfg.ollama_configured),
+            "problem": worker.problem if worker else None,
+            "running": bool(worker and worker.running),
+            **store.stats(owner_id=g.user.id),
+        })
+
+    @app.route("/video-insights/batch", methods=["POST"])
+    def video_insights_batch():
+        ids = json_body().get("asset_ids")
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            return error("asset_ids must be a list of asset ids", 400)
+        if len(ids) > MAX_VIDEO_INSIGHTS_BATCH:
+            return error(f"At most {MAX_VIDEO_INSIGHTS_BATCH} asset_ids per request", 400)
+        return jsonify(items=store.batch(list(dict.fromkeys(ids)), my_owners()))
+
+    @app.route("/video-insights/<asset_id>", methods=["GET"])
+    def video_insight(asset_id):
+        item = store.get(asset_id, my_owners())
+        if item is None:
+            return error("Not analyzed yet", 404)
+        return jsonify(item)
+
+    @app.route("/video-insights/<asset_id>/retry", methods=["POST"])
+    def video_insight_retry(asset_id):
+        """Forgets the caller's own video's result or failures, so the next cycle analyzes it again."""
+        if store.owner_of(asset_id) != g.user.id:
+            return error("No result or failure for this video of yours", 404)
+        store.forget(asset_id)
+        return jsonify(status="queued")
+
+
 def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWorker = None,
                             tagger: ImmichTagger = None, partner_lookup=None, on_member_removed=None):
     """`partner_lookup(token)`: ids of users who share their library with the caller (Immich
@@ -1218,6 +1276,19 @@ if __name__ == "__main__":
         client_factory=lambda key: ImmichClient(config.immich_url, key),
     )
     photo_ai_worker.start()
+    video_ai_config = VideoAiConfig.from_env()
+    video_ai_store = VideoAiStore(os.environ.get("VIDEO_AI_DB_PATH", "video_ai.db"))
+    video_ai_worker = VideoAiWorker(
+        video_ai_config,
+        video_ai_store,
+        # The same libraries as the photo AI: the server key, then members' own keys (ADR 0020).
+        photo_ai_worker.libraries,
+        Transcriber(video_ai_config.transcribe_url, video_ai_config.transcribe_model,
+                    video_ai_config.language, timeout=video_ai_config.transcribe_timeout),
+        VideoDescriber(video_ai_config.ollama_url, video_ai_config.ollama_model)
+        if video_ai_config.ollama_configured else None,
+    )
+    video_ai_worker.start()
     frame_controller = FrameController(config, float(os.environ.get("FRAME_MIN_INTERVAL", "30")))
     show_slideshow = Slideshow(
         SettingsStore(os.environ.get("FRAME_STATE_PATH", "slideshow.json")),
@@ -1246,7 +1317,8 @@ if __name__ == "__main__":
     app = create_app(frame_controller, show_slideshow, immich_client, family_wall, wall_auth, api_key,
                      shopping_store, family_store, event_store, school_store,
                      photo_ai_store, photo_ai_worker, photo_ai_tagger,
-                     partner_lookup=immich_partners(config.immich_url), crashes=crash_store)
+                     partner_lookup=immich_partners(config.immich_url), crashes=crash_store,
+                     video_ai=video_ai_store, video_ai_worker=video_ai_worker)
     port = int(os.environ.get("PORT", "5000"))
     log.info("Listening on port %s", port)
     # waitress, not Flask's development server: made for long-running use, and it handles

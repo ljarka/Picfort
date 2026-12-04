@@ -19,7 +19,13 @@ ENV PYTHONUNBUFFERED=1 \
     SCHOOL_DB_PATH=/data/school.db \
     CHILD_PHOTOS_PATH=/data/child_photos \
     PHOTO_AI_DB_PATH=/data/photo_ai.db \
+    VIDEO_AI_DB_PATH=/data/video_ai.db \
     CRASHES_DB_PATH=/data/crashes.db
+
+# ffmpeg: audio and keyframes from videos for the optional video AI (ADR 0022, T-122).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY requirements.txt requirements-heif.txt ./

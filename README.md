@@ -77,6 +77,7 @@ picfort-server/          Python service: family data, Photo AI (Ollama) and the 
   app.py                 Flask HTTP API (/run, /status, /slideshow, /wall, /lists, /photo-insights, …)
   store.py               Shared SQLite base with automatic migrations and .v<old>.bak backups (ADR 0016)
   photo_ai.py            Optional Ollama Vision-LLM insights, dHash similar-photo bursts, album suggestions
+  video_ai.py            Optional video transcripts and descriptions in Ollama (ADR 0022)
   slideshow.py           Slideshow modes, schedule, quiet hours
   immich.py              Immich API client used by the slideshow and Photo AI
   tests/                 unittest suite (no hardware or Immich needed)
@@ -198,6 +199,7 @@ Create it in Immich under **Account settings → API keys**, logged in as the us
 | `user.read` | *(Optional)* Identifying the key's owner for Photo AI isolation and dashboard coverage |
 | `asset.statistics` | *(Optional)* Showing total library size and Photo AI coverage on `/dashboard` |
 | `tag.read`, `tag.create`, `tag.asset` | *(Optional)* Writing `ai/*` tags back to Immich when Photo AI (`OLLAMA_URL`) is enabled |
+| `asset.update` | *(Optional)* Filling empty video descriptions in Immich when Video AI (`VIDEO_AI_TRANSCRIBE_MODEL`) is enabled |
 
 Without the optional `tag.*` permissions the key is read-only. The Family Wall doesn't use it: it checks each user's own Immich login.
 
@@ -230,6 +232,28 @@ A tablet or computer can show the frame too: open `https://picfort.example.com/f
 ### Server dashboard
 
 `http://<server>:5000/dashboard` (or `https://picfort.example.com/dashboard`) shows how the server is doing: version and uptime, the Immich connection, the frame, how far the photo AI is (ADR 0019), the size and schema of each database, migration backups, and the last warnings and errors. It is read-only and shows counts only, never names, texts or amounts. It uses the same key as `/frame`: entered on one page, the other opens too. Immich's library size needs `asset.statistics` on `IMMICH_API_KEY` (optional; without it the dashboard leaves the coverage out).
+
+### Video AI: transcripts and descriptions in Ollama
+
+Optional (ADR 0022). The server transcribes family videos with a speech model in **your own
+Ollama**, never a cloud service: a transcription or Ollama URL that points to a public address is
+refused and the dashboard says why. Gemma 4's small models take audio (`gemma4:31b` doesn't):
+
+```bash
+ollama pull gemma4:e4b        # or gemma4:e4b-mlx on Apple Silicon
+```
+
+Then add to `.env` and `docker compose up -d`:
+
+```
+VIDEO_AI_TRANSCRIBE_MODEL=gemma4:e4b
+VIDEO_AI_LANGUAGE=pl
+```
+
+The audio is cut at pauses into pieces of a few seconds, so each transcribed piece is a caption
+with its own time. With `OLLAMA_MODEL` set too, each video also gets a title and a short
+description from three keyframes and the transcript. Results are served on `/video-insights/*`; an
+empty Immich description is filled in (needs `asset.update`), one written by the family never is.
 
 ### Install without Docker
 
@@ -304,6 +328,15 @@ The frame uses Waveshare's 13.3" E Ink Spectra 6 panel (1200×1600, 6 colours, a
 | `OLLAMA_BATCH_SIZE` / `OLLAMA_INTERVAL_MINUTES` | `10` / `30` | Photos analyzed per batch and minutes between batches |
 | `OLLAMA_ACTIVE_HOURS` | `23-7` | Local hours window when Photo AI batches run (empty = always) |
 | `OLLAMA_TAG_IMMICH` | `true` | Mirror `ai/*` tags back to Immich when the key has `tag.*` permissions |
+| `VIDEO_AI_TRANSCRIBE_MODEL` | (empty) | Audio-capable Ollama model for video transcription, e.g. `gemma4:e4b` (`gemma4:e4b-mlx` on Apple Silicon); empty = Video AI off (ADR 0022) |
+| `VIDEO_AI_TRANSCRIBE_URL` | `OLLAMA_URL` | Local OpenAI-compatible `/v1/audio/transcriptions` server; public addresses are refused |
+| `VIDEO_AI_LANGUAGE` | (empty) | Spoken language code, e.g. `pl` (also the language of the descriptions) |
+| `VIDEO_AI_TRANSCRIBE_TIMEOUT_SECONDS` | `120` | Longest wait for one piece (a few seconds of audio); a timeout counts as a failed attempt |
+| `VIDEO_AI_DB_PATH` | `video_ai.db` | Video transcripts and descriptions (SQLite) |
+| `VIDEO_AI_BATCH_SIZE` / `VIDEO_AI_INTERVAL_MINUTES` | `5` / `30` | Videos analyzed per batch and minutes between batches |
+| `VIDEO_AI_ACTIVE_HOURS` | `OLLAMA_ACTIVE_HOURS` | Local hours window when video batches run |
+| `VIDEO_AI_MAX_DURATION_SECONDS` | `600` | Longer videos are marked `too_long` and skipped |
+| `VIDEO_AI_WRITE_IMMICH_DESCRIPTION` | `true` | Write the AI description (or transcript) into an **empty** Immich description; needs `asset.update` |
 | `FRAME_PREVIEW_PATH` | `last_frame.png` | Where the last rendered frame is saved (shown at `/current`) |
 | `PORT` | `5000` | HTTP port |
 | `PICFORT_API_KEY` | (empty) | When set, every request needs `X-Picfort-Key: <key>` (enter it in the app next to the address). Required before exposing the server outside your network (ADR 0007) and for the browser frame (ADR 0014). |
