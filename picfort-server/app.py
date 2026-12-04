@@ -1264,6 +1264,8 @@ if __name__ == "__main__":
     immich_state = immich_client.check()
     (log.info if immich_state == IMMICH_OK else log.error)(IMMICH_CHECK_LOG[immich_state], config.immich_url)
     photo_ai_config = PhotoAiConfig.from_env()
+    # One Ollama, one analysis at a time: the photo and video AI workers share this lock (T-130).
+    ollama_lock = threading.Lock()
     photo_ai_store = PhotoAiStore(os.environ.get("PHOTO_AI_DB_PATH", "photo_ai.db"))
     photo_ai_tagger = ImmichTagger(immich_client, enabled=photo_ai_config.tag_immich)
     photo_ai_worker = PhotoAiWorker(
@@ -1274,6 +1276,7 @@ if __name__ == "__main__":
         photo_ai_tagger,
         # Family members add their own keys in the app (T-104).
         client_factory=lambda key: ImmichClient(config.immich_url, key),
+        ollama_lock=ollama_lock,
     )
     photo_ai_worker.start()
     video_ai_config = VideoAiConfig.from_env()
@@ -1287,6 +1290,7 @@ if __name__ == "__main__":
                     video_ai_config.language, timeout=video_ai_config.transcribe_timeout),
         VideoDescriber(video_ai_config.ollama_url, video_ai_config.ollama_model)
         if video_ai_config.ollama_configured else None,
+        ollama_lock=ollama_lock,
     )
     video_ai_worker.start()
     frame_controller = FrameController(config, float(os.environ.get("FRAME_MIN_INTERVAL", "30")))

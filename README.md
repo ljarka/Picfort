@@ -332,8 +332,9 @@ The frame uses Waveshare's 13.3" E Ink Spectra 6 panel (1200×1600, 6 colours, a
 | `VIDEO_AI_TRANSCRIBE_URL` | `OLLAMA_URL` | Local OpenAI-compatible `/v1/audio/transcriptions` server; public addresses are refused |
 | `VIDEO_AI_LANGUAGE` | (empty) | Spoken language code, e.g. `pl` (also the language of the descriptions) |
 | `VIDEO_AI_TRANSCRIBE_TIMEOUT_SECONDS` | `120` | Longest wait for one piece (a few seconds of audio); a timeout counts as a failed attempt |
-| `VIDEO_AI_DB_PATH` | `video_ai.db` | Video transcripts and descriptions (SQLite) |
+| `VIDEO_AI_DB_PATH` | `video_ai.db` | Video transcripts and captions (SQLite); descriptions live in Immich (T-124) |
 | `VIDEO_AI_BATCH_SIZE` / `VIDEO_AI_INTERVAL_MINUTES` | `5` / `30` | Videos analyzed per batch and minutes between batches |
+| `VIDEO_AI_START_DELAY_MINUTES` | `15` | Minutes after server start before the first video batch; Photo AI starts at boot. Both workers also share one Ollama lock, so they never analyze at once (T-130) |
 | `VIDEO_AI_ACTIVE_HOURS` | `OLLAMA_ACTIVE_HOURS` | Local hours window when video batches run |
 | `VIDEO_AI_MAX_DURATION_SECONDS` | `600` | Longer videos are marked `too_long` and skipped |
 | `VIDEO_AI_WRITE_IMMICH_DESCRIPTION` | `true` | Write the AI description (or transcript) into an **empty** Immich description; needs `asset.update` |

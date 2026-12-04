@@ -194,6 +194,8 @@ class VideoAiConfig:
     active_hours: tuple[int, int] | None = None
     max_duration_seconds: int = 600
     write_immich_description: bool = True
+    # Staggered start after boot: the photo AI owns the first Ollama slot (T-130).
+    start_delay_minutes: int = 15
 
     @property
     def enabled(self) -> bool:
@@ -220,6 +222,7 @@ class VideoAiConfig:
             max_duration_seconds=_env_int("VIDEO_AI_MAX_DURATION_SECONDS", 600),
             write_immich_description=os.environ.get("VIDEO_AI_WRITE_IMMICH_DESCRIPTION", "true").strip().lower()
             not in ("0", "false", "no"),
+            start_delay_minutes=_env_int("VIDEO_AI_START_DELAY_MINUTES", 15),
         )
 
 
@@ -615,7 +618,8 @@ class VideoAiWorker:
 
     def __init__(self, config: VideoAiConfig, store: VideoAiStore, libraries, transcriber: Transcriber,
                  describer: VideoDescriber | None = None, media: MediaTools | None = None,
-                 now=datetime.now, resolve=socket.getaddrinfo, media_available=MediaTools.available):
+                 now=datetime.now, resolve=socket.getaddrinfo, media_available=MediaTools.available,
+                 ollama_lock=None):
         self.config = config
         self.store = store
         self.libraries = libraries
@@ -625,6 +629,8 @@ class VideoAiWorker:
         self.now = now
         self.resolve = resolve
         self.media_available = media_available
+        # One Ollama, one analysis at a time: shared with the photo AI worker (T-130).
+        self._ollama_lock = ollama_lock if ollama_lock is not None else threading.Lock()
         self._lock = threading.Lock()
         self._running = False
         self._last_error: str | None = None
@@ -682,35 +688,36 @@ class VideoAiWorker:
             return 0
         if not in_active_hours(self.config.active_hours, self.now()):
             return 0
-        libs = self.libraries()
-        if not libs:
-            return 0
-        lib = libs[self._turn % len(libs)]
-        self._turn += 1
-        self._set(running=True)
-        saved = 0
-        errors: list[str] = []
-        try:
-            for item in self._pick_unanalyzed(self.config.batch_size, lib):
-                if self._stop.is_set():
-                    break
-                try:
-                    self.process(lib, item)
-                except (requests.ConnectionError, requests.Timeout, TranscriberUnavailable):
-                    raise  # a service is down, overloaded or set up wrong: not this video's fault
-                except Exception as e:
-                    attempts = self.store.record_failure(item["id"], item.get("ownerId") or "", str(e))
-                    log.warning("Video AI analysis of %s failed (attempt %s/%s): %s",
-                                item["id"], attempts, MAX_ATTEMPTS, e)
-                    errors.append(f"{item['id']}: {e}")
-                    continue
-                saved += 1
-            self._set(last_error=errors[-1] if errors else None)
-        except Exception as e:
-            log.warning("Video AI batch failed (%s library): %s", lib.name or lib.key, e)
-            self._set(last_error=str(e))
-        finally:
-            self._set(running=False)
+        with self._ollama_lock:
+            libs = self.libraries()
+            if not libs:
+                return 0
+            lib = libs[self._turn % len(libs)]
+            self._turn += 1
+            self._set(running=True)
+            saved = 0
+            errors: list[str] = []
+            try:
+                for item in self._pick_unanalyzed(self.config.batch_size, lib):
+                    if self._stop.is_set():
+                        break
+                    try:
+                        self.process(lib, item)
+                    except (requests.ConnectionError, requests.Timeout, TranscriberUnavailable):
+                        raise  # a service is down, overloaded or set up wrong: not this video's fault
+                    except Exception as e:
+                        attempts = self.store.record_failure(item["id"], item.get("ownerId") or "", str(e))
+                        log.warning("Video AI analysis of %s failed (attempt %s/%s): %s",
+                                    item["id"], attempts, MAX_ATTEMPTS, e)
+                        errors.append(f"{item['id']}: {e}")
+                        continue
+                    saved += 1
+                self._set(last_error=errors[-1] if errors else None)
+            except Exception as e:
+                log.warning("Video AI batch failed (%s library): %s", lib.name or lib.key, e)
+                self._set(last_error=str(e))
+            finally:
+                self._set(running=False)
         return saved
 
     def process(self, lib, item: dict):
@@ -846,11 +853,16 @@ class VideoAiWorker:
         if problem:
             log.error("Video AI disabled: %s", problem)
             return
-        log.info("Video AI worker enabled: speech=%s at %s, descriptions=%s, %s every %s min",
+        log.info("Video AI worker enabled: speech=%s at %s, descriptions=%s, %s every %s min, first batch in %s min",
                  self.config.transcribe_model, self.config.transcribe_url,
-                 self.config.ollama_model or "off", self.config.batch_size, self.config.interval_minutes)
+                 self.config.ollama_model or "off", self.config.batch_size, self.config.interval_minutes,
+                 self.config.start_delay_minutes)
 
         def loop():
+            # Staggered against the photo AI (T-130): it starts at boot, this one waits its offset;
+            # the shared Ollama lock still serializes any batches that drift into each other.
+            if self._stop.wait(timeout=self.config.start_delay_minutes * 60):
+                return
             while not self._stop.is_set():
                 self.run_batch()
                 self._stop.wait(timeout=self.config.interval_minutes * 60)

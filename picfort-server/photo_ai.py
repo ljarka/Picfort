@@ -1502,7 +1502,8 @@ class PhotoAiWorker:
     """Periodically analyzes unanalyzed Immich images via Ollama into PhotoAiStore."""
 
     def __init__(self, config: PhotoAiConfig, store: PhotoAiStore, immich, analyzer: OllamaAnalyzer,
-                 tagger: ImmichTagger, now=datetime.now, client_factory=None, clock=time.monotonic):
+                 tagger: ImmichTagger, now=datetime.now, client_factory=None, clock=time.monotonic,
+                 ollama_lock=None):
         self.config = config
         self.store = store
         self.immich = immich
@@ -1510,6 +1511,8 @@ class PhotoAiWorker:
         self.tagger = tagger
         self.now = now
         self.clock = clock
+        # One Ollama, one analysis at a time: shared with the video AI worker (T-130).
+        self._ollama_lock = ollama_lock if ollama_lock is not None else threading.Lock()
         # api_key -> Immich client for a member's library (T-104); None: members are not analyzed.
         self.client_factory = client_factory
         # Guards state shared with request threads (status, member keys, the server key's owner).
@@ -1619,65 +1622,67 @@ class PhotoAiWorker:
 
         A failure tied to one photo (preview missing, invalid model JSON) is recorded and the
         batch moves on; after MAX_ATTEMPTS the photo is skipped. Ollama or Immich being
-        unreachable stops the batch without blaming the photo (T-093).
+        unreachable stops the batch without blaming the photo (T-093). Waits for the shared
+        Ollama lock so the video AI never analyzes at the same time (T-130).
         """
         if not self.config.enabled:
             return 0
         if not in_active_hours(self.config.active_hours, self.now()):
             return 0
-        self.running = True
-        analyzed = 0
-        errors: list[str] = []
-        libs = self.libraries()
-        # One library per batch, in turn, so a second member doesn't wait for the first library (T-104).
-        lib = libs[self._turn % len(libs)]
-        self._turn += 1
-        try:
-            self.fill_unknown_owners()
-            if lib.user_id:
-                self._tag_backlog(lib)
-            todo = self._pick_unanalyzed(self.config.batch_size, lib)
-            for asset_id, owner_id, taken_at in todo:
-                if self._stop.is_set():
-                    break
-                try:
-                    preview = lib.immich.preview_bytes(asset_id)
-                    dhash = compute_dhash(preview) or "-"
-                    insight = self.analyzer.analyze(preview)
-                    tags = tags_for_insight(insight)
-                except (requests.ConnectionError, requests.Timeout):
-                    raise  # the service is down, not this photo's fault
-                except Exception as e:
-                    attempts = self.store.record_failure(asset_id, str(e))
-                    log.warning("Photo AI analysis of %s failed (attempt %s/%s): %s",
-                                asset_id, attempts, MAX_ATTEMPTS, e)
-                    errors.append(f"{asset_id}: {e}")
-                    continue
-                applied = self._tagger_for(owner_id, libs).apply(asset_id, tags)
-                self.store.save(
-                    asset_id, self.config.ollama_model, insight, applied,
-                    owner_id=owner_id, dhash=dhash, taken_at=taken_at,
-                )
-                analyzed += 1
-            if lib.user_id:
-                self.store.set_library_error(lib.user_id, errors[-1] if errors else "")
+        with self._ollama_lock:
+            self.running = True
+            analyzed = 0
+            errors: list[str] = []
+            libs = self.libraries()
+            # One library per batch, in turn, so a second member doesn't wait for the first library (T-104).
+            lib = libs[self._turn % len(libs)]
+            self._turn += 1
             try:
-                self.backfill_dhashes(lib)
-            except Exception as e:  # never let the backfill cost this cycle its Similar groups or albums
-                log.warning("dHash backfill failed (%s library): %s", lib.name or lib.key, e)
-            self.refresh_similar_groups(lib)
-            today = self.now().date().isoformat()
-            if self.store.last_album_scan_date() != today:
-                self.refresh_album_suggestions()
-                self.store.set_last_album_scan_date(today)
-            self.last_error = errors[-1] if errors else None
-        except Exception as e:
-            log.warning("Photo AI batch failed (%s library): %s", lib.name or lib.key, e)
-            self.last_error = str(e)
-            if lib.user_id:
-                self.store.set_library_error(lib.user_id, str(e))
-        finally:
-            self.running = False
+                self.fill_unknown_owners()
+                if lib.user_id:
+                    self._tag_backlog(lib)
+                todo = self._pick_unanalyzed(self.config.batch_size, lib)
+                for asset_id, owner_id, taken_at in todo:
+                    if self._stop.is_set():
+                        break
+                    try:
+                        preview = lib.immich.preview_bytes(asset_id)
+                        dhash = compute_dhash(preview) or "-"
+                        insight = self.analyzer.analyze(preview)
+                        tags = tags_for_insight(insight)
+                    except (requests.ConnectionError, requests.Timeout):
+                        raise  # the service is down, not this photo's fault
+                    except Exception as e:
+                        attempts = self.store.record_failure(asset_id, str(e))
+                        log.warning("Photo AI analysis of %s failed (attempt %s/%s): %s",
+                                    asset_id, attempts, MAX_ATTEMPTS, e)
+                        errors.append(f"{asset_id}: {e}")
+                        continue
+                    applied = self._tagger_for(owner_id, libs).apply(asset_id, tags)
+                    self.store.save(
+                        asset_id, self.config.ollama_model, insight, applied,
+                        owner_id=owner_id, dhash=dhash, taken_at=taken_at,
+                    )
+                    analyzed += 1
+                if lib.user_id:
+                    self.store.set_library_error(lib.user_id, errors[-1] if errors else "")
+                try:
+                    self.backfill_dhashes(lib)
+                except Exception as e:  # never let the backfill cost this cycle its Similar groups or albums
+                    log.warning("dHash backfill failed (%s library): %s", lib.name or lib.key, e)
+                self.refresh_similar_groups(lib)
+                today = self.now().date().isoformat()
+                if self.store.last_album_scan_date() != today:
+                    self.refresh_album_suggestions()
+                    self.store.set_last_album_scan_date(today)
+                self.last_error = errors[-1] if errors else None
+            except Exception as e:
+                log.warning("Photo AI batch failed (%s library): %s", lib.name or lib.key, e)
+                self.last_error = str(e)
+                if lib.user_id:
+                    self.store.set_library_error(lib.user_id, str(e))
+            finally:
+                self.running = False
         return analyzed
 
     def fill_unknown_owners(self, limit: int = 50) -> int:
