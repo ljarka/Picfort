@@ -495,7 +495,7 @@ internal fun VideoFeedCard(
     }
 }
 
-/** Date + location, progress bar, title, description (tap for all of it) and the transcript pill under a feed card (T-123/T-124/T-127). */
+/** Progress bar, date + location, title, description (tap for all of it) and the transcript pill under a feed card (T-123/T-124/T-127). */
 @Composable
 private fun VideoCardText(video: VideoItem, progressFraction: Float = 0f, onSeekFraction: (Float) -> Unit = {}) {
     var expanded by rememberSaveable(video.key) { mutableStateOf(false) }
@@ -510,6 +510,14 @@ private fun VideoCardText(video: VideoItem, progressFraction: Float = 0f, onSeek
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        // Hairline progress like the reel's, above the date/location line (T-127).
+        VideoScrubber(
+            fraction = progressFraction,
+            onSeekFraction = onSeekFraction,
+            activeColor = MaterialTheme.colorScheme.primary,
+            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+            modifier = Modifier.fillMaxWidth(),
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -552,14 +560,6 @@ private fun VideoCardText(video: VideoItem, progressFraction: Float = 0f, onSeek
                 }
             }
         }
-        // Hairline progress like the reel's, under the date/location line (T-127).
-        VideoScrubber(
-            fraction = progressFraction,
-            onSeekFraction = onSeekFraction,
-            activeColor = MaterialTheme.colorScheme.primary,
-            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-            modifier = Modifier.fillMaxWidth(),
-        )
         video.summary?.let { summary ->
             Text(
                 text = summary,

@@ -9,16 +9,17 @@
 
 The date (with the partner badge) moves from a header above the video to the text block under
 it, as the first line. The **location shares that line, aligned to the right edge** (pin + name,
-long names ellipsize). Under that line a **hairline progress bar** like the reel's shows the
-playing card's position (drag/tap seeks the feed player); title, description and transcript chip
-follow below. The video area gains the old header's height inside the same reserved slot.
+long names ellipsize). Directly under the video, **above the date/location line**, a **hairline
+progress bar** like the reel's shows the playing card's position (drag/tap seeks the feed player);
+title, description and transcript chip follow below. The video area gains the old header's height
+inside the same reserved slot.
 
 ## Design
 
 - `VideoFeedCard`: no header `Row`; the card is video `Box` + `VideoCardText`.
-- `VideoCardText`: first row = date + partner badge on the left, location `Row(weight(1f),
-  Arrangement.End)` on the right (text `weight(1f, fill = false)` so it ellipsizes instead of
-  pushing the date); then `VideoScrubber` (theme primary / onSurfaceVariant colors), then the text.
+- `VideoCardText`: `VideoScrubber` first (theme primary / onSurfaceVariant colors), then the row
+  with date + partner badge on the left and location `Row(weight(1f), Arrangement.End)` on the
+  right (text `weight(1f, fill = false)` so it ellipsizes instead of pushing the date), then the text.
 - `VideoScrubber` (ex-`ReelScrubber`) moves to `FeedVideoPlayer.kt`, shared by reel (white on
   black) and feed cards; `VideosFeedScreen` polls the shared player's position every 250 ms and
   seeks it from the active card's bar. Inactive cards show an empty track and ignore seeks.
@@ -27,6 +28,6 @@ follow below. The video area gains the old header's height inside the same reser
 ## Acceptance criteria
 
 - [x] Date sits under the video; location on the same line, flush right; partner badge with the date.
-- [x] Hairline progress under the date/location line on every card; the playing card's bar advances
-      and seeks the feed player; inactive bars stay empty.
+- [x] Hairline progress directly under the video, above the date/location line, on every card; the
+      playing card's bar advances and seeks the feed player; inactive bars stay empty.
 - [x] Two cards per screen unchanged; Paparazzi feed snapshots re-recorded (reel unchanged).
