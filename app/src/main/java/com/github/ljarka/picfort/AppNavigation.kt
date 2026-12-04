@@ -30,6 +30,10 @@ sealed interface Screen {
     @Serializable
     object Albums : Screen
 
+    /** Dedicated Videos screen: Instagram-style feed & TikTok-style vertical pager (T-121). */
+    @Serializable
+    object Videos : Screen
+
     /** [tagId]/[tagLabel]: opened from a tag in a photo's Details, filtered by it (T-100). */
     @Serializable
     data class Search(val tagId: String? = null, val tagLabel: String? = null) : Screen

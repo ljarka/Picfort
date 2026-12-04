@@ -32,12 +32,13 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 | `memories/MemoriesModel.kt`, `MemoriesViewModel.kt`, `MemoriesScreen.kt` | Immich memories (`GET /api/memories`): sections Today/Saved/Earlier (`memorySections`), cover + thumbnails, viewer list `memory:<id>` (T-096) |
 | `cleanup/PhotoInsightsClient.kt`, `CleanupViewModel.kt`, `CleanupScreen.kt` | Photo cleanup screen (Low quality, Documents, Sensitive = AI `is_sensitive` (T-118), Similar bursts, Large files >= 10 MB from synced EXIF size) backed by `/photo-insights/*` & Room; trashing also deletes local phone copies via MediaStore (ADR 0019, T-089) and forgets insights in one `POST /photo-insights/delete-batch` (`deleteRecords`, T-109) |
 | `trash/TrashViewModel.kt`, `TrashScreen.kt` | Immich trash screen: list trashed assets, full-screen viewer, restore selected/all, delete permanently/empty trash |
+| `videos/*` | Dedicated Videos screen (T-121, ADR 0022): `VideosFeedScreen` (Instagram-style muted auto-play feed), `VideoReelScreen` (TikTok-style `VerticalPager` with sound & landscape rotation), `VideosViewModel`, `VideosModel`, `FeedVideoPlayer` |
 | `contract/ImmichV3ContractTest.kt` | Real Immich 3.3 responses (`test/resources/immich-v3/`) read with the app's DTOs; refresh on a new major (T-062) |
 | `ui/timeline/TimelineScreenshotTest.kt` | Paparazzi snapshots: timeline layouts, empty state, album, search, details, family carousel |
 
 ## Public Contract / Navigation Entry Points
 
-- `TimelineScreen(onImageClick, onSearchClick, onAlbumsClick, onSettingsClick, onPersonAssetClick, onEditMember, onOpenFamily, scrollToDate)`; `onOpenFamily` = the "+ Family" circle
+- `TimelineScreen(onImageClick, onSearchClick, onAlbumsClick, onVideosClick, onSettingsClick, onPersonAssetClick, onEditMember, onOpenFamily, scrollToDate)`; `onOpenFamily` = the "+ Family" circle
   at the end of the carousel; `onEditMember`/`onOpenFamily` null without a Picfort server (no way into Family settings); `scrollToDate` (T-056) scrolls once to `TimelineLayout.rowIndexOf(day)`
   (newest photo of the day, or its month header; flag kept in `rememberSaveable`)
 - `ImageDetailsScreen(sharedTransitionScope, animatedVisibilityScope, onDismissRequest, assetId, assetType, imageIndex, frameSettingsDialog)`
@@ -47,6 +48,7 @@ Immich photo timeline, gallery, full-screen viewer, collections, and media sync 
 - `SearchScreen(onBack, onAssetClick)`
 - `MemoriesScreen(onBack, onAssetClick)` (T-096), opened from the Wall via `:app`
 - `TrashScreen(onBack, onAssetClick)`, opened from Settings quick-actions bar via `:app`
+- `VideosScreen(onBack)`, opened from the Videos icon in `TimelineAppBar` via `:app` (T-121)
 
 ## Dependencies & Boundaries
 

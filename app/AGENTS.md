@@ -35,6 +35,8 @@ Thin Android application shell, navigation root, and Hilt root assembler.
   and `EXTRA_OPEN_SCHOOL_JOURNAL` in `MainActivity` are the only `:app` lines for it; keep them together so removal stays a short list.
 - `Screen.Timeline(date)`: a birthday's year opens Photos on that day on top of the event (Back returns
   to it); a tab switch from there pops it without `saveState`, so it never ends up in another tab's stack (T-056).
+- `Screen.Videos`: the Photos app bar's Videos icon opens `VideosScreen` from `:feature:timeline`
+  (feed → full-screen pager inside that screen, T-121).
 
 ## Verification
 

@@ -77,6 +77,7 @@ import com.github.ljarka.picfort.ui.timeline.ImageDetailsRoute
 import com.github.ljarka.picfort.ui.timeline.TimelineScreen
 import com.github.ljarka.picfort.ui.timeline.TimelineSettingsScreen
 import com.github.ljarka.picfort.ui.wall.FamilyWallScreen
+import com.github.ljarka.picfort.videos.VideosScreen
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.LocalDate
 import javax.inject.Inject
@@ -338,6 +339,7 @@ class MainActivity : ComponentActivity() {
                                                     onSettingsClick = openSettings,
                                                     onSearchClick = { navController.navigate(Screen.Search()) },
                                                     onAlbumsClick = { navController.navigate(Screen.Albums) },
+                                                    onVideosClick = { navController.navigate(Screen.Videos) },
                                                     scrollToTop = photosScrollToTop,
                                                     onPersonAssetClick = { asset, index, source ->
                                                         navController.navigate(
@@ -389,6 +391,9 @@ class MainActivity : ComponentActivity() {
                                                 },
                                                 onAssetClick = openFromCollection,
                                             )
+                                        }
+                                        composable<Screen.Videos> {
+                                            VideosScreen(onBack = { navController.popBackStack() })
                                         }
                                         composable<AlbumRoute> {
                                             AlbumScreen(onBack = {

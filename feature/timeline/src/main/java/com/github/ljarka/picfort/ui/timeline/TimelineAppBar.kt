@@ -24,6 +24,7 @@ fun TimelineAppBar(
     onSettingsClick: () -> Unit,
     onSearchClick: () -> Unit,
     onAlbumsClick: () -> Unit,
+    onVideosClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     /** Over a photo backdrop (T-107): let it show through. */
     transparent: Boolean = false,
@@ -44,6 +45,9 @@ fun TimelineAppBar(
         actions = {
             IconButton(onClick = onSearchClick) {
                 Icon(Icons.Default.Search, contentDescription = "Search")
+            }
+            IconButton(onClick = onVideosClick) {
+                Icon(ImageVector.vectorResource(R.drawable.ic_video_library), contentDescription = "Videos")
             }
             IconButton(onClick = onAlbumsClick) {
                 Icon(ImageVector.vectorResource(R.drawable.ic_album), contentDescription = "Albums")

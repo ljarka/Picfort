@@ -1,0 +1,444 @@
+package com.github.ljarka.picfort.videos
+
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import coil3.compose.AsyncImage
+import com.github.ljarka.picfort.core.ui.R
+import com.github.ljarka.picfort.ui.image.AssetDetailsSheet
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+private const val FEED_SETTLE_DELAY_MS = 120L
+
+@Composable
+fun VideosScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val viewModel: VideosViewModel = hiltViewModel()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val details by viewModel.details.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    var detailsTarget by remember { mutableStateOf<VideoItem?>(null) }
+    var confirmTrashTarget by remember { mutableStateOf<VideoItem?>(null) }
+
+    val localTrashLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        viewModel.onLocalTrashResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is VideosEvent.Message -> snackbarHostState.showSnackbar(event.text)
+
+                is VideosEvent.Share -> context.startActivity(event.intent)
+
+                is VideosEvent.ConfirmLocalTrash -> localTrashLauncher.launch(
+                    IntentSenderRequest.Builder(event.request).build(),
+                )
+            }
+        }
+    }
+
+    val activeReel = state.activeReel
+    if (activeReel != null && state.videos.isNotEmpty()) {
+        BackHandler { viewModel.closeReel(activeReel.index) }
+        VideoReelScreen(
+            videos = state.videos,
+            initialState = activeReel,
+            okHttpClient = viewModel.okHttpClient,
+            canTrash = viewModel::canTrash,
+            snackbarHostState = snackbarHostState,
+            onPlaybackChanged = viewModel::updateReelPlayback,
+            onBack = viewModel::closeReel,
+            onShare = viewModel::share,
+            onDetails = { video ->
+                detailsTarget = video
+                viewModel.loadDetails(video)
+            },
+            onTrashRequest = { video -> confirmTrashTarget = video },
+            modifier = modifier,
+        )
+    } else {
+        VideosFeedScreen(
+            state = state,
+            okHttpClient = viewModel.okHttpClient,
+            snackbarHostState = snackbarHostState,
+            onBack = onBack,
+            onToggleMute = viewModel::toggleFeedMute,
+            onOpenReel = viewModel::openReel,
+            onFeedScrolledToTarget = viewModel::onFeedScrolledToTarget,
+            modifier = modifier,
+        )
+    }
+
+    if (detailsTarget != null) {
+        AssetDetailsSheet(
+            state = details,
+            onDismiss = { detailsTarget = null },
+        )
+    }
+
+    confirmTrashTarget?.let { video ->
+        AlertDialog(
+            onDismissRequest = { confirmTrashTarget = null },
+            title = { Text("Move video to trash?") },
+            text = { Text("You can restore it later from Trash.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmTrashTarget = null
+                        viewModel.trash(video)
+                    },
+                ) { Text("Move to trash") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmTrashTarget = null }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun VideosFeedScreen(
+    state: VideosUiState,
+    okHttpClient: okhttp3.OkHttpClient,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit,
+    onToggleMute: () -> Unit,
+    onOpenReel: (index: Int, positionMs: Long) -> Unit,
+    onFeedScrolledToTarget: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val player = rememberManagedExoPlayer(okHttpClient)
+    var activeIndex by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(state.scrollFeedToIndex, state.videos.size) {
+        val target = state.scrollFeedToIndex ?: return@LaunchedEffect
+        if (target in state.videos.indices) {
+            listState.scrollToItem(target)
+        }
+        onFeedScrolledToTarget()
+    }
+
+    LaunchedEffect(listState, state.videos.size) {
+        if (state.videos.isEmpty()) {
+            activeIndex = null
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val layout = listState.layoutInfo
+            val visible = layout.visibleItemsInfo.map {
+                VisibleFeedItem(index = it.index, offset = it.offset, size = it.size)
+            }
+            pickActiveFeedVideoIndex(visible, layout.viewportStartOffset, layout.viewportEndOffset)
+        }.distinctUntilChanged().collectLatest { candidate ->
+            if (activeIndex != null && candidate != null) delay(FEED_SETTLE_DELAY_MS)
+            activeIndex = candidate
+        }
+    }
+
+    val activeVideo = activeIndex?.let { state.videos.getOrNull(it) }
+    LaunchedEffect(activeVideo?.videoUrl, state.feedMuted) {
+        if (activeVideo != null) {
+            player.playUrl(activeVideo.videoUrl, play = true, muted = state.feedMuted)
+        } else {
+            player.pause()
+        }
+    }
+
+    VideosFeedContent(
+        isLoading = state.isLoading,
+        videos = state.videos,
+        activeIndex = activeIndex,
+        muted = state.feedMuted,
+        listState = listState,
+        snackbarHostState = snackbarHostState,
+        onBack = onBack,
+        onToggleMute = onToggleMute,
+        onVideoClick = { index ->
+            val positionMs = if (index == activeIndex) player.currentPosition.coerceAtLeast(0L) else 0L
+            onOpenReel(index, positionMs)
+        },
+        videoSurface = { video ->
+            VideoPlayerSurface(
+                player = player,
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                modifier = Modifier.fillMaxSize(),
+            )
+        },
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun VideosFeedContent(
+    isLoading: Boolean,
+    videos: List<VideoItem>,
+    activeIndex: Int?,
+    muted: Boolean,
+    listState: LazyListState = rememberLazyListState(),
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onBack: () -> Unit = {},
+    onToggleMute: () -> Unit = {},
+    onVideoClick: (Int) -> Unit = {},
+    videoSurface: (@Composable (VideoItem) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Videos") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        when {
+            isLoading -> {
+                Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            videos.isEmpty() -> {
+                VideosEmptyState(Modifier.fillMaxSize().padding(innerPadding))
+            }
+
+            else -> {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    itemsIndexed(videos, key = { _, item -> item.key }) { index, video ->
+                        VideoFeedCard(
+                            video = video,
+                            isPlaying = index == activeIndex,
+                            muted = muted,
+                            onToggleMute = onToggleMute,
+                            onClick = { onVideoClick(index) },
+                            videoSurface = if (index == activeIndex) videoSurface else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VideoFeedCard(
+    video: VideoItem,
+    isPlaying: Boolean,
+    muted: Boolean,
+    onToggleMute: () -> Unit,
+    onClick: () -> Unit,
+    videoSurface: (@Composable (VideoItem) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = formatVideoDate(video.dateTaken),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (video.isPartner) {
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_status_partner),
+                    contentDescription = "Partner's video",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(video.feedAspectRatio)
+                .background(Color.Black)
+                .clickable(onClick = onClick),
+        ) {
+            AsyncImage(
+                model = video.previewUrl,
+                contentDescription = "Video thumbnail",
+                contentScale = if (video.isLandscape) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            if (isPlaying && videoSurface != null) {
+                videoSurface(video)
+            } else if (!isPlaying) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Play video",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+            }
+
+            // Duration pill in top-right when playing
+            formatVideoDuration(video.durationMs)?.let { duration ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp),
+                ) {
+                    Text(
+                        text = duration,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+
+            // Mute/unmute button in bottom-right (Instagram-style)
+            IconButton(
+                onClick = onToggleMute,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.6f)),
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(
+                        if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up,
+                    ),
+                    contentDescription = if (muted) "Unmute" else "Mute",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        if (!video.description.isNullOrBlank()) {
+            Text(
+                text = video.description,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideosEmptyState(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_video_library),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(56.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "No videos yet",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Videos from Immich and your phone will appear here.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
