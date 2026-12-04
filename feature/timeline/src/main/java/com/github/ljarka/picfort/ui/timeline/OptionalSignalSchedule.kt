@@ -12,6 +12,9 @@ internal enum class OptionalSignal(val key: String, val intervalMs: Long) {
     Documents("documents", 24L * 60 * 60 * 1000),
     Best("best", 6L * 60 * 60 * 1000),
     AiLabels("ai_labels", 30L * 60 * 1000),
+
+    /** One-time EXIF backfill for videos (T-128); the interval is effectively forever. */
+    VideoExif("video_exif", 10L * 365 * 24 * 60 * 60 * 1000),
 }
 
 /** The few values [OptionalSignalSchedule] keeps; SharedPreferences in the app, a map in tests. */

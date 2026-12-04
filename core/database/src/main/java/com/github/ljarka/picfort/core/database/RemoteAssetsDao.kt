@@ -100,6 +100,10 @@ interface RemoteAssetsDao {
     @Query("SELECT COUNT(*) FROM remote_assets")
     suspend fun countAll(): Int
 
+    /** Non-deleted remote video ids, for the one-time EXIF backfill over REST (T-128). */
+    @Query("SELECT id FROM remote_assets WHERE isVideo = 1 AND deletedAt IS NULL")
+    suspend fun videoIds(): List<String>
+
     @Upsert
     suspend fun upsertExifs(exifs: List<RemoteAssetExifEntity>)
 

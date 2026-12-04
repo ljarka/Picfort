@@ -280,6 +280,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-125](tasks/T-125-best-videos-llm.md) | Best videos: LLM scores quality & interest, `ai/best/video` tag, Best filter on the Videos screen | `draft` |
 | [T-126](tasks/T-126-videos-two-cards-per-screen.md) | Videos feed: each card reserves half the viewport — two videos per screen, location & description under the video | `done` |
 | [T-127](tasks/T-127-videos-date-under-video.md) | Videos feed: date under the video, location flush right on its line, hairline progress bar on the card | `done` |
+| [T-128](tasks/T-128-video-exif-backfill.md) | Bug: older videos show no location/description on the feed — Immich checkpoints EXIF; one-time REST backfill | `in-progress` |
 
 ---
 

@@ -10,8 +10,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 internal val MIGRATION_23_24 = object : Migration(23, 24) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        // T-088: camera EXIF and OCR document caches. Rows arrive with the next sync stream
-        // (AssetExifsV1 has no checkpoint yet) and the next OCR refresh.
+        // T-088: camera EXIF and OCR document caches. New/changed EXIF arrives with the sync
+        // stream (it is checkpointed); rows synced before these columns existed are backfilled
+        // over REST (T-128). Documents refill on the next OCR refresh.
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `remote_asset_exif` " +
                 "(`assetId` TEXT NOT NULL, `hasCameraExif` INTEGER NOT NULL, PRIMARY KEY(`assetId`))",
@@ -53,8 +54,9 @@ internal val MIGRATION_27_28 = object : Migration(27, 28) {
 
 internal val MIGRATION_28_29 = object : Migration(28, 29) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        // T-124: place names for the Videos feed, filled by the next sync stream (AssetExifsV1
-        // has no checkpoint yet). Descriptions live only in Immich now, so the insights cache
+        // T-124: place names for the Videos feed. EXIF is checkpointed in Immich's sync stream,
+        // so old rows never re-send: the T-128 backfill fetches them over REST once per login.
+        // Descriptions live only in Immich now, so the insights cache
         // loses its summary/description copies; transcripts refill on the next Videos visit.
         db.execSQL("ALTER TABLE `remote_asset_exif` ADD COLUMN `city` TEXT")
         db.execSQL("ALTER TABLE `remote_asset_exif` ADD COLUMN `state` TEXT")

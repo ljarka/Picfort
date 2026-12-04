@@ -2,6 +2,8 @@ package com.github.ljarka.picfort.ui.timeline
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.github.ljarka.picfort.assets.AssetsService
+import com.github.ljarka.picfort.assets.ExifInfo
 import com.github.ljarka.picfort.cleanup.PhotoInsightsClient
 import com.github.ljarka.picfort.collections.CollectionsService
 import com.github.ljarka.picfort.collections.MetadataSearchRequest
@@ -10,6 +12,7 @@ import com.github.ljarka.picfort.core.database.AiLabelEntity
 import com.github.ljarka.picfort.core.database.ImagesDatabase
 import com.github.ljarka.picfort.core.database.LargeRemoteAsset
 import com.github.ljarka.picfort.core.database.RemoteAssetEntity
+import com.github.ljarka.picfort.core.database.RemoteAssetExifEntity
 import com.github.ljarka.picfort.core.database.RemoteBestEntity
 import com.github.ljarka.picfort.core.database.RemoteDocumentEntity
 import com.github.ljarka.picfort.core.network.AccessTokenStore
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import retrofit2.HttpException
 
 private val DOCUMENT_OCR_TERMS = listOf("PARAGON", "NIP", "FAKTURA", "SUMA PLN", "VAT", "UMOWA", "PESEL")
 private const val SIGNAL_PREFS = "timeline_signals"
@@ -52,6 +56,7 @@ class SyncTimelineSource @Inject constructor(
     private val database: ImagesDatabase,
     private val collections: Provider<CollectionsService>,
     private val photoInsights: Provider<PhotoInsightsClient>,
+    private val assets: Provider<AssetsService>,
     private val serverUrlStore: ServerUrlStore,
     private val accessTokenStore: AccessTokenStore,
 ) {
@@ -95,6 +100,11 @@ class SyncTimelineSource @Inject constructor(
                     if (refreshAiLabelsQuietly(owner)) schedule.markFetched(OptionalSignal.AiLabels, owner)
                 }
             }
+            if (schedule.isDue(OptionalSignal.VideoExif, owner)) {
+                launch {
+                    if (refreshVideoExifQuietly()) schedule.markFetched(OptionalSignal.VideoExif, owner)
+                }
+            }
         }
         return result.wasReset || result.lines > 1 // a stream with no changes is just SyncCompleteV1
     }
@@ -125,6 +135,37 @@ class SyncTimelineSource @Inject constructor(
             // Optional signal: keep whatever was cached previously.
             return false
         }
+    }
+
+    /**
+     * One-time backfill of video EXIF (place names, description) over REST (T-128): Immich
+     * checkpoints `AssetExifV1`, so rows synced before the place columns existed are never
+     * re-sent by the stream. New and changed EXIF still arrives with the sync; a network failure
+     * leaves the signal due so the next sync retries. Gone/forbidden assets are skipped.
+     */
+    private suspend fun refreshVideoExifQuietly(): Boolean = try {
+        val service = assets.get()
+        val ids = dao.videoIds()
+        val limit = Semaphore(4)
+        val exifs = coroutineScope {
+            ids.map { id ->
+                async {
+                    limit.withPermit {
+                        try {
+                            videoExifOf(id, service.getAssetInfo(id).exifInfo)
+                        } catch (e: HttpException) {
+                            if (e.code() == 404 || e.code() == 403) null else throw e
+                        }
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (exifs.isNotEmpty()) dao.upsertExifs(exifs)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     /**
@@ -228,4 +269,18 @@ class SyncTimelineSource @Inject constructor(
         val userId = dao.syncState()?.userId?.takeIf { it.isNotBlank() } ?: return emptyList()
         return dao.largeAssets(userId, minBytes, limit)
     }
+}
+
+/** EXIF row for the T-128 backfill from a live `GET /api/assets/{id}`; null without EXIF. */
+internal fun videoExifOf(assetId: String, exif: ExifInfo?): RemoteAssetExifEntity? {
+    if (exif == null) return null
+    return RemoteAssetExifEntity(
+        assetId = assetId,
+        hasCameraExif = !exif.make.isNullOrBlank() || !exif.model.isNullOrBlank(),
+        fileSizeInByte = exif.fileSizeInByte,
+        description = exif.description?.trim()?.ifEmpty { null },
+        city = exif.city?.trim()?.ifEmpty { null },
+        state = exif.state?.trim()?.ifEmpty { null },
+        country = exif.country?.trim()?.ifEmpty { null },
+    )
 }

@@ -9,7 +9,7 @@ Room database, entities and DAOs for local caching and offline storage.
 |---|---|---|---|
 | `users` | `UserEntity` | cache | Immich sync stream / users API |
 | `remote_assets` | `RemoteAssetEntity` | cache | Immich sync stream |
-| `remote_asset_exif` | `RemoteAssetExifEntity` | cache | Immich sync stream (`AssetExifV1`: `hasCameraExif`, `fileSizeInByte`, `description`, T-123; `city`/`state`/`country`, T-124) |
+| `remote_asset_exif` | `RemoteAssetExifEntity` | cache | Immich sync stream (`AssetExifV1`: `hasCameraExif`, `fileSizeInByte`, `description`, T-123; `city`/`state`/`country`, T-124); EXIF is checkpointed, so pre-upgrade rows arrive via the one-time REST backfill (T-128) |
 | `remote_documents` | `RemoteDocumentEntity` | cache | Immich metadata OCR search (T-088) |
 | `remote_best` | `RemoteBestEntity` | cache | Immich `ai/best/frame-worthy` tag search (T-094) |
 | `ai_labels` | `AiLabelEntity` | cache | Picfort server `/photo-insights/labels` (T-102, T-099) |
