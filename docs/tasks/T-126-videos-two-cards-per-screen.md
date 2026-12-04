@@ -1,6 +1,6 @@
 # T-126 — Videos feed: two cards per screen, reserved space per video
 
-**Status:** in-progress  
+**Status:** done (143a980)  
 **Component:** Android (`:feature:timeline`)  
 **Origin:** owner feedback (2026-12-04) on v0.9.54: each video must reserve more space — only two
 videos on screen at once, with the location and description under the video  
