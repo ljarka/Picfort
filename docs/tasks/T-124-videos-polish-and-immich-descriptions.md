@@ -1,6 +1,6 @@
 # T-124 — Videos: feed polish, and descriptions only in Immich
 
-**Status:** in-progress  
+**Status:** done (4c2f48c)  
 **Component:** Android (`:feature:timeline`, `:core:database`, `:core:ui`), Picfort server (`video_ai.py`)  
 **Origin:** owner request (2026-12-04), while using the Videos screen (T-121/T-123)  
 **Depends on:** T-121 (Videos feed), T-122 (video AI), T-123 (insights cache)
