@@ -28,3 +28,4 @@ Each file in this directory documents one major technical decision.
 | [0021](0021-crash-reports-to-own-server.md) | Crash reports to the family's own server, without exception messages (proposed) |
 | [0022](0022-video-ai-whisper-and-feed.md) | Dedicated Videos feed (Instagram/TikTok) & optional local speech-to-text + Ollama video AI (proposed) |
 | [0023](0023-video-descriptions-only-in-immich.md) | Video descriptions live only in Immich; `video_ai.db` keeps transcripts (amends 0022) |
+| [0024](0024-one-ollama-slot.md) | One Ollama slot: photo AI and video AI staggered starts + shared batch lock |

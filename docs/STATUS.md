@@ -282,6 +282,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-127](tasks/T-127-videos-date-under-video.md) | Videos feed: date under the video, location flush right on its line, hairline progress bar on the card | `done` |
 | [T-128](tasks/T-128-video-exif-backfill.md) | Bug: older videos show no location/description on the feed — Immich checkpoints EXIF; one-time REST backfill | `in-progress` |
 | [T-129](tasks/T-129-videos-portrait-taller.md) | Videos feed: portrait cards reserve 3/4 of the viewport, landscape half — vertical videos get more space | `done` |
+| [T-130](tasks/T-130-one-ollama-slot.md) | One Ollama slot: video AI starts 15 min after photo AI; shared lock — never two batches at once (ADR 0024) | `done` |
 
 ---
 
@@ -321,3 +322,4 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [0021](decisions/0021-crash-reports-to-own-server.md) | Crash reports to the family's own server, without exception messages |
 | [0022](decisions/0022-video-ai-whisper-and-feed.md) | Dedicated Videos feed (Instagram/TikTok) & optional local speech-to-text + Ollama video AI |
 | [0023](decisions/0023-video-descriptions-only-in-immich.md) | Video descriptions live only in Immich; `video_ai.db` keeps transcripts (amends 0022) |
+| [0024](decisions/0024-one-ollama-slot.md) | One Ollama slot: photo AI and video AI staggered starts + shared batch lock |
