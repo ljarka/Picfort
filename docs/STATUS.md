@@ -279,6 +279,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-124](tasks/T-124-videos-polish-and-immich-descriptions.md) | Videos: location & description on feed cards, top-first auto-play, dimmed inactive cards, blurred backdrops, hairline progress, no Share; descriptions only in Immich | `done` |
 | [T-125](tasks/T-125-best-videos-llm.md) | Best videos: LLM scores quality & interest, `ai/best/video` tag, Best filter on the Videos screen | `draft` |
 | [T-126](tasks/T-126-videos-two-cards-per-screen.md) | Videos feed: each card reserves half the viewport — two videos per screen, location & description under the video | `done` |
+| [T-127](tasks/T-127-videos-date-under-video.md) | Videos feed: date under the video, location flush right on the same line | `in-progress` |
 
 ---
 

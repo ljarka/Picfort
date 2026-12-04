@@ -378,29 +378,8 @@ internal fun VideoFeedCard(
     modifier: Modifier = Modifier,
 ) {
     // The slot reserves half the viewport (two cards per screen); the video takes what the
-    // header and the text below leave. An expanded transcript may grow the card (T-126).
+    // text below leaves. An expanded transcript may grow the card (T-126).
     Column(modifier = modifier.fillMaxWidth().heightIn(min = slotHeight)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = formatVideoDate(video.dateTaken),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            if (video.isPartner) {
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_status_partner),
-                    contentDescription = "Partner's video",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -486,13 +465,14 @@ internal fun VideoFeedCard(
     }
 }
 
-/** Location, title, description (tap for all of it) and the transcript pill under a feed card (T-123/T-124). */
+/** Date, location, title, description (tap for all of it) and the transcript pill under a feed card (T-123/T-124/T-127). */
 @Composable
 private fun VideoCardText(video: VideoItem) {
     var expanded by rememberSaveable(video.key) { mutableStateOf(false) }
     var showTranscript by rememberSaveable(video.key) { mutableStateOf(false) }
-    if (video.summary == null && video.description.isNullOrBlank() && !video.hasTranscript &&
-        video.location == null
+    val date = formatVideoDate(video.dateTaken)
+    if (date.isEmpty() && video.summary == null && video.description.isNullOrBlank() &&
+        !video.hasTranscript && video.location == null
     ) {
         return
     }
@@ -500,24 +480,46 @@ private fun VideoCardText(video: VideoItem) {
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        video.location?.let { location ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = date,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (video.isPartner) {
+                Spacer(Modifier.width(8.dp))
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_location),
-                    contentDescription = null,
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_status_partner),
+                    contentDescription = "Partner's video",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(16.dp),
                 )
-                Text(
-                    text = location,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            }
+            // Location shares the date's line, flush right (T-127); long names ellipsize.
+            video.location?.let { location ->
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_location),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = location,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
             }
         }
         video.summary?.let { summary ->
