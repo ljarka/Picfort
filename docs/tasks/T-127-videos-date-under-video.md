@@ -1,6 +1,6 @@
 # T-127 — Videos feed: date under the video, location flush right, hairline progress on the card
 
-**Status:** done (dd2c228)  
+**Status:** done (a1579a3)  
 **Component:** Android (`:feature:timeline`)  
 **Origin:** owner feedback (2026-12-04) on the T-126 feed layout  
 **Depends on:** T-126 (reserved card slot), T-124 (location line, reel scrubber)
