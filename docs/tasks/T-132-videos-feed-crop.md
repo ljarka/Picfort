@@ -1,6 +1,6 @@
 # T-132 — Videos feed: crop the playing video to the card, no letterbox bars
 
-**Status:** in-progress  
+**Status:** done (d84f541)  
 **Component:** Android (`:feature:timeline`)  
 **Origin:** owner feedback (2026-12-05): blurred bars above/below a landscape video in its
 reserved card look wrong; crop the video to fit the card instead  
