@@ -268,6 +268,17 @@ Follow-up items from the 2026-11-28 review of T-088..T-107 and earlier server/An
 
 ---
 
+### Phase 13 — Dedicated Videos & Video AI
+Video-first browsing from the Photos tab (Instagram-style auto-play feed → TikTok-style vertical pager) with optional server-side Whisper transcription and Ollama descriptions ([ADR 0022](decisions/0022-video-ai-whisper-and-feed.md)).
+
+| Task | Description | Status |
+|------|-------------|--------|
+| [T-121](tasks/T-121-videos-feed-and-reels-android.md) | Videos screen (Android): icon next to Albums, Instagram-style muted auto-play feed & TikTok-style full-screen vertical pager with sound | `done` |
+| [T-122](tasks/T-122-video-ai-whisper-server.md) | Video AI worker (`picfort-server`): `ffmpeg` extraction, local Whisper (whisper.cpp on the host) transcription & optional Ollama descriptions (`video_ai.db`) | `ready` |
+| [T-123](tasks/T-123-video-transcripts-and-captions-android.md) | Videos screen (Android): Room cache for `/video-insights/*`, AI descriptions, tap-to-seek transcript sheet & live CC captions | `ready` |
+
+---
+
 ## Task statuses
 
 - `draft` — idea captured, not yet designed
@@ -302,3 +313,4 @@ Follow-up items from the 2026-11-28 review of T-088..T-107 and earlier server/An
 | [0019](decisions/0019-ollama-photo-insights.md) | Optional server-side Ollama photo insights, `ai/*` Immich tags & Clean up screen |
 | [0020](decisions/0020-member-immich-keys-for-photo-ai.md) | Family members' own Immich API keys for the photo AI, added from the app |
 | [0021](decisions/0021-crash-reports-to-own-server.md) | Crash reports to the family's own server, without exception messages |
+| [0022](decisions/0022-video-ai-whisper-and-feed.md) | Dedicated Videos feed (Instagram/TikTok) & optional server-side Whisper + Ollama video AI |
