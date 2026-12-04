@@ -52,6 +52,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,6 +85,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val FEED_SETTLE_DELAY_MS = 120L
+
+/** How often the feed reads the playing card's position for its progress bar (T-127). */
+private const val FEED_PROGRESS_POLL_MS = 250L
 
 /** Blur of the thumbnail behind a playing FIT video (no-op below Android 12; the small decode stays soft). */
 private val FEED_BACKDROP_BLUR = 24.dp
@@ -237,6 +241,22 @@ private fun VideosFeedScreen(
         }
     }
 
+    // Progress of the playing card, for the hairline bar under its date/location (T-127).
+    var feedPositionMs by remember { mutableLongStateOf(0L) }
+    var feedDurationMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(player, activeVideo?.key) {
+        while (true) {
+            feedPositionMs = player.currentPosition.coerceAtLeast(0L)
+            feedDurationMs = player.duration.takeIf { it > 0L } ?: (activeVideo?.durationMs ?: 0L)
+            delay(FEED_PROGRESS_POLL_MS)
+        }
+    }
+    val feedFraction = if (feedDurationMs > 0L) {
+        (feedPositionMs.toFloat() / feedDurationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
     VideosFeedContent(
         isLoading = state.isLoading,
         videos = state.videos,
@@ -251,6 +271,10 @@ private fun VideosFeedScreen(
         onVideoClick = { index ->
             val positionMs = if (index == activeIndex) player.currentPosition.coerceAtLeast(0L) else 0L
             onOpenReel(index, positionMs)
+        },
+        activeFraction = feedFraction,
+        onSeekActive = { fraction ->
+            if (feedDurationMs > 0L) player.seekTo((fraction * feedDurationMs).toLong())
         },
         videoSurface = { video ->
             VideoPlayerSurface(
@@ -277,6 +301,8 @@ internal fun VideosFeedContent(
     onBack: () -> Unit = {},
     onToggleMute: () -> Unit = {},
     onVideoClick: (Int) -> Unit = {},
+    activeFraction: Float = 0f,
+    onSeekActive: (Float) -> Unit = {},
     videoSurface: (@Composable (VideoItem) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -357,6 +383,8 @@ internal fun VideosFeedContent(
                                 onClick = { onVideoClick(index) },
                                 videoSurface = if (index == activeIndex) videoSurface else null,
                                 slotHeight = slotHeight,
+                                progressFraction = if (index == activeIndex) activeFraction else 0f,
+                                onSeekFraction = if (index == activeIndex) onSeekActive else { _ -> },
                             )
                         }
                     }
@@ -375,6 +403,8 @@ internal fun VideoFeedCard(
     onClick: () -> Unit,
     videoSurface: (@Composable (VideoItem) -> Unit)?,
     slotHeight: Dp,
+    progressFraction: Float = 0f,
+    onSeekFraction: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // The slot reserves half the viewport (two cards per screen); the video takes what the
@@ -461,13 +491,13 @@ internal fun VideoFeedCard(
             }
         }
 
-        VideoCardText(video)
+        VideoCardText(video, progressFraction, onSeekFraction)
     }
 }
 
-/** Date, location, title, description (tap for all of it) and the transcript pill under a feed card (T-123/T-124/T-127). */
+/** Date + location, progress bar, title, description (tap for all of it) and the transcript pill under a feed card (T-123/T-124/T-127). */
 @Composable
-private fun VideoCardText(video: VideoItem) {
+private fun VideoCardText(video: VideoItem, progressFraction: Float = 0f, onSeekFraction: (Float) -> Unit = {}) {
     var expanded by rememberSaveable(video.key) { mutableStateOf(false) }
     var showTranscript by rememberSaveable(video.key) { mutableStateOf(false) }
     val date = formatVideoDate(video.dateTaken)
@@ -522,6 +552,14 @@ private fun VideoCardText(video: VideoItem) {
                 }
             }
         }
+        // Hairline progress like the reel's, under the date/location line (T-127).
+        VideoScrubber(
+            fraction = progressFraction,
+            onSeekFraction = onSeekFraction,
+            activeColor = MaterialTheme.colorScheme.primary,
+            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+            modifier = Modifier.fillMaxWidth(),
+        )
         video.summary?.let { summary ->
             Text(
                 text = summary,

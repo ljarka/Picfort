@@ -2,11 +2,24 @@ package com.github.ljarka.picfort.videos
 
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -77,6 +90,67 @@ internal fun ExoPlayer.playUrl(url: String, startPositionMs: Long = 0L, play: Bo
         seekTo(startPositionMs)
     }
     playWhenReady = play
+}
+
+/**
+ * A hairline progress bar (T-124): drag or tap to seek; the small thumb shows only while
+ * dragging. No time labels — the bar stays symbolic. Shared by the reel and the feed cards
+ * (T-127); colors come from the caller (white on the reel's black, theme roles on a card).
+ */
+@Composable
+internal fun VideoScrubber(
+    fraction: Float,
+    onSeekFraction: (Float) -> Unit,
+    activeColor: Color,
+    inactiveColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    var dragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableStateOf(0f) }
+    val shown = (if (dragging) dragFraction else fraction).coerceIn(0f, 1f)
+    Canvas(
+        modifier = modifier
+            .height(16.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onSeekFraction((offset.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        dragging = true
+                        dragFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                        onSeekFraction(dragFraction)
+                    },
+                    onDragEnd = { dragging = false },
+                    onDragCancel = { dragging = false },
+                ) { change, _ ->
+                    change.consume()
+                    dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                    onSeekFraction(dragFraction)
+                }
+            },
+    ) {
+        val trackHeight = 2.dp.toPx()
+        val top = (size.height - trackHeight) / 2f
+        val corner = CornerRadius(trackHeight / 2f)
+        drawRoundRect(
+            color = inactiveColor,
+            topLeft = Offset(0f, top),
+            size = Size(size.width, trackHeight),
+            cornerRadius = corner,
+        )
+        drawRoundRect(
+            color = activeColor,
+            topLeft = Offset(0f, top),
+            size = Size(size.width * shown, trackHeight),
+            cornerRadius = corner,
+        )
+        if (dragging) {
+            drawCircle(activeColor, radius = 5.dp.toPx(), center = Offset(size.width * shown, size.height / 2f))
+        }
+    }
 }
 
 /**

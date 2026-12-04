@@ -5,11 +5,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,13 +54,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -486,67 +479,14 @@ internal fun VideoReelOverlay(
 
             if (durationMs > 0L) {
                 val fraction = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                ReelScrubber(
+                VideoScrubber(
                     fraction = fraction,
                     onSeekFraction = { value -> onSeek((value * durationMs).toLong()) },
+                    activeColor = Color.White,
+                    inactiveColor = Color.White.copy(alpha = 0.3f),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        }
-    }
-}
-
-/**
- * A hairline progress bar (T-124): drag or tap to seek; the small thumb shows only while
- * dragging. No time labels — the bar stays symbolic.
- */
-@Composable
-private fun ReelScrubber(fraction: Float, onSeekFraction: (Float) -> Unit, modifier: Modifier = Modifier) {
-    var dragging by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableStateOf(0f) }
-    val shown = (if (dragging) dragFraction else fraction).coerceIn(0f, 1f)
-    val inactiveColor = Color.White.copy(alpha = 0.3f)
-    Canvas(
-        modifier = modifier
-            .height(16.dp)
-            .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    onSeekFraction((offset.x / size.width).coerceIn(0f, 1f))
-                }
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        dragging = true
-                        dragFraction = (offset.x / size.width).coerceIn(0f, 1f)
-                        onSeekFraction(dragFraction)
-                    },
-                    onDragEnd = { dragging = false },
-                    onDragCancel = { dragging = false },
-                ) { change, _ ->
-                    change.consume()
-                    dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
-                    onSeekFraction(dragFraction)
-                }
-            },
-    ) {
-        val trackHeight = 2.dp.toPx()
-        val top = (size.height - trackHeight) / 2f
-        val corner = CornerRadius(trackHeight / 2f)
-        drawRoundRect(
-            color = inactiveColor,
-            topLeft = Offset(0f, top),
-            size = Size(size.width, trackHeight),
-            cornerRadius = corner,
-        )
-        drawRoundRect(
-            color = Color.White,
-            topLeft = Offset(0f, top),
-            size = Size(size.width * shown, trackHeight),
-            cornerRadius = corner,
-        )
-        if (dragging) {
-            drawCircle(Color.White, radius = 5.dp.toPx(), center = Offset(size.width * shown, size.height / 2f))
         }
     }
 }
