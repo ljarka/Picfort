@@ -306,10 +306,14 @@ private val CLEANUP_TAG_LABELS = mapOf(
 /** Name of the Immich API key the app creates for the photo AI (T-104); shown in Immich's settings. */
 const val PHOTO_AI_KEY_NAME = "Picfort photo AI"
 
-/** Exactly what the photo AI worker uses: search, previews, library size, tags, whose key it is. */
+/**
+ * Exactly what the server's AI workers use: search, previews and video playback, library size, tags,
+ * whose key it is, and filling empty video descriptions (video AI, T-122/T-123).
+ */
 val PHOTO_AI_KEY_PERMISSIONS = listOf(
     "asset.read",
     "asset.view",
+    "asset.update",
     "asset.statistics",
     "tag.read",
     "tag.create",

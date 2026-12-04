@@ -3,6 +3,8 @@ package com.github.ljarka.picfort.videos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import app.cash.paparazzi.DeviceConfig
@@ -105,6 +107,101 @@ class VideosScreenshotTest {
                         onDetails = {},
                         onTrash = {},
                     )
+                }
+            }
+        }
+    }
+
+    private val captions = listOf(
+        TranscriptSegment(0L, 5_210L, "Cześć babciu!"),
+        TranscriptSegment(5_210L, 11_010L, "Zobacz, jak jeżdżę na rowerze."),
+        TranscriptSegment(11_010L, 16_850L, "A teraz bez trzymanki!"),
+        TranscriptSegment(20_200L, 26_000L, "Jutro jedziemy nad morze."),
+    )
+
+    private fun analyzedVideo(ratio: Float) = VideoItem(
+        id = "v1",
+        type = AssetType.REMOTE,
+        dateTaken = 1_796_378_400_000L,
+        ratio = ratio,
+        durationMs = 26_000L,
+        thumbhash = null,
+        isPartner = false,
+        thumbnailUrl = "",
+        previewUrl = "",
+        videoUrl = "",
+        summary = "Ola na rowerze",
+        description = "Ola jedzie na rowerze po parku i woła babcię, żeby zobaczyła, jak jeździ bez trzymanki.",
+        segments = captions,
+    )
+
+    @Test
+    fun videosFeedWithAiDescription() {
+        paparazzi.snapshot {
+            PicfortTheme(dynamicColor = false) {
+                VideosFeedContent(
+                    isLoading = false,
+                    videos = listOf(analyzedVideo(16f / 9f)),
+                    activeIndex = null,
+                    muted = true,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun videosFeedSearchNoMatch() {
+        paparazzi.snapshot {
+            PicfortTheme(dynamicColor = false) {
+                VideosFeedContent(
+                    isLoading = false,
+                    videos = emptyList(),
+                    activeIndex = null,
+                    muted = true,
+                    query = "morze",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun videoReelWithLiveCaptions() {
+        val video = analyzedVideo(9f / 16f)
+        paparazzi.snapshot {
+            PicfortTheme(dynamicColor = false) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF1A1A1A))) {
+                    VideoReelOverlay(
+                        video = video,
+                        isPaused = false,
+                        isLandscapeScreen = false,
+                        positionMs = 7_000L,
+                        durationMs = 26_000L,
+                        canTrash = true,
+                        onBack = {},
+                        onTogglePlayPause = {},
+                        onSeek = {},
+                        onToggleOrientation = {},
+                        onShare = {},
+                        onDetails = {},
+                        onTrash = {},
+                        captionsOn = true,
+                    )
+                    LiveCaption(
+                        text = video.segments[activeCaptionAt(video.segments, 7_000L)!!].text,
+                        isLandscapeScreen = false,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun videoTranscriptList() {
+        paparazzi.snapshot {
+            PicfortTheme(dynamicColor = false) {
+                Surface {
+                    TranscriptList(segments = captions, activeIndex = 1, onSeek = {})
                 }
             }
         }

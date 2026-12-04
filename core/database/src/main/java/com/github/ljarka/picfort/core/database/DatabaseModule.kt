@@ -31,4 +31,7 @@ class DatabaseModule {
 
     @Provides
     fun usersDao(database: ImagesDatabase): UsersDao = database.usersDao()
+
+    @Provides
+    fun videoInsightsDao(database: ImagesDatabase): VideoInsightsDao = database.videoInsightsDao()
 }

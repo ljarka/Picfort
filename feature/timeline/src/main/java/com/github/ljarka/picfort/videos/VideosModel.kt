@@ -1,12 +1,15 @@
 package com.github.ljarka.picfort.videos
 
 import com.github.ljarka.picfort.core.database.AssetType
+import com.github.ljarka.picfort.core.database.VideoInsightEntity
 import com.github.ljarka.picfort.ui.timeline.TimelineIndex
+import java.text.Normalizer
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.serialization.json.Json
 
 /** Minimum portrait aspect ratio for feed cards (4:5, Instagram-style). */
 const val MIN_FEED_ASPECT_RATIO = 0.8f
@@ -31,9 +34,15 @@ data class VideoItem(
     val thumbnailUrl: String,
     val previewUrl: String,
     val videoUrl: String,
-    /** Optional Immich or AI description (AI insights arrive in T-123). */
+    /** AI title from the server's video insights (T-123). */
+    val summary: String? = null,
+    /** AI description, else the Immich description. */
     val description: String? = null,
+    /** Captions in time order, from the server's transcript (T-123). */
+    val segments: List<TranscriptSegment> = emptyList(),
 ) {
+    val hasTranscript: Boolean get() = segments.isNotEmpty()
+
     /** Stable key across remote and local assets. */
     val key: String get() = "${type.name}:$id"
 
@@ -43,6 +52,46 @@ data class VideoItem(
     /** Clamped aspect ratio for feed cards so horizontal videos show uncropped and tall ones stay compact. */
     val feedAspectRatio: Float get() = (ratio ?: (16f / 9f)).coerceIn(MIN_FEED_ASPECT_RATIO, MAX_FEED_ASPECT_RATIO)
 }
+
+/**
+ * Adds the server's insights (title, AI description, captions) and Immich descriptions to [videos].
+ * An AI description wins over the Immich one; only remote videos have either.
+ */
+fun withInsights(
+    videos: List<VideoItem>,
+    insights: Map<String, VideoInsightEntity>,
+    immichDescriptions: Map<String, String>,
+    json: Json,
+): List<VideoItem> = videos.map { video ->
+    if (video.type != AssetType.REMOTE) return@map video
+    val insight = insights[video.id]
+    video.copy(
+        summary = insight?.summary?.takeIf { it.isNotBlank() },
+        description = insight?.description?.takeIf { it.isNotBlank() } ?: immichDescriptions[video.id],
+        segments = insight?.let { parseSegments(it.segmentsJson, json) }.orEmpty(),
+    )
+}
+
+/** Videos whose title, description or transcript contains every word of [query] (case and accents ignored). */
+fun filterVideos(videos: List<VideoItem>, query: String): List<VideoItem> {
+    val words = foldForSearch(query).split(' ').filter { it.isNotBlank() }
+    if (words.isEmpty()) return videos
+    return videos.filter { video ->
+        val haystack = foldForSearch(
+            listOfNotNull(video.summary, video.description, video.segments.joinToString(" ") { it.text })
+                .joinToString(" "),
+        )
+        words.all { it in haystack }
+    }
+}
+
+private val COMBINING_MARKS = Regex("\\p{Mn}+")
+
+/** Lower case without accents, with Polish ł → l, so "zolw" finds "Żółw". */
+internal fun foldForSearch(text: String): String =
+    Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+        .replace(COMBINING_MARKS, "")
+        .replace('ł', 'l')
 
 /** Layout snapshot of one visible video card in the feed, used to pick the auto-playing item. */
 data class VisibleFeedItem(val index: Int, val offset: Int, val size: Int)

@@ -1,5 +1,6 @@
 package com.github.ljarka.picfort.videos
 
+import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.os.Build
@@ -11,9 +12,11 @@ import com.github.ljarka.picfort.assets.AssetActions
 import com.github.ljarka.picfort.assets.AssetDetailsRepository
 import com.github.ljarka.picfort.assets.SelectedAsset
 import com.github.ljarka.picfort.core.database.AssetType
+import com.github.ljarka.picfort.core.database.VideoInsightsDao
 import com.github.ljarka.picfort.ui.image.DetailsState
 import com.github.ljarka.picfort.ui.timeline.TimelineRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -23,13 +26,18 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import retrofit2.HttpException
 
 private const val TAG = "VideosViewModel"
+private const val VIDEOS_PREFS = "videos"
+private const val KEY_CAPTIONS = "captions_on"
 
 /** State of the full-screen TikTok-style pager, kept in the ViewModel so rotation preserves playback. */
 data class ActiveReelState(val index: Int, val positionMs: Long = 0L, val isPaused: Boolean = false)
@@ -41,6 +49,18 @@ data class VideosUiState(
     val activeReel: ActiveReelState? = null,
     val scrollFeedToIndex: Int? = null,
     val isBusy: Boolean = false,
+    /** Search text over titles, descriptions and transcripts (T-123); [videos] are already filtered. */
+    val query: String = "",
+    /** Live captions (CC) in the full-screen viewer, remembered between visits. */
+    val captionsOn: Boolean = false,
+)
+
+private data class PlaybackFlags(
+    val feedMuted: Boolean,
+    val activeReel: ActiveReelState?,
+    val scrollFeedToIndex: Int?,
+    val isBusy: Boolean,
+    val captionsOn: Boolean,
 )
 
 sealed interface VideosEvent {
@@ -57,7 +77,15 @@ class VideosViewModel @Inject constructor(
     val okHttpClient: OkHttpClient,
     private val detailsRepository: AssetDetailsRepository,
     private val assetActions: AssetActions,
+    private val insightsDao: VideoInsightsDao,
+    private val insightsClient: VideoInsightsClient,
+    private val json: Json,
+    @ApplicationContext context: Context,
 ) : ViewModel() {
+
+    private val prefs = context.getSharedPreferences(VIDEOS_PREFS, Context.MODE_PRIVATE)
+    private val query = MutableStateFlow("")
+    private val captionsOn = MutableStateFlow(prefs.getBoolean(KEY_CAPTIONS, false))
 
     private val feedMuted = MutableStateFlow(true)
     private val activeReel = MutableStateFlow<ActiveReelState?>(null)
@@ -72,31 +100,44 @@ class VideosViewModel @Inject constructor(
 
     private var pendingLocalTrash: VideoItem? = null
 
-    val uiState: StateFlow<VideosUiState> = combine(
+    /** Every video, newest first, with the server's insights and Immich descriptions; null while loading. */
+    private val allVideos: Flow<List<VideoItem>?> = combine(
         timelineRepository.index,
-        feedMuted,
-        activeReel,
-        scrollFeedToIndex,
-        isBusy,
-    ) { index, muted, reel, scrollTo, busy ->
-        val videos = index?.let {
-            extractVideos(
-                index = it,
-                thumbnailUrl = { id, type -> urlProvider.getThumbnail(id, type, isVideo = true) },
-                previewUrl = { id, type -> urlProvider.getPreview(id, type, isVideo = true) },
-                videoUrl = { id, type -> urlProvider.getVideo(id, type) },
+        insightsDao.observeAll(),
+        insightsDao.observeVideoDescriptions(),
+    ) { index, insights, descriptions ->
+        index?.let {
+            withInsights(
+                videos = extractVideos(
+                    index = it,
+                    thumbnailUrl = { id, type -> urlProvider.getThumbnail(id, type, isVideo = true) },
+                    previewUrl = { id, type -> urlProvider.getPreview(id, type, isVideo = true) },
+                    videoUrl = { id, type -> urlProvider.getVideo(id, type) },
+                ),
+                insights = insights.associateBy { insight -> insight.assetId },
+                immichDescriptions = descriptions.associate { d -> d.assetId to d.description },
+                json = json,
             )
-        }.orEmpty()
-        val clampedReel = reel?.let { current ->
+        }
+    }
+
+    private val flags: Flow<PlaybackFlags> =
+        combine(feedMuted, activeReel, scrollFeedToIndex, isBusy, captionsOn, ::PlaybackFlags)
+
+    val uiState: StateFlow<VideosUiState> = combine(allVideos, query, flags) { all, text, f ->
+        val videos = all?.let { filterVideos(it, text) }.orEmpty()
+        val clampedReel = f.activeReel?.let { current ->
             if (videos.isEmpty()) null else current.copy(index = current.index.coerceIn(0, videos.lastIndex))
         }
         VideosUiState(
-            isLoading = index == null,
+            isLoading = all == null,
             videos = videos,
-            feedMuted = muted,
+            feedMuted = f.feedMuted,
             activeReel = clampedReel,
-            scrollFeedToIndex = scrollTo,
-            isBusy = busy,
+            scrollFeedToIndex = f.scrollFeedToIndex,
+            isBusy = f.isBusy,
+            query = text,
+            captionsOn = f.captionsOn,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VideosUiState())
 
@@ -104,6 +145,34 @@ class VideosViewModel @Inject constructor(
         viewModelScope.launch {
             timelineRepository.loadPhoneMediaIfNeeded()
         }
+        viewModelScope.launch { refreshInsights() }
+    }
+
+    /** Asks the Picfort server once per visit for the transcripts and descriptions of Immich videos. */
+    private suspend fun refreshInsights() {
+        if (!insightsClient.isConfigured) return
+        try {
+            val index = timelineRepository.index.filterNotNull().first()
+            val ids = index.months.flatMap { month ->
+                month.assets.filter { it.isVideo && it.type == AssetType.REMOTE }.map { it.id }
+            }
+            val items = insightsClient.fetch(ids)
+            if (items.isNotEmpty()) insightsDao.upsertAll(items.map { it.toEntity(json) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Video insights refresh failed", e)
+        }
+    }
+
+    fun setQuery(text: String) {
+        query.value = text
+    }
+
+    fun toggleCaptions() {
+        val on = !captionsOn.value
+        captionsOn.value = on
+        prefs.edit().putBoolean(KEY_CAPTIONS, on).apply()
     }
 
     fun toggleFeedMute() {

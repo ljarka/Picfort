@@ -37,4 +37,19 @@ internal val MIGRATION_25_26 = object : Migration(25, 26) {
     }
 }
 
-internal val IMAGES_DATABASE_MIGRATIONS = arrayOf(MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26)
+internal val MIGRATION_27_28 = object : Migration(27, 28) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // T-123: Immich descriptions (from EXIFs synced from now on) and the server's video insights,
+        // filled by the next refresh of the Videos screen.
+        db.execSQL("ALTER TABLE `remote_asset_exif` ADD COLUMN `description` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `video_insights` (`assetId` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                "`language` TEXT NOT NULL, `summary` TEXT NOT NULL, `description` TEXT NOT NULL, " +
+                "`transcript` TEXT NOT NULL, `segmentsJson` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, " +
+                "PRIMARY KEY(`assetId`))",
+        )
+    }
+}
+
+internal val IMAGES_DATABASE_MIGRATIONS =
+    arrayOf(MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_27_28)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,18 +21,25 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
@@ -55,6 +63,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -82,6 +92,8 @@ internal fun VideoReelScreen(
     onShare: (VideoItem) -> Unit,
     onDetails: (VideoItem) -> Unit,
     onTrashRequest: (VideoItem) -> Unit,
+    captionsOn: Boolean = false,
+    onToggleCaptions: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val configuration = LocalConfiguration.current
@@ -121,6 +133,7 @@ internal fun VideoReelScreen(
     var positionMs by remember { mutableLongStateOf(initialState.positionMs) }
     var durationMs by remember { mutableLongStateOf(videos.getOrNull(pagerState.currentPage)?.durationMs ?: 0L) }
     var pendingSeekMs by remember { mutableLongStateOf(initialState.positionMs) }
+    var transcriptOpen by remember { mutableStateOf(false) }
 
     val player = rememberManagedExoPlayer(
         okHttpClient = okHttpClient,
@@ -244,9 +257,36 @@ internal fun VideoReelScreen(
                         onShare = { onShare(video) },
                         onDetails = { onDetails(video) },
                         onTrash = { onTrashRequest(video) },
+                        captionsOn = captionsOn,
+                        onToggleCaptions = onToggleCaptions,
+                        onOpenTranscript = { transcriptOpen = true },
                     )
                 }
+
+                if (isCurrentPage && captionsOn) {
+                    activeCaptionAt(video.segments, positionMs)?.let { i ->
+                        LiveCaption(
+                            text = video.segments[i].text,
+                            isLandscapeScreen = isLandscapeScreen,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
             }
+        }
+
+        if (transcriptOpen && currentVideo.hasTranscript) {
+            TranscriptSheet(
+                segments = currentVideo.segments,
+                activeIndex = activeCaptionAt(currentVideo.segments, positionMs),
+                onSeek = { targetMs ->
+                    positionMs = targetMs
+                    player.seekTo(targetMs)
+                    isPaused = false
+                    onPlaybackChanged(pagerState.currentPage, targetMs, false)
+                },
+                onDismiss = { transcriptOpen = false },
+            )
         }
 
         SnackbarHost(
@@ -274,8 +314,12 @@ internal fun VideoReelOverlay(
     onShare: () -> Unit,
     onDetails: () -> Unit,
     onTrash: () -> Unit,
+    captionsOn: Boolean = false,
+    onToggleCaptions: () -> Unit = {},
+    onOpenTranscript: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var descriptionExpanded by remember(video.key) { mutableStateOf(false) }
     Box(modifier = modifier.fillMaxSize()) {
         // Top scrim + Back button (+ rotate button in landscape)
         Row(
@@ -347,6 +391,19 @@ internal fun VideoReelOverlay(
                         onClick = onToggleOrientation,
                     )
                 }
+                if (video.hasTranscript) {
+                    ReelActionButton(
+                        icon = ImageVector.vectorResource(R.drawable.ic_closed_caption),
+                        label = if (captionsOn) "CC on" else "CC",
+                        onClick = onToggleCaptions,
+                        selected = captionsOn,
+                    )
+                    ReelActionButton(
+                        icon = ImageVector.vectorResource(R.drawable.ic_transcript),
+                        label = "Transcript",
+                        onClick = onOpenTranscript,
+                    )
+                }
                 ReelActionButton(
                     icon = Icons.Default.Share,
                     label = "Share",
@@ -398,15 +455,29 @@ internal fun VideoReelOverlay(
                         )
                     }
                 }
+                video.summary?.let { summary ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = summary,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = 64.dp),
+                    )
+                }
                 if (!video.description.isNullOrBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = video.description,
                         color = Color.White.copy(alpha = 0.9f),
                         style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 3,
+                        maxLines = if (descriptionExpanded) 10 else 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = 64.dp),
+                        modifier = Modifier
+                            .padding(end = 64.dp)
+                            .clickable { descriptionExpanded = !descriptionExpanded },
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -446,19 +517,19 @@ internal fun VideoReelOverlay(
 }
 
 @Composable
-private fun ReelActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun ReelActionButton(icon: ImageVector, label: String, onClick: () -> Unit, selected: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(
             onClick = onClick,
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.45f)),
+                .background(if (selected) Color.White else Color.Black.copy(alpha = 0.45f)),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = Color.White,
+                tint = if (selected) Color.Black else Color.White,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -467,6 +538,96 @@ private fun ReelActionButton(icon: ImageVector, label: String, onClick: () -> Un
             color = Color.White,
             style = MaterialTheme.typography.labelSmall,
         )
+    }
+}
+
+/** The caption spoken now, high-contrast above the bottom overlay (or low on the screen in landscape). */
+@Composable
+internal fun LiveCaption(text: String, isLandscapeScreen: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(
+                start = 24.dp,
+                end = if (isLandscapeScreen) 24.dp else 72.dp,
+                bottom = if (isLandscapeScreen) 32.dp else 168.dp,
+            ),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** Every caption with its time; the one spoken now is highlighted, a tap jumps there (T-123). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TranscriptSheet(
+    segments: List<TranscriptSegment>,
+    activeIndex: Int?,
+    onSeek: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        TranscriptList(segments = segments, activeIndex = activeIndex, onSeek = onSeek)
+    }
+}
+
+@Composable
+internal fun TranscriptList(
+    segments: List<TranscriptSegment>,
+    activeIndex: Int?,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeIndex) {
+        if (activeIndex != null) listState.animateScrollToItem((activeIndex - 1).coerceAtLeast(0))
+    }
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "Transcript",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            itemsIndexed(segments) { i, segment ->
+                val active = i == activeIndex
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSeek(segment.startMs) }
+                        .background(
+                            if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        )
+                        .padding(horizontal = 24.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = formatCaptionTime(segment.startMs),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.width(56.dp),
+                    )
+                    Text(
+                        text = segment.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
     }
 }
 

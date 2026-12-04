@@ -13,13 +13,14 @@ import androidx.room.RoomDatabase
         LocalBackupEntity::class,
         RemoteAssetEntity::class, RemoteStackEntity::class, PartnerEntity::class, SyncStateEntity::class,
         RemoteAssetExifEntity::class, RemoteDocumentEntity::class, RemoteBestEntity::class, AiLabelEntity::class,
-        UserEntity::class,
+        UserEntity::class, VideoInsightEntity::class,
     ],
-    version = 27,
+    version = 28,
     exportSchema = false,
 )
 abstract class ImagesDatabase : RoomDatabase() {
     abstract fun backupDao(): BackupDao
     abstract fun remoteAssetsDao(): RemoteAssetsDao
     abstract fun usersDao(): UsersDao
+    abstract fun videoInsightsDao(): VideoInsightsDao
 }

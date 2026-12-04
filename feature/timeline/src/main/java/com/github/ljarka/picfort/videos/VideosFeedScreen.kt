@@ -28,8 +28,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,22 +45,28 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -120,6 +130,8 @@ fun VideosScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 viewModel.loadDetails(video)
             },
             onTrashRequest = { video -> confirmTrashTarget = video },
+            captionsOn = state.captionsOn,
+            onToggleCaptions = viewModel::toggleCaptions,
             modifier = modifier,
         )
     } else {
@@ -131,6 +143,7 @@ fun VideosScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             onToggleMute = viewModel::toggleFeedMute,
             onOpenReel = viewModel::openReel,
             onFeedScrolledToTarget = viewModel::onFeedScrolledToTarget,
+            onQueryChange = viewModel::setQuery,
             modifier = modifier,
         )
     }
@@ -172,6 +185,7 @@ private fun VideosFeedScreen(
     onToggleMute: () -> Unit,
     onOpenReel: (index: Int, positionMs: Long) -> Unit,
     onFeedScrolledToTarget: () -> Unit,
+    onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -215,6 +229,8 @@ private fun VideosFeedScreen(
     VideosFeedContent(
         isLoading = state.isLoading,
         videos = state.videos,
+        query = state.query,
+        onQueryChange = onQueryChange,
         activeIndex = activeIndex,
         muted = state.feedMuted,
         listState = listState,
@@ -243,6 +259,8 @@ internal fun VideosFeedContent(
     videos: List<VideoItem>,
     activeIndex: Int?,
     muted: Boolean,
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit = {},
@@ -255,11 +273,34 @@ internal fun VideosFeedContent(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
+            var searching by rememberSaveable { mutableStateOf(query.isNotEmpty()) }
             TopAppBar(
-                title = { Text("Videos") },
+                title = {
+                    if (searching) {
+                        VideoSearchField(query = query, onQueryChange = onQueryChange)
+                    } else {
+                        Text("Videos")
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (searching) {
+                        IconButton(
+                            onClick = {
+                                searching = false
+                                onQueryChange("")
+                            },
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Close search")
+                        }
+                    } else {
+                        IconButton(onClick = { searching = true }) {
+                            Icon(Icons.Default.Search, contentDescription = "Search videos")
+                        }
                     }
                 },
             )
@@ -269,6 +310,16 @@ internal fun VideosFeedContent(
             isLoading -> {
                 Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
+                }
+            }
+
+            videos.isEmpty() && query.isNotBlank() -> {
+                Box(Modifier.fillMaxSize().padding(innerPadding).padding(32.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "No videos match \"$query\"",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
@@ -404,16 +455,80 @@ internal fun VideoFeedCard(
             }
         }
 
+        VideoCardText(video)
+    }
+}
+
+/** Title, description (tap for all of it) and the transcript pill under a feed card (T-123). */
+@Composable
+private fun VideoCardText(video: VideoItem) {
+    var expanded by rememberSaveable(video.key) { mutableStateOf(false) }
+    var showTranscript by rememberSaveable(video.key) { mutableStateOf(false) }
+    if (video.summary == null && video.description.isNullOrBlank() && !video.hasTranscript) return
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        video.summary?.let { summary ->
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (!video.description.isNullOrBlank()) {
             Text(
                 text = video.description,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.clickable { expanded = !expanded },
             )
         }
+        if (video.hasTranscript) {
+            AssistChip(
+                onClick = { showTranscript = !showTranscript },
+                label = { Text(if (showTranscript) "Hide transcript" else "Transcript") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_transcript),
+                        contentDescription = null,
+                        modifier = Modifier.size(AssistChipDefaults.IconSize),
+                    )
+                },
+            )
+            if (showTranscript) {
+                Text(
+                    text = video.segments.joinToString(" ") { it.text },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 8,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun VideoSearchField(query: String, onQueryChange: (String) -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text("Search titles and what is said") },
+        singleLine = true,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+    )
 }
 
 @Composable

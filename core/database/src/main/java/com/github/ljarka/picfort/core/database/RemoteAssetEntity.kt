@@ -55,12 +55,16 @@ data class SyncStateEntity(
     val userId: String,
 )
 
-/** Whether an Immich asset has camera make/model and its file size in EXIF, from `AssetExifV1` (T-088). */
+/**
+ * Whether an Immich asset has camera make/model and its file size in EXIF, from `AssetExifV1` (T-088);
+ * its Immich [description] (written by the family, or by the server's video AI, T-123).
+ */
 @Entity(tableName = "remote_asset_exif")
 data class RemoteAssetExifEntity(
     @PrimaryKey val assetId: String,
     val hasCameraExif: Boolean,
     val fileSizeInByte: Long? = null,
+    val description: String? = null,
 )
 
 /** Immich asset ids matched by document/receipt OCR terms (T-088). */
