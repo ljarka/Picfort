@@ -95,8 +95,11 @@ private val FEED_BACKDROP_BLUR = 24.dp
 /** Inactive feed thumbnails are dimmed so the auto-playing card keeps the eye (T-124). */
 private const val INACTIVE_THUMBNAIL_ALPHA = 0.6f
 
-/** Gap between feed cards; two slots plus one gap fill the list viewport (T-126). */
+/** Gap between feed cards; two landscape slots plus one gap fill the list viewport (T-126). */
 private val FEED_CARD_SPACING = 16.dp
+
+/** Portrait cards reserve this share of the list viewport — more than landscape's half (T-129). */
+private const val PORTRAIT_SLOT_FRACTION = 0.75f
 
 /** The video area never collapses below this, even with a long text block (T-126). */
 private val MIN_FEED_VIDEO_HEIGHT = 160.dp
@@ -365,9 +368,11 @@ internal fun VideosFeedContent(
             }
 
             else -> {
-                // One card reserves half the list viewport: exactly two videos on screen (T-126).
+                // Landscape cards reserve half the list viewport (two per screen, T-126);
+                // portrait cards take three quarters of it — more space than horizontal (T-129).
                 BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
-                    val slotHeight = (maxHeight - FEED_CARD_SPACING) / 2
+                    val landscapeSlot = (maxHeight - FEED_CARD_SPACING) / 2
+                    val portraitSlot = maxHeight * PORTRAIT_SLOT_FRACTION
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -382,7 +387,7 @@ internal fun VideosFeedContent(
                                 onToggleMute = onToggleMute,
                                 onClick = { onVideoClick(index) },
                                 videoSurface = if (index == activeIndex) videoSurface else null,
-                                slotHeight = slotHeight,
+                                slotHeight = if (video.isLandscape) landscapeSlot else portraitSlot,
                                 progressFraction = if (index == activeIndex) activeFraction else 0f,
                                 onSeekFraction = if (index == activeIndex) onSeekActive else { _ -> },
                             )
@@ -407,8 +412,9 @@ internal fun VideoFeedCard(
     onSeekFraction: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // The slot reserves half the viewport (two cards per screen); the video takes what the
-    // text below leaves. An expanded transcript may grow the card (T-126).
+    // The slot reserves half the viewport for landscape (two per screen) and three quarters for
+    // portrait (T-129); the video takes what the text below leaves. An expanded transcript may
+    // grow the card (T-126).
     Column(modifier = modifier.fillMaxWidth().heightIn(min = slotHeight)) {
         Box(
             modifier = Modifier
