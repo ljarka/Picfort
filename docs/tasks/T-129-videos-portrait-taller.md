@@ -1,6 +1,6 @@
 # T-129 — Videos feed: portrait cards taller than landscape
 
-**Status:** in-progress  
+**Status:** done (42e7a8e)  
 **Component:** Android (`:feature:timeline`)  
 **Origin:** owner feedback (2026-12-05) on the T-126 uniform slot  
 **Depends on:** T-126 (reserved card slots)
