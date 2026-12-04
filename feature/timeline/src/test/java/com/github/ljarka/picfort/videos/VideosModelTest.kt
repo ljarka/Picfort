@@ -66,18 +66,6 @@ class VideosModelTest {
         assertEquals("42", videos[1].id)
         assertEquals(AssetType.LOCAL, videos[1].type)
         assertFalse(videos[1].isLandscape)
-        assertEquals(MIN_FEED_ASPECT_RATIO, videos[1].feedAspectRatio, 0.001f)
-    }
-
-    @Test
-    fun `feedAspectRatio preserves 16x9 landscape and clamps tall portrait`() {
-        val landscape = sampleVideo(ratio = 16f / 9f)
-        val portrait = sampleVideo(ratio = 9f / 16f)
-        val ultrawide = sampleVideo(ratio = 2.4f)
-
-        assertEquals(16f / 9f, landscape.feedAspectRatio, 0.001f)
-        assertEquals(MIN_FEED_ASPECT_RATIO, portrait.feedAspectRatio, 0.001f)
-        assertEquals(MAX_FEED_ASPECT_RATIO, ultrawide.feedAspectRatio, 0.001f)
     }
 
     @Test
@@ -152,17 +140,4 @@ class VideosModelTest {
         assertEquals(null to null, splitVideoDescription("   "))
         assertEquals(null to null, splitVideoDescription(null))
     }
-
-    private fun sampleVideo(ratio: Float?) = VideoItem(
-        id = "1",
-        type = AssetType.REMOTE,
-        dateTaken = 1_796_378_400_000L,
-        ratio = ratio,
-        durationMs = 12_000L,
-        thumbhash = null,
-        isPartner = false,
-        thumbnailUrl = "",
-        previewUrl = "",
-        videoUrl = "",
-    )
 }

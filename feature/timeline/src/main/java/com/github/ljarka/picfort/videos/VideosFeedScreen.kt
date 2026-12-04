@@ -9,14 +9,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,6 +70,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,6 +90,12 @@ private val FEED_BACKDROP_BLUR = 24.dp
 
 /** Inactive feed thumbnails are dimmed so the auto-playing card keeps the eye (T-124). */
 private const val INACTIVE_THUMBNAIL_ALPHA = 0.6f
+
+/** Gap between feed cards; two slots plus one gap fill the list viewport (T-126). */
+private val FEED_CARD_SPACING = 16.dp
+
+/** The video area never collapses below this, even with a long text block (T-126). */
+private val MIN_FEED_VIDEO_HEIGHT = 160.dp
 
 @Composable
 fun VideosScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -331,21 +339,26 @@ internal fun VideosFeedContent(
             }
 
             else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    itemsIndexed(videos, key = { _, item -> item.key }) { index, video ->
-                        VideoFeedCard(
-                            video = video,
-                            isPlaying = index == activeIndex,
-                            muted = muted,
-                            onToggleMute = onToggleMute,
-                            onClick = { onVideoClick(index) },
-                            videoSurface = if (index == activeIndex) videoSurface else null,
-                        )
+                // One card reserves half the list viewport: exactly two videos on screen (T-126).
+                BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
+                    val slotHeight = (maxHeight - FEED_CARD_SPACING) / 2
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(FEED_CARD_SPACING),
+                    ) {
+                        itemsIndexed(videos, key = { _, item -> item.key }) { index, video ->
+                            VideoFeedCard(
+                                video = video,
+                                isPlaying = index == activeIndex,
+                                muted = muted,
+                                onToggleMute = onToggleMute,
+                                onClick = { onVideoClick(index) },
+                                videoSurface = if (index == activeIndex) videoSurface else null,
+                                slotHeight = slotHeight,
+                            )
+                        }
                     }
                 }
             }
@@ -361,9 +374,12 @@ internal fun VideoFeedCard(
     onToggleMute: () -> Unit,
     onClick: () -> Unit,
     videoSurface: (@Composable (VideoItem) -> Unit)?,
+    slotHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    // The slot reserves half the viewport (two cards per screen); the video takes what the
+    // header and the text below leave. An expanded transcript may grow the card (T-126).
+    Column(modifier = modifier.fillMaxWidth().heightIn(min = slotHeight)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -388,18 +404,19 @@ internal fun VideoFeedCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(video.feedAspectRatio)
+                .weight(1f)
+                .heightIn(min = MIN_FEED_VIDEO_HEIGHT)
                 .background(Color.Black)
                 .clickable(onClick = onClick),
         ) {
-            // While playing, the thumbnail is only a backdrop beside the FIT video: small and
-            // blurred, never a sharp second photo (T-124). Inactive cards stay dimmed so the
-            // playing one keeps the eye.
+            // The thumbnail fills the reserved space; while playing it is only a backdrop beside
+            // the FIT video: small and blurred, never a sharp second photo (T-124). Inactive
+            // cards stay dimmed so the playing one keeps the eye.
             val isBackdrop = isPlaying && videoSurface != null
             AsyncImage(
                 model = if (isBackdrop) video.thumbnailUrl else video.previewUrl,
                 contentDescription = "Video thumbnail",
-                contentScale = if (video.isLandscape) ContentScale.Fit else ContentScale.Crop,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (isBackdrop) Modifier.blur(FEED_BACKDROP_BLUR) else Modifier)

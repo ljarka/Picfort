@@ -10,12 +10,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.serialization.json.Json
 
-/** Minimum portrait aspect ratio for feed cards (4:5, Instagram-style). */
-const val MIN_FEED_ASPECT_RATIO = 0.8f
-
-/** Maximum landscape aspect ratio for feed cards (16:9, so horizontal videos aren't cropped). */
-const val MAX_FEED_ASPECT_RATIO = 16f / 9f
-
 /** Aspect ratio threshold above which a video is treated as horizontal (landscape). */
 private const val LANDSCAPE_RATIO_THRESHOLD = 1.05f
 
@@ -49,9 +43,6 @@ data class VideoItem(
 
     /** True when the video is wider than tall (e.g. 16:9 or 4:3 horizontal recordings). */
     val isLandscape: Boolean get() = (ratio ?: 1f) > LANDSCAPE_RATIO_THRESHOLD
-
-    /** Clamped aspect ratio for feed cards so horizontal videos show uncropped and tall ones stay compact. */
-    val feedAspectRatio: Float get() = (ratio ?: (16f / 9f)).coerceIn(MIN_FEED_ASPECT_RATIO, MAX_FEED_ASPECT_RATIO)
 }
 
 /**
