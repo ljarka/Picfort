@@ -27,3 +27,4 @@ Each file in this directory documents one major technical decision.
 | [0020](0020-member-immich-keys-for-photo-ai.md) | Family members' own narrow Immich API keys, added from the app, so the photo AI tags every library |
 | [0021](0021-crash-reports-to-own-server.md) | Crash reports to the family's own server, without exception messages (proposed) |
 | [0022](0022-video-ai-whisper-and-feed.md) | Dedicated Videos feed (Instagram/TikTok) & optional local speech-to-text + Ollama video AI (proposed) |
+| [0023](0023-video-descriptions-only-in-immich.md) | Video descriptions live only in Immich; `video_ai.db` keeps transcripts (amends 0022) |

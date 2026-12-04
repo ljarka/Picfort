@@ -51,5 +51,22 @@ internal val MIGRATION_27_28 = object : Migration(27, 28) {
     }
 }
 
+internal val MIGRATION_28_29 = object : Migration(28, 29) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // T-124: place names for the Videos feed, filled by the next sync stream (AssetExifsV1
+        // has no checkpoint yet). Descriptions live only in Immich now, so the insights cache
+        // loses its summary/description copies; transcripts refill on the next Videos visit.
+        db.execSQL("ALTER TABLE `remote_asset_exif` ADD COLUMN `city` TEXT")
+        db.execSQL("ALTER TABLE `remote_asset_exif` ADD COLUMN `state` TEXT")
+        db.execSQL("ALTER TABLE `remote_asset_exif` ADD COLUMN `country` TEXT")
+        db.execSQL("DROP TABLE IF EXISTS `video_insights`")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `video_insights` (`assetId` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                "`language` TEXT NOT NULL, `transcript` TEXT NOT NULL, `segmentsJson` TEXT NOT NULL, " +
+                "`updatedAt` TEXT NOT NULL, PRIMARY KEY(`assetId`))",
+        )
+    }
+}
+
 internal val IMAGES_DATABASE_MIGRATIONS =
-    arrayOf(MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_27_28)
+    arrayOf(MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_27_28, MIGRATION_28_29)

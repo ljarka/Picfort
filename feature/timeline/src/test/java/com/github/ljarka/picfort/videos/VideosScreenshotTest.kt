@@ -34,6 +34,7 @@ class VideosScreenshotTest {
                 previewUrl = "",
                 videoUrl = "",
                 description = "Weekend trip to the mountains with the whole family.",
+                location = "Zakopane, małopolskie, Polska",
             ),
             VideoItem(
                 id = "v2",
@@ -103,7 +104,6 @@ class VideosScreenshotTest {
                         onTogglePlayPause = {},
                         onSeek = {},
                         onToggleOrientation = {},
-                        onShare = {},
                         onDetails = {},
                         onTrash = {},
                     )
@@ -132,6 +132,7 @@ class VideosScreenshotTest {
         videoUrl = "",
         summary = "Ola na rowerze",
         description = "Ola jedzie na rowerze po parku i woła babcię, żeby zobaczyła, jak jeździ bez trzymanki.",
+        location = "Kraków, Polska",
         segments = captions,
     )
 
@@ -181,7 +182,6 @@ class VideosScreenshotTest {
                         onTogglePlayPause = {},
                         onSeek = {},
                         onToggleOrientation = {},
-                        onShare = {},
                         onDetails = {},
                         onTrash = {},
                         captionsOn = true,

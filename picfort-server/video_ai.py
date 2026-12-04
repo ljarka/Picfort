@@ -1,12 +1,13 @@
-"""Optional video transcription and descriptions (ADR 0022, T-122).
+"""Optional video transcription and descriptions (ADR 0022, T-122, T-124).
 
 Speech is transcribed by a **local** model in the family's own Ollama (`gemma4:e4b`, through its
 OpenAI-compatible `/v1/audio/transcriptions`), never by a cloud service: a transcription or Ollama
 URL that resolves to a public address is refused. `ffmpeg` (in the image) pulls 16 kHz mono audio
 and a few keyframes out of Immich's playback stream. The audio is cut at pauses into pieces of a
 few seconds, so each transcribed piece is a caption with its own start and end. When `OLLAMA_MODEL`
-is set too, keyframes + transcript become a title and a short description. Results live in
-`video_ai.db` and are served on `/video-insights/*`.
+is set too, keyframes + transcript become a title and a short description, written into the asset's
+empty **Immich** description — Immich is the only place descriptions live (T-124). Transcripts and
+captions live in `video_ai.db` and are served on `/video-insights/*`.
 """
 
 import base64
@@ -223,9 +224,15 @@ class VideoAiConfig:
 
 
 class VideoAiStore(SqliteStore):
-    SCHEMA_VERSION = 1
+    SCHEMA_VERSION = 2
     NAME = "video_ai"
-    MIGRATIONS = {}
+    # T-124: descriptions live only in Immich; the old copies stay in the .v1.bak backup.
+    MIGRATIONS = {
+        1: [
+            "ALTER TABLE video_insights DROP COLUMN summary",
+            "ALTER TABLE video_insights DROP COLUMN description",
+        ],
+    }
     SCHEMA = """
     CREATE TABLE video_insights (
         asset_id                   TEXT PRIMARY KEY,
@@ -234,8 +241,6 @@ class VideoAiStore(SqliteStore):
         language                   TEXT NOT NULL DEFAULT '',
         transcript                 TEXT NOT NULL DEFAULT '',
         segments_json              TEXT NOT NULL DEFAULT '[]',
-        summary                    TEXT NOT NULL DEFAULT '',
-        description                TEXT NOT NULL DEFAULT '',
         duration_sec               REAL,
         model_transcribe           TEXT NOT NULL DEFAULT '',
         model_llm                  TEXT NOT NULL DEFAULT '',
@@ -257,7 +262,7 @@ class VideoAiStore(SqliteStore):
     """
 
     def save(self, asset_id: str, owner_id: str, status: str, *, language: str = "", transcript: str = "",
-             segments: list | None = None, summary: str = "", description: str = "",
+             segments: list | None = None,
              duration_sec: float | None = None, model_transcribe: str = "", model_llm: str = ""):
         if status not in STATUSES:
             raise ValueError(f"unknown status {status!r}")
@@ -266,17 +271,16 @@ class VideoAiStore(SqliteStore):
             conn.execute(
                 """
                 INSERT INTO video_insights (asset_id, owner_id, status, language, transcript, segments_json,
-                    summary, description, duration_sec, model_transcribe, model_llm, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    duration_sec, model_transcribe, model_llm, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(asset_id) DO UPDATE SET
                     owner_id = excluded.owner_id, status = excluded.status, language = excluded.language,
                     transcript = excluded.transcript, segments_json = excluded.segments_json,
-                    summary = excluded.summary, description = excluded.description,
                     duration_sec = excluded.duration_sec, model_transcribe = excluded.model_transcribe,
                     model_llm = excluded.model_llm, updated_at = excluded.updated_at
                 """,
                 (asset_id, owner_id or "", status, language or "", transcript or "",
-                 json.dumps(segments or [], ensure_ascii=False), summary or "", description or "",
+                 json.dumps(segments or [], ensure_ascii=False),
                  duration_sec, model_transcribe or "", model_llm or "", now, now),
             )
             conn.execute("DELETE FROM video_failures WHERE asset_id = ?", (asset_id,))
@@ -328,8 +332,6 @@ class VideoAiStore(SqliteStore):
             "asset_id": row["asset_id"],
             "status": row["status"],
             "language": row["language"],
-            "summary": row["summary"],
-            "description": row["description"],
             "transcript": row["transcript"],
             "segments": segments,
             "duration_sec": row["duration_sec"],
@@ -390,7 +392,7 @@ class VideoAiStore(SqliteStore):
                        SUM(CASE WHEN status = 'done' AND transcript != '' THEN 1 ELSE 0 END) AS with_speech,
                        SUM(CASE WHEN status = 'no_audio' THEN 1 ELSE 0 END) AS no_audio,
                        SUM(CASE WHEN status = 'too_long' THEN 1 ELSE 0 END) AS too_long,
-                       SUM(CASE WHEN description != '' THEN 1 ELSE 0 END) AS described,
+                       SUM(CASE WHEN model_llm != '' THEN 1 ELSE 0 END) AS described,
                        SUM(immich_description_written) AS written,
                        MAX(updated_at) AS last_analyzed_at
                 FROM video_insights
@@ -712,7 +714,7 @@ class VideoAiWorker:
         return saved
 
     def process(self, lib, item: dict):
-        """Download, transcribe, describe and save one video; then fill an empty Immich description."""
+        """Download, transcribe and save one video's captions; the AI description goes to Immich only."""
         asset_id = item["id"]
         owner_id = item.get("ownerId") or lib.user_id or ""
         max_duration = self.config.max_duration_seconds
@@ -752,7 +754,7 @@ class VideoAiWorker:
                         model_llm = self.describer.model
         self.store.save(
             asset_id, owner_id, status, language=language, transcript=text,
-            segments=segments, summary=summary, description=description,
+            segments=segments,
             duration_sec=duration, model_transcribe=self.transcriber.model if info["has_audio"] else "",
             model_llm=model_llm,
         )
@@ -791,8 +793,8 @@ class VideoAiWorker:
             status = e.response.status_code if e.response is not None else None
             if status == 403:
                 if not self._update_warned:
-                    log.warning("Video AI: the Immich key (%s library) lacks asset.update; descriptions stay "
-                                "in Picfort only", lib.name or lib.key)
+                    log.warning("Video AI: the Immich key (%s library) lacks asset.update; video descriptions "
+                                "cannot be saved (Immich is their only home)", lib.name or lib.key)
                     self._update_warned = True
             else:  # 400/404: not this key's asset (a partner's video) or gone
                 log.info("Video AI: could not write the description of %s (%s)", asset_id, e)

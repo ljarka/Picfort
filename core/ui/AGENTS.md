@@ -13,6 +13,7 @@ Design tokens, Theme, MemberAvatar, and reusable Compose components.
   timeline and by birthday photos in Events.
 - App logo: `R.drawable.icon` (flat house + aperture, same as the launcher icon); shown only on the init/login screen.
 - `R.drawable.ic_photo_frame`: photo frame on a stand, the "Show on frame" action (T-118).
+- `R.drawable.ic_location`: map pin for the location line under Videos feed cards (T-124).
 - UI guidelines: Never hardcode hex color literals in feature screens; consume from `MaterialTheme.colorScheme`.
 
 ## Verification

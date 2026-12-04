@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,14 +37,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -55,10 +55,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -79,6 +84,9 @@ import okhttp3.OkHttpClient
 
 private const val PROGRESS_POLL_MS = 250L
 
+/** Blur of the thumbnail behind a FIT video (no-op below Android 12; the small decode stays soft). */
+private val REEL_BACKDROP_BLUR = 24.dp
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun VideoReelScreen(
@@ -89,7 +97,6 @@ internal fun VideoReelScreen(
     snackbarHostState: SnackbarHostState,
     onPlaybackChanged: (index: Int, positionMs: Long, isPaused: Boolean) -> Unit,
     onBack: (lastIndex: Int) -> Unit,
-    onShare: (VideoItem) -> Unit,
     onDetails: (VideoItem) -> Unit,
     onTrashRequest: (VideoItem) -> Unit,
     captionsOn: Boolean = false,
@@ -198,7 +205,8 @@ internal fun VideoReelScreen(
         ) { page ->
             val video = videos[page]
             val isCurrentPage = page == pagerState.settledPage
-            val resizeMode = if (video.isLandscape || isLandscapeScreen) {
+            val fitVideo = video.isLandscape || isLandscapeScreen
+            val resizeMode = if (fitVideo) {
                 AspectRatioFrameLayout.RESIZE_MODE_FIT
             } else {
                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -219,15 +227,15 @@ internal fun VideoReelScreen(
                         }
                     },
             ) {
+                // A FIT video leaves the thumbnail visible (letterbox, or the sides of a portrait
+                // video on a landscape screen): small and blurred, not a sharp photo (T-124).
                 AsyncImage(
-                    model = video.previewUrl,
+                    model = if (fitVideo) video.thumbnailUrl else video.previewUrl,
                     contentDescription = null,
-                    contentScale = if (video.isLandscape || isLandscapeScreen) {
-                        ContentScale.Fit
-                    } else {
-                        ContentScale.Crop
-                    },
-                    modifier = Modifier.fillMaxSize(),
+                    contentScale = if (fitVideo) ContentScale.Fit else ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (fitVideo) Modifier.blur(REEL_BACKDROP_BLUR) else Modifier),
                 )
 
                 if (isCurrentPage) {
@@ -254,7 +262,6 @@ internal fun VideoReelScreen(
                             onPlaybackChanged(pagerState.currentPage, targetMs, isPaused)
                         },
                         onToggleOrientation = toggleOrientation,
-                        onShare = { onShare(video) },
                         onDetails = { onDetails(video) },
                         onTrash = { onTrashRequest(video) },
                         captionsOn = captionsOn,
@@ -311,7 +318,6 @@ internal fun VideoReelOverlay(
     onTogglePlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onToggleOrientation: () -> Unit,
-    onShare: () -> Unit,
     onDetails: () -> Unit,
     onTrash: () -> Unit,
     captionsOn: Boolean = false,
@@ -405,11 +411,6 @@ internal fun VideoReelOverlay(
                     )
                 }
                 ReelActionButton(
-                    icon = Icons.Default.Share,
-                    label = "Share",
-                    onClick = onShare,
-                )
-                ReelActionButton(
                     icon = Icons.Default.Info,
                     label = "Details",
                     onClick = onDetails,
@@ -485,33 +486,67 @@ internal fun VideoReelOverlay(
 
             if (durationMs > 0L) {
                 val fraction = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                Row(
+                ReelScrubber(
+                    fraction = fraction,
+                    onSeekFraction = { value -> onSeek((value * durationMs).toLong()) },
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = formatVideoDuration(positionMs) ?: "0:00",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                    Slider(
-                        value = fraction,
-                        onValueChange = { value -> onSeek((value * durationMs).toLong()) },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.35f),
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = formatVideoDuration(durationMs) ?: "0:00",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A hairline progress bar (T-124): drag or tap to seek; the small thumb shows only while
+ * dragging. No time labels — the bar stays symbolic.
+ */
+@Composable
+private fun ReelScrubber(fraction: Float, onSeekFraction: (Float) -> Unit, modifier: Modifier = Modifier) {
+    var dragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableStateOf(0f) }
+    val shown = (if (dragging) dragFraction else fraction).coerceIn(0f, 1f)
+    val inactiveColor = Color.White.copy(alpha = 0.3f)
+    Canvas(
+        modifier = modifier
+            .height(16.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onSeekFraction((offset.x / size.width).coerceIn(0f, 1f))
                 }
             }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        dragging = true
+                        dragFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                        onSeekFraction(dragFraction)
+                    },
+                    onDragEnd = { dragging = false },
+                    onDragCancel = { dragging = false },
+                ) { change, _ ->
+                    change.consume()
+                    dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                    onSeekFraction(dragFraction)
+                }
+            },
+    ) {
+        val trackHeight = 2.dp.toPx()
+        val top = (size.height - trackHeight) / 2f
+        val corner = CornerRadius(trackHeight / 2f)
+        drawRoundRect(
+            color = inactiveColor,
+            topLeft = Offset(0f, top),
+            size = Size(size.width, trackHeight),
+            cornerRadius = corner,
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(0f, top),
+            size = Size(size.width * shown, trackHeight),
+            cornerRadius = corner,
+        )
+        if (dragging) {
+            drawCircle(Color.White, radius = 5.dp.toPx(), center = Offset(size.width * shown, size.height / 2f))
         }
     }
 }

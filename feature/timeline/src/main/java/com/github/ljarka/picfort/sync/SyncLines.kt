@@ -63,6 +63,9 @@ internal data class SyncAssetExifDto(
     val model: String? = null,
     val fileSizeInByte: Long? = null,
     val description: String? = null,
+    val city: String? = null,
+    val state: String? = null,
+    val country: String? = null,
 )
 
 @Serializable
@@ -128,12 +131,13 @@ fun SyncLine.toChange(json: Json): SyncChange = when (type) {
             val hasCamera = !it.make.isNullOrBlank() || !it.model.isNullOrBlank()
             SyncChange.UpsertAssetExif(
                 RemoteAssetExifEntity(
-                    it.assetId,
-                    hasCamera,
-                    it.fileSizeInByte,
-                    it.description?.trim()?.ifEmpty {
-                        null
-                    },
+                    assetId = it.assetId,
+                    hasCameraExif = hasCamera,
+                    fileSizeInByte = it.fileSizeInByte,
+                    description = it.description.clean(),
+                    city = it.city.clean(),
+                    state = it.state.clean(),
+                    country = it.country.clean(),
                 ),
             )
         }
@@ -167,6 +171,9 @@ fun SyncLine.toChange(json: Json): SyncChange = when (type) {
 }
 
 private fun String.toEpochMillis(): Long = Instant.parse(this).toEpochMilli()
+
+/** Trimmed EXIF text, null when blank (T-124 place names, T-123 descriptions). */
+private fun String?.clean(): String? = this?.trim()?.ifEmpty { null }
 
 internal fun SyncUserDto.toEntity() = UserEntity(
     id = id,

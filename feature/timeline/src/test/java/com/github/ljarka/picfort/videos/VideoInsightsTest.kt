@@ -41,7 +41,6 @@ class VideoInsightsTest {
         val dto = VideoInsightDto(
             assetId = "v1",
             status = "done",
-            summary = " Rower ",
             transcript = "Raz. Dwa.",
             segments = listOf(
                 SegmentDto(start = 7.0, end = 12.25, text = " Dwa. "),
@@ -50,7 +49,7 @@ class VideoInsightsTest {
             ),
         )
         val entity = dto.toEntity(json)
-        assertEquals("Rower", entity.summary)
+        assertEquals("Raz. Dwa.", entity.transcript)
         assertEquals(
             listOf(TranscriptSegment(0L, 7_000L, "Raz."), TranscriptSegment(7_000L, 12_250L, "Dwa.")),
             parseSegments(entity.segmentsJson, json),
@@ -117,27 +116,31 @@ class VideoInsightsTest {
         videoUrl = "",
     )
 
-    private fun insight(id: String, summary: String = "", description: String = "") = VideoInsightEntity(
+    private fun insight(id: String) = VideoInsightEntity(
         assetId = id,
         status = "done",
         language = "pl",
-        summary = summary,
-        description = description,
         transcript = "Żółw idzie",
         segmentsJson = """[{"start":0,"end":2,"text":"Żółw idzie"}]""",
         updatedAt = "",
     )
 
     @Test
-    fun `AI description wins, Immich description is the fallback, phone videos get neither`() {
+    fun `Immich description is the only text source, its first paragraph the title, phone videos get nothing`() {
         val videos = withInsights(
             videos = listOf(video("v1"), video("v2"), video("v3"), video("v1", AssetType.LOCAL)),
-            insights = mapOf("v1" to insight("v1", "Rower", "Ola jedzie."), "v2" to insight("v2")),
-            immichDescriptions = mapOf("v1" to "Napisała mama", "v2" to "Z Immicha", "v3" to "Tylko Immich"),
+            insights = mapOf("v1" to insight("v1"), "v2" to insight("v2")),
+            immichDescriptions = mapOf(
+                "v1" to "Rower\n\nOla jedzie.",
+                "v2" to "Z Immicha",
+                "v3" to "Tylko Immich",
+            ),
             json = json,
+            locations = mapOf("v1" to "Kraków, Polska"),
         )
         assertEquals(listOf("Rower", null, null, null), videos.map { it.summary })
         assertEquals(listOf("Ola jedzie.", "Z Immicha", "Tylko Immich", null), videos.map { it.description })
+        assertEquals(listOf("Kraków, Polska", null, null, null), videos.map { it.location })
         assertEquals(listOf(true, true, false, false), videos.map { it.hasTranscript })
     }
 
@@ -145,8 +148,8 @@ class VideoInsightsTest {
     fun `search ignores case and Polish accents and needs every word`() {
         val videos = withInsights(
             videos = listOf(video("v1"), video("v2")),
-            insights = mapOf("v1" to insight("v1", "Wycieczka", "Nad jeziorem")),
-            immichDescriptions = mapOf("v2" to "Urodziny Stasia"),
+            insights = mapOf("v1" to insight("v1")),
+            immichDescriptions = mapOf("v1" to "Wycieczka\n\nNad jeziorem", "v2" to "Urodziny Stasia"),
             json = json,
         )
         assertEquals(listOf("v1"), filterVideos(videos, "zolw").map { it.id })

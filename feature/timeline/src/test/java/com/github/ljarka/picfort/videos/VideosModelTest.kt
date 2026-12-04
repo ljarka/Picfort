@@ -81,22 +81,30 @@ class VideosModelTest {
     }
 
     @Test
-    fun `pickActiveFeedVideoIndex chooses item with largest visible overlap`() {
+    fun `pickActiveFeedVideoIndex plays the topmost half-visible card`() {
         val items = listOf(
-            VisibleFeedItem(index = 0, offset = -300, size = 500), // 200 px visible
-            VisibleFeedItem(index = 1, offset = 220, size = 500), // 500 px visible
-            VisibleFeedItem(index = 2, offset = 740, size = 500), // 260 px visible
+            VisibleFeedItem(index = 0, offset = -200, size = 500), // 300 px visible, >= half
+            VisibleFeedItem(index = 1, offset = 320, size = 500), // fully visible, but lower
+        )
+        assertEquals(0, pickActiveFeedVideoIndex(items, viewportStart = 0, viewportEnd = 1000))
+    }
+
+    @Test
+    fun `pickActiveFeedVideoIndex skips a top card that is mostly scrolled away`() {
+        val items = listOf(
+            VisibleFeedItem(index = 0, offset = -400, size = 500), // 100 px visible, < half
+            VisibleFeedItem(index = 1, offset = 116, size = 500), // fully visible
         )
         assertEquals(1, pickActiveFeedVideoIndex(items, viewportStart = 0, viewportEnd = 1000))
     }
 
     @Test
-    fun `pickActiveFeedVideoIndex breaks equal-visibility ties by center proximity`() {
+    fun `pickActiveFeedVideoIndex falls back to the most visible when none is half visible`() {
         val items = listOf(
-            VisibleFeedItem(index = 0, offset = 0, size = 300), // center 150, dist 350
-            VisibleFeedItem(index = 1, offset = 350, size = 300), // center 500, dist 0
+            VisibleFeedItem(index = 0, offset = -350, size = 600), // 250 px visible, < 300
+            VisibleFeedItem(index = 1, offset = 266, size = 600), // 134 px visible, < 300
         )
-        assertEquals(1, pickActiveFeedVideoIndex(items, viewportStart = 0, viewportEnd = 1000))
+        assertEquals(0, pickActiveFeedVideoIndex(items, viewportStart = 0, viewportEnd = 400))
     }
 
     @Test
@@ -120,6 +128,29 @@ class VideosModelTest {
         assertEquals("", formatVideoDate(0L, Locale.US))
         // 2026-12-04T10:00:00Z
         assertEquals("4 Dec 2026", formatVideoDate(1_796_378_400_000L, Locale.US))
+    }
+
+    @Test
+    fun `formatVideoLocation joins place names, skipping blanks and repeats`() {
+        assertEquals("Kraków, małopolskie, Polska", formatVideoLocation("Kraków", "małopolskie", "Polska"))
+        assertEquals("Zakopane, Polska", formatVideoLocation("Zakopane", null, "Polska"))
+        assertEquals("Polska", formatVideoLocation("  ", "", "Polska"))
+        assertEquals("Kraków", formatVideoLocation("Kraków", "Kraków", null))
+        assertNull(formatVideoLocation(null, null, null))
+        assertNull(formatVideoLocation("", " ", null))
+    }
+
+    @Test
+    fun `splitVideoDescription takes the first paragraph as the title`() {
+        assertEquals("Rower" to "Ola jedzie.", splitVideoDescription("Rower\n\nOla jedzie."))
+        assertEquals(
+            "Rower" to "Ola jedzie.\n\nI woła babcię.",
+            splitVideoDescription("Rower\n\nOla jedzie.\n\nI woła babcię."),
+        )
+        // A single paragraph (a family note, or the transcript fallback) is all description.
+        assertEquals(null to "Napisała mama", splitVideoDescription("Napisała mama"))
+        assertEquals(null to null, splitVideoDescription("   "))
+        assertEquals(null to null, splitVideoDescription(null))
     }
 
     private fun sampleVideo(ratio: Float?) = VideoItem(

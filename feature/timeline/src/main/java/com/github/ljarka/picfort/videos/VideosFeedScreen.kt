@@ -58,13 +58,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,13 +83,18 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val FEED_SETTLE_DELAY_MS = 120L
 
+/** Blur of the thumbnail behind a playing FIT video (no-op below Android 12; the small decode stays soft). */
+private val FEED_BACKDROP_BLUR = 24.dp
+
+/** Inactive feed thumbnails are dimmed so the auto-playing card keeps the eye (T-124). */
+private const val INACTIVE_THUMBNAIL_ALPHA = 0.6f
+
 @Composable
 fun VideosScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel: VideosViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val details by viewModel.details.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val context = LocalContext.current
 
     var detailsTarget by remember { mutableStateOf<VideoItem?>(null) }
     var confirmTrashTarget by remember { mutableStateOf<VideoItem?>(null) }
@@ -103,8 +109,6 @@ fun VideosScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         viewModel.events.collect { event ->
             when (event) {
                 is VideosEvent.Message -> snackbarHostState.showSnackbar(event.text)
-
-                is VideosEvent.Share -> context.startActivity(event.intent)
 
                 is VideosEvent.ConfirmLocalTrash -> localTrashLauncher.launch(
                     IntentSenderRequest.Builder(event.request).build(),
@@ -124,7 +128,6 @@ fun VideosScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             snackbarHostState = snackbarHostState,
             onPlaybackChanged = viewModel::updateReelPlayback,
             onBack = viewModel::closeReel,
-            onShare = viewModel::share,
             onDetails = { video ->
                 detailsTarget = video
                 viewModel.loadDetails(video)
@@ -389,11 +392,18 @@ internal fun VideoFeedCard(
                 .background(Color.Black)
                 .clickable(onClick = onClick),
         ) {
+            // While playing, the thumbnail is only a backdrop beside the FIT video: small and
+            // blurred, never a sharp second photo (T-124). Inactive cards stay dimmed so the
+            // playing one keeps the eye.
+            val isBackdrop = isPlaying && videoSurface != null
             AsyncImage(
-                model = video.previewUrl,
+                model = if (isBackdrop) video.thumbnailUrl else video.previewUrl,
                 contentDescription = "Video thumbnail",
                 contentScale = if (video.isLandscape) ContentScale.Fit else ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (isBackdrop) Modifier.blur(FEED_BACKDROP_BLUR) else Modifier)
+                    .alpha(if (isPlaying) 1f else INACTIVE_THUMBNAIL_ALPHA),
             )
 
             if (isPlaying && videoSurface != null) {
@@ -459,16 +469,40 @@ internal fun VideoFeedCard(
     }
 }
 
-/** Title, description (tap for all of it) and the transcript pill under a feed card (T-123). */
+/** Location, title, description (tap for all of it) and the transcript pill under a feed card (T-123/T-124). */
 @Composable
 private fun VideoCardText(video: VideoItem) {
     var expanded by rememberSaveable(video.key) { mutableStateOf(false) }
     var showTranscript by rememberSaveable(video.key) { mutableStateOf(false) }
-    if (video.summary == null && video.description.isNullOrBlank() && !video.hasTranscript) return
+    if (video.summary == null && video.description.isNullOrBlank() && !video.hasTranscript &&
+        video.location == null
+    ) {
+        return
+    }
     Column(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        video.location?.let { location ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_location),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = location,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         video.summary?.let { summary ->
             Text(
                 text = summary,

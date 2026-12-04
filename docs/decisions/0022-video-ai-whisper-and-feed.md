@@ -75,13 +75,17 @@ shipping large models in the APK.
      empty, the worker writes the generated AI description (or the transcript when there is no
      description model) back to Immich via `PUT /api/assets/{id}` (`{"description": ...}`). Existing
      manual descriptions in Immich are **never overwritten**. If the API key lacks `asset.update`
-     (403), the worker logs a warning once and still stores the result in `video_ai.db`.
+     (403), the worker logs a warning once and still stores the result in `video_ai.db`
+      (amended by [ADR 0023](0023-video-descriptions-only-in-immich.md): descriptions are no longer
+      stored in `video_ai.db`, so a failed write-back means the description is not kept).
    - When `VIDEO_AI_TRANSCRIBE_MODEL` is unset (or a URL is rejected as non-local), the worker is off.
 
 4. **Dedicated SQLite cache (`video_ai.db`) & Android Room cache:**
    - Server results live in `video_ai.db` (`VideoAiStore(SqliteStore)` with migrations per ADR 0016):
      transcript text, timestamped segments JSON, language, AI summary/description, model names,
-     and failure tracking (skip after 3 failed attempts, matching ADR 0019).
+     and failure tracking (skip after 3 failed attempts, matching ADR 0019)
+      (amended by [ADR 0023](0023-video-descriptions-only-in-immich.md): summary/description live
+      only in Immich; the store keeps transcripts and bookkeeping).
    - The Android app remains AI-agnostic: it fetches insights via `/video-insights/*` when a Picfort
      server is configured, caches them in Room (`video_insights` table with migration), and falls
      back gracefully to Immich descriptions and plain metadata when unavailable.

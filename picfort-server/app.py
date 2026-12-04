@@ -974,8 +974,8 @@ MAX_VIDEO_INSIGHTS_BATCH = 200
 
 
 def register_video_insights(app: Flask, store: VideoAiStore, worker: VideoAiWorker = None, partner_lookup=None):
-    """Transcripts and AI descriptions of videos (ADR 0022, T-122): the caller's own videos and
-    their Immich partners' (whose videos are in the caller's timeline)."""
+    """Transcripts of videos (ADR 0022, T-122): the caller's own videos and their Immich partners'
+    (whose videos are in the caller's timeline). Descriptions live only in Immich (T-124)."""
 
     def my_owners() -> set[str]:
         owners = {g.user.id}

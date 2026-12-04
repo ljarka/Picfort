@@ -158,9 +158,12 @@ class StoreTest(unittest.TestCase):
 
     def test_save_get_batch_and_owner_isolation(self):
         self.store.save("v1", MAMA, "done", language="pl", transcript="Cześć",
-                        segments=[{"start": 0, "end": 1, "text": "Cześć"}], summary="S", description="D")
+                        segments=[{"start": 0, "end": 1, "text": "Cześć"}])
         self.store.save("v2", TATA, "no_audio")
-        self.assertEqual("Cześć", self.store.get("v1", {MAMA})["segments"][0]["text"])
+        item = self.store.get("v1", {MAMA})
+        self.assertEqual("Cześć", item["segments"][0]["text"])
+        self.assertNotIn("summary", item)  # descriptions live only in Immich (T-124)
+        self.assertNotIn("description", item)
         self.assertIsNone(self.store.get("v1", {TATA}))
         self.assertEqual({"v1", "v2"}, set(self.store.batch(["v1", "v2", "v3"], {MAMA, TATA})))
         self.assertEqual({"v2"}, set(self.store.batch(["v1", "v2"], {TATA})))
@@ -324,7 +327,7 @@ class WorkerTest(unittest.TestCase):
         w = self.worker(immich, describer=describer, language="pl")
         self.assertEqual(2, w.run_batch())
         item = self.store.get("v1", {MAMA})
-        self.assertEqual(("done", "pl", "Ola na rowerze"), (item["status"], item["language"], item["summary"]))
+        self.assertEqual(("done", "pl"), (item["status"], item["language"]))
         self.assertEqual([{"start": 0.0, "end": 12.0, "text": SPEECH}], item["segments"])
         self.assertEqual((3, SPEECH, "pl"), describer.calls[0])
         self.assertEqual({"v1": "Ola na rowerze\n\nOla jedzie na rowerze i woła babcię."}, immich.written)
@@ -346,7 +349,8 @@ class WorkerTest(unittest.TestCase):
         immich = FakeVideoImmich({1: [video("v1")]})
         self.assertEqual(1, self.worker(immich).run_batch())
         item = self.store.get("v1", {MAMA})
-        self.assertEqual(("", ""), (item["summary"], item["description"]))
+        self.assertNotIn("summary", item)
+        self.assertNotIn("description", item)
         self.assertEqual({"v1": SPEECH}, immich.written)
 
     def test_write_back_can_be_turned_off(self):
@@ -365,11 +369,12 @@ class WorkerTest(unittest.TestCase):
 
     def test_video_without_audio_is_described_from_frames(self):
         transcriber, describer = FakeTranscriber(), FakeDescriber()
-        w = self.worker(FakeVideoImmich({1: [video("silent-1")]}), transcriber=transcriber, describer=describer,
-                        language="pl")
+        immich = FakeVideoImmich({1: [video("silent-1")]})
+        w = self.worker(immich, transcriber=transcriber, describer=describer, language="pl")
         self.assertEqual(1, w.run_batch())
         item = self.store.get("silent-1", {MAMA})
-        self.assertEqual(("no_audio", "", "Ola na rowerze"), (item["status"], item["transcript"], item["summary"]))
+        self.assertEqual(("no_audio", ""), (item["status"], item["transcript"]))
+        self.assertEqual({"silent-1": "Ola na rowerze\n\nOla jedzie na rowerze i woła babcię."}, immich.written)
         self.assertEqual([], transcriber.pieces)
         self.assertEqual([(3, "", "pl")], describer.calls)
 
@@ -410,11 +415,13 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual([], self.failures())
 
     def test_failed_description_keeps_the_transcript(self):
-        w = self.worker(FakeVideoImmich({1: [video("v1")]}), describer=FakeDescriber(ValueError("invalid JSON")))
+        immich = FakeVideoImmich({1: [video("v1")]})
+        w = self.worker(immich, describer=FakeDescriber(ValueError("invalid JSON")))
         self.assertEqual(1, w.run_batch())
         item = self.store.get("v1", {MAMA})
-        self.assertEqual(("done", ""), (item["status"], item["summary"]))
+        self.assertEqual("done", item["status"])
         self.assertEqual(SPEECH, item["transcript"])
+        self.assertEqual({"v1": SPEECH}, immich.written)  # the transcript fallback still reaches Immich
 
     def test_member_library_only_takes_their_videos(self):
         immich = FakeVideoImmich({1: [video("m1", MAMA), video("t1", TATA)]})
@@ -578,8 +585,8 @@ class EndpointsTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.store = VideoAiStore(os.path.join(self.tmp.name, "video_ai.db"))
         self.store.save("mama-v", MAMA, "done", language="pl", transcript="Cześć",
-                        segments=[{"start": 0.0, "end": 1.0, "text": "Cześć"}], summary="Tytuł", description="Opis")
-        self.store.save("tata-v", TATA, "no_audio", summary="Tata", description="Bez dźwięku")
+                        segments=[{"start": 0.0, "end": 1.0, "text": "Cześć"}])
+        self.store.save("tata-v", TATA, "no_audio")
         self.store.record_failure("mama-broken", MAMA, "boom")
         config = VideoAiConfig(transcribe_model="gemma4:e4b", transcribe_url="http://host.docker.internal:11434",
                                ollama_url="http://host.docker.internal:11434", ollama_model="m")
@@ -632,7 +639,7 @@ class EndpointsTest(unittest.TestCase):
         self.assertEqual(400, c.post("/video-insights/batch", data="nope").status_code)
 
     def test_single_insight(self):
-        self.assertEqual("Tytuł", self.client().get("/video-insights/mama-v").get_json()["summary"])
+        self.assertEqual("Cześć", self.client().get("/video-insights/mama-v").get_json()["transcript"])
         self.assertEqual(404, self.client("tata-token").get("/video-insights/mama-v").status_code)
         self.assertEqual(404, self.client().get("/video-insights/unknown").status_code)
 

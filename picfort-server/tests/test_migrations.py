@@ -110,6 +110,57 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(1, len(store.list_album_suggestions()))
         self.assertEqual("", store.album_suggestion_owner("k1"))
 
+    def test_video_ai_v1_migrates_keeping_transcripts(self):
+        db = os.path.join(self.dir, "video_ai.db")
+        store = open_migrated(
+            db,
+            """
+            CREATE TABLE video_insights (
+                asset_id                   TEXT PRIMARY KEY,
+                owner_id                   TEXT NOT NULL DEFAULT '',
+                status                     TEXT NOT NULL,
+                language                   TEXT NOT NULL DEFAULT '',
+                transcript                 TEXT NOT NULL DEFAULT '',
+                segments_json              TEXT NOT NULL DEFAULT '[]',
+                summary                    TEXT NOT NULL DEFAULT '',
+                description                TEXT NOT NULL DEFAULT '',
+                duration_sec               REAL,
+                model_transcribe           TEXT NOT NULL DEFAULT '',
+                model_llm                  TEXT NOT NULL DEFAULT '',
+                immich_description_written INTEGER NOT NULL DEFAULT 0,
+                created_at                 TEXT NOT NULL,
+                updated_at                 TEXT NOT NULL
+            );
+            CREATE INDEX idx_video_insights_owner ON video_insights(owner_id);
+            CREATE TABLE video_failures (
+                asset_id   TEXT PRIMARY KEY,
+                owner_id   TEXT NOT NULL DEFAULT '',
+                attempts   INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE worker_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO video_insights (asset_id, owner_id, status, transcript, segments_json, summary, description,
+                created_at, updated_at)
+              VALUES ('v1', 'u1', 'done', 'Cześć', '[{"start":0,"end":1,"text":"Cześć"}]', 'Tytuł', 'Opis',
+                '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+            PRAGMA user_version = 1;
+            """,
+            VideoAiStore,
+        )
+        self.assertIsNone(store.migration_error)
+        self.assertTrue(os.path.exists(db + ".v1.bak"))
+        item = store.get("v1", {"u1"})
+        self.assertEqual("Cześć", item["transcript"])
+        self.assertEqual([{"start": 0, "end": 1, "text": "Cześć"}], item["segments"])
+        self.assertNotIn("summary", item)  # descriptions live only in Immich (T-124)
+        self.assertNotIn("description", item)
+        with closing(sqlite3.connect(db)) as conn:
+            self.assertEqual(VideoAiStore.SCHEMA_VERSION, conn.execute("PRAGMA user_version").fetchone()[0])
+        # The old copies survive in the backup.
+        with closing(sqlite3.connect(db + ".v1.bak")) as bak:
+            self.assertEqual("Tytuł", bak.execute("SELECT summary FROM video_insights").fetchone()[0])
+
     def test_family_v1_migrates_with_rows_intact(self):
         db = os.path.join(self.dir, "family.db")
         photos = os.path.join(self.dir, "family_photos")

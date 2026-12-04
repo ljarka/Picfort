@@ -23,14 +23,12 @@ data class TranscriptSegment(val startMs: Long, val endMs: Long, val text: Strin
 @Serializable
 data class SegmentDto(val start: Double = 0.0, val end: Double = 0.0, val text: String = "")
 
-/** One video's transcript and AI description from `/video-insights/batch` (T-122). */
+/** One video's transcript from `/video-insights/batch` (T-122); descriptions live in Immich (T-124). */
 @Serializable
 data class VideoInsightDto(
     @SerialName("asset_id") val assetId: String,
     val status: String = "",
     val language: String = "",
-    val summary: String = "",
-    val description: String = "",
     val transcript: String = "",
     val segments: List<SegmentDto> = emptyList(),
     @SerialName("updated_at") val updatedAt: String = "",
@@ -48,8 +46,6 @@ fun VideoInsightDto.toEntity(json: Json): VideoInsightEntity = VideoInsightEntit
     assetId = assetId,
     status = status,
     language = language,
-    summary = summary.trim(),
-    description = description.trim(),
     transcript = transcript.trim(),
     segmentsJson = json.encodeToString(segmentsSerializer, segments),
     updatedAt = updatedAt,

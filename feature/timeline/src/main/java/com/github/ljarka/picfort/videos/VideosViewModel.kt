@@ -1,7 +1,6 @@
 package com.github.ljarka.picfort.videos
 
 import android.content.Context
-import android.content.Intent
 import android.content.IntentSender
 import android.os.Build
 import android.util.Log
@@ -65,7 +64,6 @@ private data class PlaybackFlags(
 
 sealed interface VideosEvent {
     data class Message(val text: String) : VideosEvent
-    data class Share(val intent: Intent) : VideosEvent
     data class ConfirmLocalTrash(val request: IntentSender) : VideosEvent
 }
 
@@ -100,12 +98,13 @@ class VideosViewModel @Inject constructor(
 
     private var pendingLocalTrash: VideoItem? = null
 
-    /** Every video, newest first, with the server's insights and Immich descriptions; null while loading. */
+    /** Every video, newest first, with Immich descriptions, EXIF places and the server's captions; null while loading. */
     private val allVideos: Flow<List<VideoItem>?> = combine(
         timelineRepository.index,
         insightsDao.observeAll(),
         insightsDao.observeVideoDescriptions(),
-    ) { index, insights, descriptions ->
+        insightsDao.observeVideoLocations(),
+    ) { index, insights, descriptions, locations ->
         index?.let {
             withInsights(
                 videos = extractVideos(
@@ -117,6 +116,7 @@ class VideosViewModel @Inject constructor(
                 insights = insights.associateBy { insight -> insight.assetId },
                 immichDescriptions = descriptions.associate { d -> d.assetId to d.description },
                 json = json,
+                locations = locations.associate { l -> l.assetId to formatVideoLocation(l.city, l.state, l.country) },
             )
         }
     }
@@ -214,26 +214,6 @@ class VideosViewModel @Inject constructor(
                 DetailsState.Error(
                     if (e is java.io.IOException) "Can't reach the server" else "Couldn't load details",
                 )
-            }
-        }
-    }
-
-    fun share(video: VideoItem) {
-        if (isBusy.value) return
-        viewModelScope.launch {
-            isBusy.value = true
-            try {
-                val intent = assetActions.shareIntent(
-                    listOf(SelectedAsset(video.id, video.type, bucket = 0L, isVideo = true)),
-                )
-                _events.send(VideosEvent.Share(intent))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Share failed", e)
-                _events.send(VideosEvent.Message("Couldn't share video"))
-            } finally {
-                isBusy.value = false
             }
         }
     }

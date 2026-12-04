@@ -270,7 +270,7 @@ class SyncEngineTest {
     fun `asset exif lines record whether camera make or model is present and file size`() = runBlocking {
         val recorder = Recorder()
         val withCamera =
-            """{"type":"AssetExifV1","data":{"assetId":"a1","make":"Google","model":"Pixel 9","fileSizeInByte":52428800,"description":" Ola na rowerze "},"ack":"AssetExifV1|a1"}"""
+            """{"type":"AssetExifV1","data":{"assetId":"a1","make":"Google","model":"Pixel 9","fileSizeInByte":52428800,"description":" Ola na rowerze ","city":" Kraków ","state":"małopolskie","country":"Polska"},"ack":"AssetExifV1|a1"}"""
         val screenshot =
             """{"type":"PartnerAssetExifV1","data":{"assetId":"a2","make":null,"model":null},"ack":"PartnerAssetExifV1|a2"}"""
         val api = FakeApi(recorder, lines(withCamera, screenshot, COMPLETE))
@@ -282,5 +282,8 @@ class SyncEngineTest {
         assertEquals(listOf("a1" to true, "a2" to false), exifs.map { it.assetId to it.hasCameraExif })
         assertEquals(listOf(52_428_800L, null), exifs.map { it.fileSizeInByte })
         assertEquals(listOf("Ola na rowerze", null), exifs.map { it.description })
+        assertEquals(listOf("Kraków", null), exifs.map { it.city })
+        assertEquals(listOf("małopolskie", null), exifs.map { it.state })
+        assertEquals(listOf("Polska", null), exifs.map { it.country })
     }
 }

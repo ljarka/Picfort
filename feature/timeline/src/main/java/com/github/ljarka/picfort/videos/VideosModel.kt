@@ -8,7 +8,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 import kotlinx.serialization.json.Json
 
 /** Minimum portrait aspect ratio for feed cards (4:5, Instagram-style). */
@@ -34,10 +33,12 @@ data class VideoItem(
     val thumbnailUrl: String,
     val previewUrl: String,
     val videoUrl: String,
-    /** AI title from the server's video insights (T-123). */
+    /** Title: the first paragraph of the Immich description (the video AI writes it there, T-124). */
     val summary: String? = null,
-    /** AI description, else the Immich description. */
+    /** The Immich description without its title paragraph; the only description source (T-124). */
     val description: String? = null,
+    /** "City, State, Country" from the synced Immich EXIF, when known (T-124). */
+    val location: String? = null,
     /** Captions in time order, from the server's transcript (T-123). */
     val segments: List<TranscriptSegment> = emptyList(),
 ) {
@@ -54,23 +55,45 @@ data class VideoItem(
 }
 
 /**
- * Adds the server's insights (title, AI description, captions) and Immich descriptions to [videos].
- * An AI description wins over the Immich one; only remote videos have either.
+ * Adds the Immich description (title + text, the only source since T-124), the EXIF place and the
+ * server's captions to [videos]. Only remote videos have any of these.
  */
 fun withInsights(
     videos: List<VideoItem>,
     insights: Map<String, VideoInsightEntity>,
     immichDescriptions: Map<String, String>,
     json: Json,
+    locations: Map<String, String?> = emptyMap(),
 ): List<VideoItem> = videos.map { video ->
     if (video.type != AssetType.REMOTE) return@map video
     val insight = insights[video.id]
+    val (summary, description) = splitVideoDescription(immichDescriptions[video.id])
     video.copy(
-        summary = insight?.summary?.takeIf { it.isNotBlank() },
-        description = insight?.description?.takeIf { it.isNotBlank() } ?: immichDescriptions[video.id],
+        summary = summary,
+        description = description,
+        location = locations[video.id],
         segments = insight?.let { parseSegments(it.segmentsJson, json) }.orEmpty(),
     )
 }
+
+/**
+ * The Immich description as title and text: the first paragraph is the title (the video AI writes
+ * "title\n\ndescription" into Immich, T-124), the rest is the description. A single paragraph is
+ * all description, no title.
+ */
+fun splitVideoDescription(text: String?): Pair<String?, String?> {
+    val trimmed = text?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null to null
+    val cut = trimmed.indexOf("\n\n")
+    if (cut < 0) return null to trimmed
+    val title = trimmed.substring(0, cut).trim().ifEmpty { null }
+    val rest = trimmed.substring(cut + 2).trim().ifEmpty { null }
+    return title to rest
+}
+
+/** "Kraków, małopolskie, Polska" from EXIF place names, skipping blanks and repeats; null when empty. */
+fun formatVideoLocation(city: String?, state: String?, country: String?): String? =
+    listOfNotNull(city, state, country).filter { it.isNotBlank() }.distinct().joinToString(", ").ifBlank { null }
 
 /** Videos whose title, description or transcript contains every word of [query] (case and accents ignored). */
 fun filterVideos(videos: List<VideoItem>, query: String): List<VideoItem> {
@@ -125,31 +148,28 @@ fun extractVideos(
 }
 
 /**
- * Picks which video card in the feed should auto-play: the item with the largest visible pixel
- * overlap inside `[viewportStart, viewportEnd]`, breaking ties by proximity to viewport center.
+ * Picks which video card in the feed should auto-play: the topmost item at least half visible
+ * inside `[viewportStart, viewportEnd]`; when none is, the one with the largest visible part
+ * (ties go to the higher item). Playback follows the top of the list, not its center (T-124).
  */
 fun pickActiveFeedVideoIndex(visibleItems: List<VisibleFeedItem>, viewportStart: Int, viewportEnd: Int): Int? {
     if (visibleItems.isEmpty() || viewportEnd <= viewportStart) return null
-    val viewportCenter = (viewportStart + viewportEnd) / 2f
-    var bestIndex: Int? = null
-    var bestVisible = 0
-    var bestDistance = Float.MAX_VALUE
+    var fallbackIndex: Int? = null
+    var fallbackVisible = 0
 
-    for (item in visibleItems) {
+    for (item in visibleItems.sortedBy { it.index }) {
         if (item.size <= 0) continue
         val top = maxOf(item.offset, viewportStart)
         val bottom = minOf(item.offset + item.size, viewportEnd)
         val visible = (bottom - top).coerceAtLeast(0)
         if (visible <= 0) continue
-        val itemCenter = item.offset + item.size / 2f
-        val distance = abs(itemCenter - viewportCenter)
-        if (visible > bestVisible || (visible == bestVisible && distance < bestDistance)) {
-            bestVisible = visible
-            bestDistance = distance
-            bestIndex = item.index
+        if (visible * 2 >= item.size) return item.index
+        if (visible > fallbackVisible) {
+            fallbackVisible = visible
+            fallbackIndex = item.index
         }
     }
-    return bestIndex
+    return fallbackIndex
 }
 
 /** Formats milliseconds as `m:ss` or `h:mm:ss`, or null when missing / non-positive. */

@@ -15,7 +15,7 @@ import androidx.room.RoomDatabase
         RemoteAssetExifEntity::class, RemoteDocumentEntity::class, RemoteBestEntity::class, AiLabelEntity::class,
         UserEntity::class, VideoInsightEntity::class,
     ],
-    version = 28,
+    version = 29,
     exportSchema = false,
 )
 abstract class ImagesDatabase : RoomDatabase() {
