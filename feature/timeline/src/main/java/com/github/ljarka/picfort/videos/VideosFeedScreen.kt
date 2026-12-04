@@ -282,7 +282,8 @@ private fun VideosFeedScreen(
         videoSurface = { video ->
             VideoPlayerSurface(
                 player = player,
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                // Crop to fill the reserved card: no blurred letterbox bars above/below (T-132).
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
                 modifier = Modifier.fillMaxSize(),
             )
         },
@@ -424,9 +425,9 @@ internal fun VideoFeedCard(
                 .background(Color.Black)
                 .clickable(onClick = onClick),
         ) {
-            // The thumbnail fills the reserved space; while playing it is only a backdrop beside
-            // the FIT video: small and blurred, never a sharp second photo (T-124). Inactive
-            // cards stay dimmed so the playing one keeps the eye.
+            // The thumbnail fills the reserved space; while playing it shows only until the
+            // cropped video surface renders (T-132): small and blurred, never a sharp second
+            // photo (T-124). Inactive cards stay dimmed so the playing one keeps the eye.
             val isBackdrop = isPlaying && videoSurface != null
             AsyncImage(
                 model = if (isBackdrop) video.thumbnailUrl else video.previewUrl,
