@@ -145,6 +145,9 @@ class VideosViewModel @Inject constructor(
         viewModelScope.launch {
             timelineRepository.loadPhoneMediaIfNeeded()
         }
+        // Sync and the EXIF backfill also progress while watching the feed (T-136): leaving Photos
+        // cancels its refresh, and the feed alone never asked for one before.
+        viewModelScope.launch { refreshTimelineQuietly() }
         viewModelScope.launch { refreshInsights() }
     }
 

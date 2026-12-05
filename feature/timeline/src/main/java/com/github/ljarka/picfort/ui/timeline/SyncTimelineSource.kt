@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import retrofit2.HttpException
@@ -81,10 +82,12 @@ class SyncTimelineSource @Inject constructor(
      */
     suspend fun refresh(): Boolean {
         val owner = owner()
-        val result = engine.sync(owner)
-        if (result.wasReset) schedule.reset(owner)
-        // Each due signal runs concurrently on its own interval, persisted across restarts (T-109).
-        coroutineScope {
+        // The optional signals run beside the sync, not after it (T-136): the video EXIF backfill
+        // reads ids already in the copy, so a sync that fails or is cancelled mid-stream must not
+        // keep the place names and descriptions away. A sync failure still propagates to callers.
+        var syncError: Exception? = null
+        val result = supervisorScope {
+            // Each due signal runs concurrently on its own interval, persisted across restarts (T-109).
             if (schedule.isDue(OptionalSignal.Documents, owner)) {
                 launch {
                     if (refreshDocumentsQuietly()) schedule.markFetched(OptionalSignal.Documents, owner)
@@ -105,8 +108,22 @@ class SyncTimelineSource @Inject constructor(
                     if (refreshVideoExifQuietly()) schedule.markFetched(OptionalSignal.VideoExif, owner)
                 }
             }
+            val sync = async {
+                try {
+                    engine.sync(owner)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    syncError = e
+                    null
+                }
+            }
+            sync.await()
         }
-        return result.wasReset || result.lines > 1 // a stream with no changes is just SyncCompleteV1
+        if (result?.wasReset == true) schedule.reset(owner)
+        syncError?.let { throw it }
+        // A stream with no changes is just SyncCompleteV1.
+        return result != null && (result.wasReset || result.lines > 1)
     }
 
     /** Refreshes OCR document ids (T-088); failures (e.g. older Immich without OCR) are ignored. */
