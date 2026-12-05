@@ -287,6 +287,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-132](tasks/T-132-videos-feed-crop.md) | Videos feed: playing video cropped to fill its card (ZOOM), no blurred letterbox bars | `done` |
 | [T-133](tasks/T-133-face-matching-fresh-install.md) | Face matching for fresh installs: compose network blocks, example.env, INSTALL.md guide, ML startup ping hint | `done` |
 | [T-134](tasks/T-134-dashboard-video-ai-stats.md) | Dashboard: video AI face stats — matching on/off, references, gate count, people tagged (`people_json`, v4) | `done` |
+| [T-135](tasks/T-135-feed-card-stable-size.md) | Videos feed: card video area = slot minus text in both thumbnail and playing state (`SubcomposeLayout`, clip) | `done` |
 
 ---
 
