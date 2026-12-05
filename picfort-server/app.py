@@ -100,6 +100,7 @@ from photo_ai import ImmichTagger, OllamaAnalyzer, PhotoAiConfig, PhotoAiStore, 
 from shopping import ShoppingStore
 from school import SchoolStore
 from video_ai import Transcriber, VideoAiConfig, VideoAiStore, VideoAiWorker, VideoDescriber
+from face_match import FaceMatcher, PersonFaceIndex
 from slideshow import INTERVALS, MODES, Picker, SettingsStore, Slideshow, SlideshowSettings
 from store import StoreError
 from wall import DEFAULT_LIMIT, MAX_LIMIT, MAX_PHOTO_BYTES, WallError, WallStore
@@ -1281,6 +1282,13 @@ if __name__ == "__main__":
     photo_ai_worker.start()
     video_ai_config = VideoAiConfig.from_env()
     video_ai_store = VideoAiStore(os.environ.get("VIDEO_AI_DB_PATH", "video_ai.db"))
+    # Face matching (T-131): the LLM gate needs the describer, so both must be configured.
+    face_index = None
+    if video_ai_config.ml_url and video_ai_config.ollama_configured:
+        face_index = PersonFaceIndex(
+            FaceMatcher(video_ai_config.ml_url, video_ai_config.face_model, video_ai_config.face_max_distance),
+            video_ai_store,
+        )
     video_ai_worker = VideoAiWorker(
         video_ai_config,
         video_ai_store,
@@ -1291,6 +1299,7 @@ if __name__ == "__main__":
         VideoDescriber(video_ai_config.ollama_url, video_ai_config.ollama_model)
         if video_ai_config.ollama_configured else None,
         ollama_lock=ollama_lock,
+        face_index=face_index,
     )
     video_ai_worker.start()
     frame_controller = FrameController(config, float(os.environ.get("FRAME_MIN_INTERVAL", "30")))

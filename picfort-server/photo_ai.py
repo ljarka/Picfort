@@ -1372,13 +1372,14 @@ class ImmichTagger:
         self._tag_ids: dict[str, str] | None = None
         self._disabled_reason: str | None = None
 
-    def _ensure_tags(self) -> dict[str, str] | None:
+    def _ensure_tags(self, extra: tuple[str, ...] = ()) -> dict[str, str] | None:
         if not self.enabled or self._disabled_reason:
             return None
-        if self._tag_ids is not None:
+        if self._tag_ids is not None and all(name in self._tag_ids for name in extra):
             return self._tag_ids
         try:
-            self._tag_ids = self.immich.upsert_tags(ALL_AI_TAGS)
+            names = list(dict.fromkeys([*ALL_AI_TAGS, *extra]))
+            self._tag_ids = {**(self._tag_ids or {}), **self.immich.upsert_tags(names)}
             return self._tag_ids
         except requests.HTTPError as e:
             if e.response is not None and e.response.status_code in (401, 403):
@@ -1394,10 +1395,10 @@ class ImmichTagger:
             log.warning("Immich tag setup failed: %s", e)
             return None
 
-    def _call_with_fresh_ids(self, action):
+    def _call_with_fresh_ids(self, action, extra: tuple[str, ...] = ()):
         """Runs `action(tag_map)`; if Immich rejects a cached tag id (someone deleted the tag,
         e.g. in Settings -> Timeline), re-creates the tags once and retries (T-093)."""
-        tag_map = self._ensure_tags()
+        tag_map = self._ensure_tags(extra)
         if not tag_map:
             return None
         try:
@@ -1407,7 +1408,7 @@ class ImmichTagger:
                 raise
             log.info("Immich rejected a cached ai/* tag id (%s): re-creating tags", e.response.status_code)
             self._tag_ids = None
-            tag_map = self._ensure_tags()
+            tag_map = self._ensure_tags(extra)
             if not tag_map:
                 return None
             return action(tag_map)
@@ -1423,10 +1424,26 @@ class ImmichTagger:
             return known
 
         try:
-            return self._call_with_fresh_ids(tag) or []
+            # `extra` lets dynamic names (ai/person/<name>, T-131) be created on demand.
+            return self._call_with_fresh_ids(tag, extra=tuple(tag_names)) or []
         except requests.RequestException as e:
             log.warning("Immich tagging failed for %s: %s", asset_id, e)
             return []
+
+    def remove_named(self, asset_id: str, names: list[str]) -> bool:
+        """Removes tags by value using the asset's current tag ids; never creates tags (T-131)."""
+        if not self.enabled or not names:
+            return False
+        try:
+            current = {t.get("value"): t.get("id") for t in self.immich.asset_info(asset_id).get("tags") or []}
+            for name in names:
+                tag_id = current.get(name)
+                if tag_id:
+                    self.immich.untag_asset(tag_id, asset_id)
+            return True
+        except requests.RequestException as e:
+            log.warning("Immich untagging failed for %s: %s", asset_id, e)
+            return False
 
     def remove_tag(self, asset_id: str, name: str) -> bool:
         """Takes one `ai/*` tag off an asset in Immich; True when done (or the tag doesn't exist)."""

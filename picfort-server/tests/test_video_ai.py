@@ -504,11 +504,11 @@ class VideoDescriberTest(unittest.TestCase):
         describer = VideoDescriber("http://ollama:11434/", "gemma4:31b-mlx")
         describer.session = Session()
         answer = describer.describe([b"\xff\xd8a", b"\xff\xd8b"], "Cześć babciu!", "pl")
-        self.assertEqual({"summary": "Ola na rowerze", "description": "Jedzie."}, answer)
+        self.assertEqual({"summary": "Ola na rowerze", "description": "Jedzie.", "has_face": False}, answer)
         self.assertEqual("http://ollama:11434/api/chat", sent["url"])
         body = sent["body"]
         self.assertEqual(("gemma4:31b-mlx", False, False), (body["model"], body["stream"], body["think"]))
-        self.assertEqual(["summary", "description"], body["format"]["required"])
+        self.assertEqual(["summary", "description", "has_face"], body["format"]["required"])
         message = body["messages"][0]
         self.assertEqual(2, len(message["images"]))
         self.assertIn("Write in Polish.", message["content"])

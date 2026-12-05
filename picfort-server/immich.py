@@ -166,6 +166,20 @@ class ImmichClient:
         r.raise_for_status()
         return r.content
 
+    def people(self, size: int = 1000) -> list[dict]:
+        """The key owner's named/unnamed people, for face reference embeddings (T-131)."""
+        r = self.session.get(f"{self.base_url}/api/people", params={"size": size, "withHidden": False},
+                             headers=self.headers, timeout=self.timeout)
+        r.raise_for_status()
+        return [{"id": p["id"], "name": p.get("name") or ""} for p in r.json()]
+
+    def person_thumbnail(self, person_id: str) -> bytes:
+        """A person's face thumbnail JPEG, the reference for face matching (T-131)."""
+        r = self.session.get(f"{self.base_url}/api/people/{person_id}/thumbnail",
+                             headers=self.headers, timeout=self.timeout)
+        r.raise_for_status()
+        return r.content
+
     def upsert_tags(self, names: list[str]) -> dict[str, str]:
         """Create/fetch hierarchical tags in Immich; returns {tag_value: tag_id} (T-089)."""
         r = self.session.put(f"{self.base_url}/api/tags", json={"tags": names}, headers=self.headers, timeout=self.timeout)

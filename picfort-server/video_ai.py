@@ -30,6 +30,7 @@ from urllib.parse import urlparse
 import requests
 
 from photo_ai import MAX_ATTEMPTS, SERVER_LIBRARY, _chunks, _env_int, _marks, in_active_hours, parse_active_hours
+from face_match import decode_embedding, encode_embedding, match_video_people
 from store import SqliteStore
 
 log = logging.getLogger("video_ai")
@@ -60,15 +61,17 @@ DESCRIPTION_SCHEMA = {
     "properties": {
         "summary": {"type": "string"},
         "description": {"type": "string"},
+        "has_face": {"type": "boolean"},
     },
-    "required": ["summary", "description"],
+    "required": ["summary", "description", "has_face"],
 }
 
 DESCRIPTION_PROMPT = """You describe a family video for the family's private photo library.
 You get up to three frames from the video and a transcript of what is said in it (it may be
 empty or imperfect). Answer in JSON:
 - "summary": a short title, at most 8 words, no quotes or emoji;
-- "description": 2-3 warm, factual sentences: what is seen, what happens, what is said.
+- "description": 2-3 warm, factual sentences: what is seen, what happens, what is said;
+- "has_face": true when a human face is clearly visible in any frame, else false.
 Do not invent names that are not in the transcript. Write in {language}.
 
 Transcript:
@@ -196,6 +199,10 @@ class VideoAiConfig:
     write_immich_description: bool = True
     # Staggered start after boot: the photo AI owns the first Ollama slot (T-130).
     start_delay_minutes: int = 15
+    # Immich machine-learning URL for face matching (T-131); empty = matching off.
+    ml_url: str = ""
+    face_model: str = "buffalo_l"
+    face_max_distance: float = 0.5
 
     @property
     def enabled(self) -> bool:
@@ -223,17 +230,34 @@ class VideoAiConfig:
             write_immich_description=os.environ.get("VIDEO_AI_WRITE_IMMICH_DESCRIPTION", "true").strip().lower()
             not in ("0", "false", "no"),
             start_delay_minutes=_env_int("VIDEO_AI_START_DELAY_MINUTES", 15),
+            ml_url=os.environ.get("IMMICH_ML_URL", "").strip().rstrip("/"),
+            face_model=os.environ.get("IMMICH_ML_FACE_MODEL", "buffalo_l").strip() or "buffalo_l",
+            face_max_distance=float(os.environ.get("VIDEO_AI_FACE_MAX_DISTANCE", "0.5") or 0.5),
         )
 
 
 class VideoAiStore(SqliteStore):
-    SCHEMA_VERSION = 2
+    SCHEMA_VERSION = 3
     NAME = "video_ai"
     # T-124: descriptions live only in Immich; the old copies stay in the .v1.bak backup.
+    # T-131: face gate flag + reference face embeddings per library owner.
     MIGRATIONS = {
         1: [
             "ALTER TABLE video_insights DROP COLUMN summary",
             "ALTER TABLE video_insights DROP COLUMN description",
+        ],
+        2: [
+            "ALTER TABLE video_insights ADD COLUMN has_face INTEGER NOT NULL DEFAULT 0",
+            """
+            CREATE TABLE person_faces (
+                owner_id   TEXT NOT NULL,
+                person_id  TEXT NOT NULL,
+                name       TEXT NOT NULL DEFAULT '',
+                embedding  TEXT NOT NULL,
+                fetched_at TEXT NOT NULL,
+                PRIMARY KEY (owner_id, person_id)
+            )
+            """,
         ],
     }
     SCHEMA = """
@@ -248,10 +272,20 @@ class VideoAiStore(SqliteStore):
         model_transcribe           TEXT NOT NULL DEFAULT '',
         model_llm                  TEXT NOT NULL DEFAULT '',
         immich_description_written INTEGER NOT NULL DEFAULT 0,
+        has_face                   INTEGER NOT NULL DEFAULT 0,
         created_at                 TEXT NOT NULL,
         updated_at                 TEXT NOT NULL
     );
     CREATE INDEX idx_video_insights_owner ON video_insights(owner_id);
+    -- Reference face embeddings of the owner's Immich people (T-131), refreshed every 24 h.
+    CREATE TABLE person_faces (
+        owner_id   TEXT NOT NULL,
+        person_id  TEXT NOT NULL,
+        name       TEXT NOT NULL DEFAULT '',
+        embedding  TEXT NOT NULL,
+        fetched_at TEXT NOT NULL,
+        PRIMARY KEY (owner_id, person_id)
+    );
     -- Videos whose analysis failed (download, ffmpeg, transcription error); skipped after MAX_ATTEMPTS.
     CREATE TABLE video_failures (
         asset_id   TEXT PRIMARY KEY,
@@ -266,7 +300,8 @@ class VideoAiStore(SqliteStore):
 
     def save(self, asset_id: str, owner_id: str, status: str, *, language: str = "", transcript: str = "",
              segments: list | None = None,
-             duration_sec: float | None = None, model_transcribe: str = "", model_llm: str = ""):
+             duration_sec: float | None = None, model_transcribe: str = "", model_llm: str = "",
+             has_face: bool = False):
         if status not in STATUSES:
             raise ValueError(f"unknown status {status!r}")
         now = self.clock()
@@ -274,19 +309,39 @@ class VideoAiStore(SqliteStore):
             conn.execute(
                 """
                 INSERT INTO video_insights (asset_id, owner_id, status, language, transcript, segments_json,
-                    duration_sec, model_transcribe, model_llm, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    duration_sec, model_transcribe, model_llm, has_face, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(asset_id) DO UPDATE SET
                     owner_id = excluded.owner_id, status = excluded.status, language = excluded.language,
                     transcript = excluded.transcript, segments_json = excluded.segments_json,
                     duration_sec = excluded.duration_sec, model_transcribe = excluded.model_transcribe,
-                    model_llm = excluded.model_llm, updated_at = excluded.updated_at
+                    model_llm = excluded.model_llm, has_face = excluded.has_face,
+                    updated_at = excluded.updated_at
                 """,
                 (asset_id, owner_id or "", status, language or "", transcript or "",
                  json.dumps(segments or [], ensure_ascii=False),
-                 duration_sec, model_transcribe or "", model_llm or "", now, now),
+                 duration_sec, model_transcribe or "", model_llm or "", 1 if has_face else 0, now, now),
             )
             conn.execute("DELETE FROM video_failures WHERE asset_id = ?", (asset_id,))
+
+    def person_faces(self, owner_id: str) -> list[dict]:
+        """Cached reference embeddings of one library owner's people (T-131)."""
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                "SELECT person_id, name, embedding, fetched_at FROM person_faces WHERE owner_id = ?",
+                (owner_id,),
+            ).fetchall()
+        return [{"person_id": r["person_id"], "name": r["name"],
+                 "embedding": decode_embedding(r["embedding"]), "fetched_at": r["fetched_at"]} for r in rows]
+
+    def replace_person_faces(self, owner_id: str, refs: list[dict]):
+        with closing(self.connect()) as conn, conn:
+            conn.execute("DELETE FROM person_faces WHERE owner_id = ?", (owner_id,))
+            conn.executemany(
+                "INSERT INTO person_faces (owner_id, person_id, name, embedding, fetched_at) VALUES (?, ?, ?, ?, ?)",
+                [(owner_id, r["person_id"], r["name"], encode_embedding(r["embedding"]), r["fetched_at"])
+                 for r in refs],
+            )
 
     def mark_written(self, asset_id: str):
         with closing(self.connect()) as conn, conn:
@@ -606,6 +661,7 @@ class VideoDescriber:
         return {
             "summary": _shorten(str(answer.get("summary") or ""), 120),
             "description": _shorten(str(answer.get("description") or ""), 800),
+            "has_face": answer.get("has_face") is True,
         }
 
 
@@ -619,7 +675,7 @@ class VideoAiWorker:
     def __init__(self, config: VideoAiConfig, store: VideoAiStore, libraries, transcriber: Transcriber,
                  describer: VideoDescriber | None = None, media: MediaTools | None = None,
                  now=datetime.now, resolve=socket.getaddrinfo, media_available=MediaTools.available,
-                 ollama_lock=None):
+                 ollama_lock=None, face_index=None):
         self.config = config
         self.store = store
         self.libraries = libraries
@@ -631,6 +687,8 @@ class VideoAiWorker:
         self.media_available = media_available
         # One Ollama, one analysis at a time: shared with the photo AI worker (T-130).
         self._ollama_lock = ollama_lock if ollama_lock is not None else threading.Lock()
+        # Immich ML face matching (T-131); None = off.
+        self.face_index = face_index
         self._lock = threading.Lock()
         self._running = False
         self._last_error: str | None = None
@@ -666,6 +724,8 @@ class VideoAiWorker:
             urls = [("VIDEO_AI_TRANSCRIBE_URL", self.config.transcribe_url)]
             if self.describer is not None:
                 urls.append(("OLLAMA_URL", self.config.ollama_url))
+            if self.config.ml_url:
+                urls.append(("IMMICH_ML_URL", self.config.ml_url))
             for name, url in urls:
                 problem = problem or local_url_problem(name, url, self.resolve)
             if problem is None and not self.media_available():
@@ -731,6 +791,8 @@ class VideoAiWorker:
             return
         segments: list[dict] = []
         summary = description = model_llm = ""
+        has_face = False
+        frames: list[bytes] = []
         with tempfile.TemporaryDirectory(prefix="picfort-video-") as tmp:
             video = os.path.join(tmp, "video")
             lib.immich.download_video(asset_id, video)
@@ -758,15 +820,38 @@ class VideoAiWorker:
                         log.warning("Video description of %s failed: %s", asset_id, e)
                     else:
                         summary, description = answer["summary"], answer["description"]
+                        has_face = bool(answer.get("has_face"))
                         model_llm = self.describer.model
         self.store.save(
             asset_id, owner_id, status, language=language, transcript=text,
             segments=segments,
             duration_sec=duration, model_transcribe=self.transcriber.model if info["has_audio"] else "",
-            model_llm=model_llm,
+            model_llm=model_llm, has_face=has_face,
         )
         if self.config.write_immich_description:
             self._write_description(lib, asset_id, immich_description(summary, description, text))
+        self._match_faces(lib, asset_id, frames, has_face)
+
+    def _match_faces(self, lib, asset_id: str, frames: list[bytes], has_face: bool):
+        """The LLM gate (T-131): only videos it saw a face on reach Immich ML; tags ai/face and
+        ai/person/<name>. A false gate (or retry) takes the old face tags off. ML/Immich errors
+        never blame the video — the transcript and description stay."""
+        if self.face_index is None:
+            return
+        try:
+            current = [t.get("value") or "" for t in lib.immich.asset_info(asset_id).get("tags") or []]
+            person_tags = [v for v in current if v.startswith("ai/person/")]
+            if not has_face or not frames:
+                lib.tagger.remove_named(asset_id, ["ai/face", *person_tags])
+                return
+            refs = self.face_index.for_library(lib)
+            tags = match_video_people(self.face_index.matcher, frames, refs)
+            stale = [v for v in person_tags if v not in tags]
+            if stale:
+                lib.tagger.remove_named(asset_id, stale)
+            lib.tagger.apply(asset_id, ["ai/face", *tags])
+        except requests.RequestException as e:
+            log.warning("Face matching of %s failed: %s", asset_id, e)
 
     def transcribe(self, wav: str, duration: float | None, tmp: str) -> list[dict]:
         """Captions [{"start", "end", "text"}]: the audio cut at pauses, each piece transcribed alone."""

@@ -335,6 +335,9 @@ The frame uses Waveshare's 13.3" E Ink Spectra 6 panel (1200×1600, 6 colours, a
 | `VIDEO_AI_DB_PATH` | `video_ai.db` | Video transcripts and captions (SQLite); descriptions live in Immich (T-124) |
 | `VIDEO_AI_BATCH_SIZE` / `VIDEO_AI_INTERVAL_MINUTES` | `5` / `30` | Videos analyzed per batch and minutes between batches |
 | `VIDEO_AI_START_DELAY_MINUTES` | `15` | Minutes after server start before the first video batch; Photo AI starts at boot. Both workers also share one Ollama lock, so they never analyze at once (T-130) |
+| `IMMICH_ML_URL` | (empty) | Immich machine-learning URL (e.g. `http://immich_machine_learning:3003`) for face matching: the LLM gates face presence, then keyframe faces are matched to the owner's Immich people and tagged `ai/face` + `ai/person/<name>` (T-131); public addresses refused; needs `OLLAMA_MODEL` |
+| `IMMICH_ML_FACE_MODEL` | `buffalo_l` | Face model name passed to Immich ML (Immich's default) |
+| `VIDEO_AI_FACE_MAX_DISTANCE` | `0.5` | Cosine distance threshold for a face match (Immich's clustering distance) |
 | `VIDEO_AI_ACTIVE_HOURS` | `OLLAMA_ACTIVE_HOURS` | Local hours window when video batches run |
 | `VIDEO_AI_MAX_DURATION_SECONDS` | `600` | Longer videos are marked `too_long` and skipped |
 | `VIDEO_AI_WRITE_IMMICH_DESCRIPTION` | `true` | Write the AI description (or transcript) into an **empty** Immich description; needs `asset.update` |
