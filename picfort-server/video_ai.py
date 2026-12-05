@@ -42,7 +42,11 @@ MAX_SCAN_PAGES = 20
 PROMPT_TRANSCRIPT_CHARS = 6000
 # Longest description written back to Immich when there is no Ollama summary.
 IMMICH_DESCRIPTION_CHARS = 2000
-KEYFRAME_POSITIONS = (0.15, 0.5, 0.85)
+# Keyframes for the description (T-139): one per KEYFRAME_EVERY_SECONDS of video, at least
+# KEYFRAME_MIN (short clips) and at most KEYFRAME_MAX (keeps the vision prompt small).
+KEYFRAME_MIN = 3
+KEYFRAME_MAX = 8
+KEYFRAME_EVERY_SECONDS = 15
 KEYFRAME_MAX_SIDE = 512
 
 # Caption pieces: cut at the pause closest to TARGET seconds, never shorter than MIN (unless the
@@ -67,7 +71,7 @@ DESCRIPTION_SCHEMA = {
 }
 
 DESCRIPTION_PROMPT = """You describe a family video for the family's private photo library.
-You get up to three frames from the video and a transcript of what is said in it (it may be
+You get frames spread evenly over the video, in order, and a transcript of what is said in it (it may be
 empty or imperfect). Answer in JSON:
 - "summary": a short title, at most 8 words, no quotes or emoji;
 - "description": 2-3 warm, factual sentences: what is seen, what happens, what is said;
@@ -149,6 +153,15 @@ def slice_wav(src: str, dst: str, start: float, end: float):
         with closing(wave.open(dst, "wb")) as out:
             out.setparams(w.getparams())
             out.writeframes(frames)
+
+
+def keyframe_positions(duration: float | None) -> list[float]:
+    """Seconds to take keyframes at (T-139): one per KEYFRAME_EVERY_SECONDS, KEYFRAME_MIN..MAX,
+    each in the middle of an equal slice, so the start and the very end (often black) are skipped."""
+    if not duration:
+        return [0.0]
+    count = max(KEYFRAME_MIN, min(KEYFRAME_MAX, round(duration / KEYFRAME_EVERY_SECONDS)))
+    return [duration * (i + 0.5) / count for i in range(count)]
 
 
 def parse_duration(value) -> float | None:
@@ -584,12 +597,11 @@ class MediaTools:
         return parse_silences((result.stderr or b"").decode("utf-8", "replace"))
 
     def keyframes(self, src: str, duration: float | None) -> list[bytes]:
-        """Up to three JPEG frames (longest side ≤ 512 px) spread over the video."""
+        """JPEG frames (longest side ≤ 512 px) spread over the video, `keyframe_positions`."""
         frames = []
         scale = (f"scale='min({KEYFRAME_MAX_SIDE},iw)':'min({KEYFRAME_MAX_SIDE},ih)'"
                  ":force_original_aspect_ratio=decrease")
-        positions = [duration * p for p in KEYFRAME_POSITIONS] if duration else [0.0]
-        for at in positions:
+        for at in keyframe_positions(duration):
             try:
                 jpeg = self._call(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{at:.2f}", "-i", src,
                                    "-frames:v", "1", "-vf", scale, "-f", "image2", "-c:v", "mjpeg",

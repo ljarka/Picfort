@@ -27,6 +27,7 @@ from video_ai import (
     VideoAiWorker,
     VideoDescriber,
     immich_description,
+    keyframe_positions,
     local_url_problem,
     parse_duration,
     parse_silences,
@@ -266,6 +267,19 @@ class FakeDescriber:
 
 def video(asset_id, owner=MAMA, duration="0:00:12.000000"):
     return {"id": asset_id, "ownerId": owner, "duration": duration}
+
+
+class KeyframePositionsTest(unittest.TestCase):
+    def test_count_grows_with_duration_between_three_and_eight(self):
+        # T-139: three frames missed most of what happens in a longer clip.
+        self.assertEqual([0.0], keyframe_positions(None))
+        self.assertEqual(3, len(keyframe_positions(7)))
+        self.assertEqual(4, len(keyframe_positions(60)))
+        self.assertEqual(8, len(keyframe_positions(120)))
+        self.assertEqual(8, len(keyframe_positions(600)))
+
+    def test_frames_sit_in_the_middle_of_equal_slices(self):
+        self.assertEqual([1.0, 3.0, 5.0], keyframe_positions(6))
 
 
 class WorkerTest(unittest.TestCase):
