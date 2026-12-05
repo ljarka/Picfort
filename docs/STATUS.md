@@ -285,6 +285,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-130](tasks/T-130-one-ollama-slot.md) | One Ollama slot: video AI starts 15 min after photo AI; shared lock — never two batches at once (ADR 0024) | `done` |
 | [T-131](tasks/T-131-video-faces-immich-people.md) | Video AI: LLM gates face presence (`ai/face`), then Immich ML matches keyframe faces to people; `ai/person/*` tags | `done` |
 | [T-132](tasks/T-132-videos-feed-crop.md) | Videos feed: playing video cropped to fill its card (ZOOM), no blurred letterbox bars | `done` |
+| [T-133](tasks/T-133-face-matching-fresh-install.md) | Face matching for fresh installs: compose network blocks, example.env, INSTALL.md guide, ML startup ping hint | `done` |
 
 ---
 
