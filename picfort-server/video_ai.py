@@ -942,6 +942,13 @@ class VideoAiWorker:
                  self.config.transcribe_model, self.config.transcribe_url,
                  self.config.ollama_model or "off", self.config.batch_size, self.config.interval_minutes,
                  self.config.start_delay_minutes)
+        if self.face_index is not None:
+            try:
+                self.face_index.matcher.ping()
+            except requests.RequestException as e:
+                log.warning("IMMICH_ML_URL (%s) unreachable (%s): face matching needs the Picfort container "
+                            "on Immich's Docker network (INSTALL.md, 'Face matching in videos'); "
+                            "videos still transcribe and describe", self.config.ml_url, e)
 
         def loop():
             # Staggered against the photo AI (T-130): it starts at boot, this one waits its offset;

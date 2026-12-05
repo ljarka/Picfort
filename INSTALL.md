@@ -144,3 +144,19 @@ Names and photos in Picfort can be changed under **Settings → Family** (and te
   (a tunnel plus `PICFORT_API_KEY`). Without it, shopping lists and timetables stay readable offline.
 - **A frame in a browser** (tablet, old laptop): [Frame in a browser](README.md#frame-in-a-browser).
 - **An e-paper picture frame:** [Raspberry Pi + Waveshare](README.md#raspberry-pi--waveshare-133-e-paper-hat-e).
+
+### Face matching in videos
+
+Immich itself recognizes faces on a video only on its thumbnail frame. With this optional step the
+video AI looks at three keyframes per video and tags the people it sees (`ai/face`,
+`ai/person/<name>`), using **Immich's own face model** — nothing leaves your machine. Needs
+`OLLAMA_MODEL` (the describing model) and Immich running on the same machine:
+
+1. Join the Picfort container to Immich's Docker network. In `docker-compose.yml` uncomment the
+   two `networks:` blocks (the default Immich compose project names it `immich_default`; check
+   yours with `docker network ls`), or once by hand:
+   `docker network connect immich_default picfort_server`.
+2. In `.env` set `IMMICH_ML_URL=http://immich_machine_learning:3003` (your ML container's name).
+3. `docker compose up -d`. New video analyses get the tags; older videos on
+   `/video-insights/<id>/retry` from the dashboard. At startup the server pings the ML service and
+   logs a hint if it cannot reach it — videos still transcribe and describe without faces.

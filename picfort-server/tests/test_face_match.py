@@ -206,6 +206,18 @@ class WorkerGateTest(unittest.TestCase):
         self.assertEqual(0, w.run_batch())
         self.assertIn("IMMICH_ML_URL", w.problem or "")
 
+    def test_unreachable_ml_logs_install_hint_at_start(self):
+        class DownMatcher(FakeMatcher):
+            def ping(self):
+                raise requests.ConnectionError("name resolution")
+
+        immich = GateImmich({1: [video("v1")]})
+        w = self.worker(immich, DownMatcher({}), describer=FaceDescriber(), start_delay_minutes=60)
+        with self.assertLogs("video_ai", "WARNING") as logs:
+            w.start()
+        w.stop()
+        self.assertTrue(any("INSTALL.md" in line for line in logs.output))
+
     def test_references_refresh_after_ttl_and_drop_gone_people(self):
         immich = GateImmich({1: [video("v1")]})
         matcher = self.matcher()

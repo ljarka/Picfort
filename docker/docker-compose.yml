@@ -20,3 +20,14 @@ services:
     volumes:
       - ${DATA_LOCATION:-./data}:/data
     restart: always
+    # Optional: face matching in videos (T-131) needs to reach Immich's machine-learning
+    # container. Uncomment this block and the one at the bottom (and set IMMICH_ML_URL in .env)
+    # when Immich runs on this machine in its default `immich` compose project; use your own
+    # network name otherwise (`docker network ls`). See INSTALL.md, "Face matching in videos".
+    # networks:
+    #   - default
+    #   - immich_default
+
+# networks:
+#   immich_default:
+#     external: true

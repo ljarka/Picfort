@@ -51,11 +51,17 @@ class FaceMatcher:
 
     def __init__(self, ml_url: str, model: str = "buffalo_l", max_distance: float = DEFAULT_MAX_DISTANCE,
                  min_score: float = DEFAULT_MIN_SCORE, session=None):
-        self.url = ml_url.rstrip("/") + "/predict"
+        self.base = ml_url.rstrip("/")
+        self.url = self.base + "/predict"
         self.model = model
         self.max_distance = max_distance
         self.min_score = min_score
         self.session = session or requests.Session()
+
+    def ping(self) -> None:
+        """Raises when the ML service is unreachable; used for the startup hint (T-133)."""
+        r = self.session.get(self.base + "/ping", timeout=5)
+        r.raise_for_status()
 
     def faces(self, jpeg: bytes) -> list[dict]:
         """[{"embedding": [...], "score": float, "area": int}] for one image; [] without faces."""
