@@ -290,6 +290,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-135](tasks/T-135-feed-card-stable-size.md) | Videos feed: card video area = slot minus text in both thumbnail and playing state (`SubcomposeLayout`, clip) | `done` |
 | [T-136](tasks/T-136-video-exif-backfill-unblocked.md) | EXIF backfill beside the sync + refresh on Videos visit — locations/descriptions reach the phone | `done` |
 | [T-137](tasks/T-137-video-ai-playable-first.md) | Video AI picks playable-length videos first; deep scan advances every batch | `done` |
+| [T-138](tasks/T-138-video-backfill-resumable.md) | Video EXIF backfill saved in chunks and single-flight; video AI stays on a full page | `done` |
 
 ---
 
