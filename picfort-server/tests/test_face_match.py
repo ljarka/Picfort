@@ -15,7 +15,7 @@ import requests
 
 from face_match import FaceMatcher, PersonFaceIndex, cosine_distance, decode_embedding, encode_embedding, person_tag
 from photo_ai import ImmichTagger
-from test_video_ai import FakeDescriber, FakeMedia, FakeResponse, FakeTranscriber, FakeVideoImmich, MAMA, no_dns, video
+from test_video_ai import FakeDescriber, http_error, FakeMedia, FakeResponse, FakeTranscriber, FakeVideoImmich, MAMA, no_dns, video
 from video_ai import VideoAiConfig, VideoAiStore, VideoAiWorker
 
 NOW = datetime(2026, 12, 5, 2, 0)
@@ -195,6 +195,28 @@ class WorkerGateTest(unittest.TestCase):
         w = self.worker(immich, DownMatcher({}), describer=FaceDescriber())
         self.assertEqual(1, w.run_batch())
         self.assertIsNotNone(self.store.get("v1", {MAMA}))
+
+    def test_missing_person_read_is_one_warning_and_a_dashboard_line(self):
+        class NoPeopleImmich(GateImmich):
+            forbidden = True
+
+            def people(self, size=1000):
+                if self.forbidden:
+                    raise http_error(403)
+                return super().people(size)
+
+        immich = NoPeopleImmich({1: [video("v1"), video("v2")]})
+        w = self.worker(immich, self.matcher(), describer=FaceDescriber())
+        with self.assertLogs("video_ai", "WARNING") as logs:
+            self.assertEqual(2, w.run_batch())
+        self.assertEqual(1, sum("person.read" in line for line in logs.output))
+        self.assertTrue(all("Face matching of" not in line for line in logs.output))
+        self.assertIn("person.read", " ".join(w.permissions.problems()))
+        immich.forbidden = False
+        immich.pages = {1: [video("v3")]}
+        self.assertEqual(1, w.run_batch())
+        self.assertEqual([], w.permissions.problems())
+        self.assertEqual({"ai/face", "ai/person/Ola"}, immich.asset_tags["v3"])
 
     def test_without_describer_there_is_no_gate_and_no_matching(self):
         immich = GateImmich({1: [video("v1")]})

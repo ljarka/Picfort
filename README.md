@@ -200,7 +200,10 @@ Create it in Immich under **Account settings → API keys**, logged in as the us
 | `asset.statistics` | *(Optional)* Showing total library size and Photo AI coverage on `/dashboard` |
 | `tag.read`, `tag.create`, `tag.asset` | *(Optional)* Writing `ai/*` tags back to Immich when Photo AI (`OLLAMA_URL`) is enabled |
 | `asset.update` | *(Optional)* Filling empty video descriptions in Immich when Video AI (`VIDEO_AI_TRANSCRIBE_MODEL`) is enabled |
+| `person.read` | *(Optional)* Face matching in videos (`IMMICH_ML_URL`): the owner's Immich people are the references |
+| `partner.read` | *(Optional)* "Best only" on the frame also picks from partners' libraries shared with the key's owner |
 
+A missing optional permission is logged once and listed under problems on `/dashboard` until Immich allows the call (T-140).
 Without the optional `tag.*` permissions the key is read-only. The Family Wall doesn't use it: it checks each user's own Immich login.
 
 ### Reaching the server from outside

@@ -125,6 +125,9 @@ def problems_of(data: dict) -> list[dict]:
     video = data.get("video_ai")
     if video and (video.get("problem") or video.get("last_error")):
         out.append({"level": "warning", "text": f"Video AI: {video.get('problem') or video['last_error']}"})
+    for section in (data["frame"], video or {}):
+        for text in section.get("missing_permissions") or []:
+            out.append({"level": "warning", "text": text})
     disk = data["server"].get("disk")
     if disk and disk["total_bytes"] and disk["free_bytes"] / disk["total_bytes"] < 0.05:
         out.append({"level": "warning", "text": "Less than 5% disk space left on /data"})
@@ -203,6 +206,8 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
                 "height": controller.config.height,
                 "hardware": bool(controller.config.driver),
             }
+        permissions = getattr(getattr(slideshow, "picker", None), "permissions", None)
+        body["missing_permissions"] = permissions.problems() if permissions else []
         body["browser_frame"] = bool(browser_frame)
         body["slideshow"] = settings_json(slideshow)
         return body
@@ -254,6 +259,7 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             "face_model": cfg.face_model if cfg else "",
             "running": bool(video_ai_worker and video_ai_worker.running),
             "last_error": video_ai_worker.last_error if video_ai_worker else None,
+            "missing_permissions": video_ai_worker.permissions.problems() if video_ai_worker else [],
         }
         try:
             body.update(video_ai.dashboard_stats())

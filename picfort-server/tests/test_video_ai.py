@@ -185,20 +185,22 @@ class StoreTest(unittest.TestCase):
 
 
 class FakeVideoImmich:
-    def __init__(self, pages=None, descriptions=None, update_error=None):
+    def __init__(self, pages=None, descriptions=None, update_error=None, originals=None):
         self.pages = pages or {}
         self.descriptions = dict(descriptions or {})
         self.update_error = update_error
+        self.originals = dict(originals or {})  # asset_id -> what /original holds (default: same file)
         self.downloaded = []
         self.written = {}
 
     def recent_videos(self, page=1, size=100):
         return self.pages.get(page, []), (page + 1) in self.pages
 
-    def download_video(self, asset_id, dest):
-        self.downloaded.append(asset_id)
+    def download_video(self, asset_id, dest, original=False):
+        self.downloaded.append(asset_id + (" (original)" if original else ""))
+        content = self.originals.get(asset_id, asset_id) if original else asset_id
         with open(dest, "wb") as f:
-            f.write(asset_id.encode())
+            f.write(content.encode())
 
     def asset_info(self, asset_id):
         return {"id": asset_id, "exifInfo": {"description": self.descriptions.get(asset_id, "")}}
@@ -420,8 +422,14 @@ class WorkerTest(unittest.TestCase):
         with self.assertLogs("video_ai", "WARNING") as logs:
             self.assertEqual(2, w.run_batch())
         self.assertEqual(1, sum("asset.update" in line for line in logs.output))  # warned once
+        self.assertEqual(1, len(w.permissions.problems()))
+        self.assertIn("asset.update", w.permissions.problems()[0])
         self.assertIsNotNone(self.store.get("v1", {MAMA}))
         self.assertEqual(0, self.store.dashboard_stats()["written_to_immich"])
+        immich.update_error = None  # permission added: the dashboard line goes away
+        self.store.forget("v1")
+        w.run_batch()
+        self.assertEqual([], w.permissions.problems())
 
     def test_video_without_audio_is_described_from_frames(self):
         transcriber, describer = FakeTranscriber(), FakeDescriber()
@@ -449,6 +457,12 @@ class WorkerTest(unittest.TestCase):
         self.assertIn("ffprobe failed", w.last_error)
         self.assertEqual(1, w.run_batch())  # moves on to v2
         self.assertIsNotNone(self.store.get("v2", {MAMA}))
+
+    def test_unreadable_playback_falls_back_to_the_original(self):
+        immich = FakeVideoImmich({1: [video("broken-1")]}, originals={"broken-1": "v1"})
+        self.assertEqual(1, self.worker(immich).run_batch())
+        self.assertEqual("done", self.store.get("broken-1", {MAMA})["status"])
+        self.assertEqual(["broken-1", "broken-1 (original)"], immich.downloaded)
 
     def test_transcription_timeout_counts_against_the_video(self):
         w = self.worker(FakeVideoImmich({1: [video("v1")]}),

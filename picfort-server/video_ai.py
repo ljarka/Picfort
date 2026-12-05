@@ -31,6 +31,7 @@ import requests
 
 from photo_ai import MAX_ATTEMPTS, SERVER_LIBRARY, _chunks, _env_int, _marks, in_active_hours, parse_active_hours
 from face_match import decode_embedding, encode_embedding, match_video_people
+from immich import MissingPermission, MissingPermissions, forbidden
 from store import SqliteStore
 
 log = logging.getLogger("video_ai")
@@ -539,6 +540,10 @@ def parse_silences(log_text: str) -> list[tuple[float, float]]:
     return out
 
 
+def _library_label(lib) -> str:
+    return f"{getattr(lib, 'name', '') or lib.key} library"
+
+
 class MediaError(Exception):
     """ffmpeg/ffprobe could not read this video: the video's fault, not the server's."""
 
@@ -720,7 +725,8 @@ class VideoAiWorker:
         self._running = False
         self._last_error: str | None = None
         self._problem: str | None = None
-        self._update_warned = False
+        # 403s from Immich (person.read, asset.update): one warning each and a dashboard line (T-140).
+        self.permissions = MissingPermissions(log)
         self._stop = threading.Event()
         self._turn = 0
 
@@ -823,7 +829,12 @@ class VideoAiWorker:
         with tempfile.TemporaryDirectory(prefix="picfort-video-") as tmp:
             video = os.path.join(tmp, "video")
             lib.immich.download_video(asset_id, video)
-            info = self.media.probe(video)
+            try:
+                info = self.media.probe(video)
+            except MediaError as e:  # e.g. a failed Immich transcode: the original may still be fine
+                log.info("Video AI: playback file of %s unreadable (%s), trying the original", asset_id, e)
+                lib.immich.download_video(asset_id, video, original=True)
+                info = self.media.probe(video)
             duration = info["duration"] or duration
             if duration and duration > max_duration:
                 self.store.save(asset_id, owner_id, "too_long", duration_sec=duration)
@@ -871,7 +882,12 @@ class VideoAiWorker:
             if not has_face or not frames:
                 lib.tagger.remove_named(asset_id, ["ai/face", *person_tags])
                 return []
-            refs = self.face_index.for_library(lib)
+            try:
+                refs = self.face_index.for_library(lib)
+            except MissingPermission as e:
+                self.permissions.report(e.permission, _library_label(lib), "face matching in videos is off")
+                return []
+            self.permissions.resolved("person.read", _library_label(lib))
             tags = match_video_people(self.face_index.matcher, frames, refs)
             stale = [v for v in person_tags if v not in tags]
             if stale:
@@ -911,18 +927,16 @@ class VideoAiWorker:
                 return False
             lib.immich.set_description(asset_id, text)
         except requests.HTTPError as e:
-            status = e.response.status_code if e.response is not None else None
-            if status == 403:
-                if not self._update_warned:
-                    log.warning("Video AI: the Immich key (%s library) lacks asset.update; video descriptions "
-                                "cannot be saved (Immich is their only home)", lib.name or lib.key)
-                    self._update_warned = True
+            if forbidden(e):
+                self.permissions.report("asset.update", _library_label(lib),
+                                        "video descriptions are not saved (Immich is their only home)")
             else:  # 400/404: not this key's asset (a partner's video) or gone
                 log.info("Video AI: could not write the description of %s (%s)", asset_id, e)
             return False
         except requests.RequestException as e:
             log.info("Video AI: could not write the description of %s (%s)", asset_id, e)
             return False
+        self.permissions.resolved("asset.update", _library_label(lib))
         self.store.mark_written(asset_id)
         return True
 

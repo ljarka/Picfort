@@ -18,6 +18,8 @@ from collections import deque
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 
+from immich import MissingPermissions, forbidden
+
 log = logging.getLogger("slideshow")
 
 MODES = ("off", "album", "memories", "random")
@@ -127,6 +129,8 @@ class Picker:
     _memories: tuple = (None, None, [])  # (date, filter_photos, ids) cache for the day
     _documents: tuple = (None, frozenset())  # (date, ids) OCR document cache for the day
     _owners: tuple = (None, None)  # (date, set[str] | None) accessible owners cache for the day
+    # A 403 on partners (partner.read missing): one warning and a dashboard line (T-140).
+    permissions: MissingPermissions = field(default_factory=lambda: MissingPermissions(log))
 
     def next(self, s: SlideshowSettings, today: date) -> str | None:
         if s.mode == "album":
@@ -191,8 +195,14 @@ class Picker:
         if hasattr(self.immich, "partners"):
             try:
                 result |= set(self.immich.partners())
-            except Exception as e:
-                log.warning("Frame partners lookup failed: %s", e)
+            except Exception as e:  # not cached: the next photo asks again
+                if forbidden(e):
+                    self.permissions.report("partner.read", "server key",
+                                            "the frame's best photos skip partners' libraries")
+                else:
+                    log.warning("Frame partners lookup failed: %s", e)
+                return result
+            self.permissions.resolved("partner.read", "server key")
         self._owners = (today, result)
         return result
 

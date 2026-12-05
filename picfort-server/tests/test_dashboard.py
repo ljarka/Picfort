@@ -49,7 +49,8 @@ class DashboardTest(unittest.TestCase):
         cfg = frame.Config(immich_url="http://immich", immich_api_key="k",
                            preview_path=os.path.join(self.dir, "p.png"))
         controller = FrameController(cfg, min_interval=0, display=lambda _: None, prepare=lambda a: a)
-        slideshow = Slideshow(SettingsStore(os.path.join(self.dir, "s.json")), Picker(self.immich),
+        self.picker = Picker(self.immich)
+        slideshow = Slideshow(SettingsStore(os.path.join(self.dir, "s.json")), self.picker,
                               controller.try_show)
         app = create_app(controller, slideshow, self.immich, api_key=api_key, events=self.events,
                          photo_ai=self.ai, photo_ai_worker=self.worker, clock=Clock(), data_dir=self.dir)
@@ -114,6 +115,15 @@ class DashboardTest(unittest.TestCase):
         self.assertIsNone(d["photo_ai"]["coverage"])
         self.assertEqual({"level": "error", "text": "Immich: unreachable"}, d["problems"][0])
         self.assertIn("stores", d)
+
+    def test_missing_immich_permissions_are_problems(self):
+        c = self.client(api_key="")
+        with self.assertLogs("slideshow", "WARNING"):
+            self.picker.permissions.report("partner.read", "server key", "partners skipped")
+        d = c.get("/dashboard/data").get_json()
+        text = "The Immich key (server key) lacks partner.read: partners skipped"
+        self.assertEqual([text], d["frame"]["missing_permissions"])
+        self.assertIn({"level": "warning", "text": text}, d["problems"])
 
     def test_missing_statistics_permission_degrades(self):
         self.immich.stats_fail = True

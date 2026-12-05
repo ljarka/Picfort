@@ -16,6 +16,8 @@ from datetime import datetime, timedelta
 
 import requests
 
+from immich import MissingPermission, forbidden
+
 log = logging.getLogger("face_match")
 
 # Immich's own clustering distance for faces; a match must be at least this close.
@@ -114,7 +116,12 @@ class PersonFaceIndex:
         cutoff = (self.now() - REFERENCE_TTL).isoformat()
         if rows and all(row["fetched_at"] >= cutoff for row in rows):
             return rows
-        people = lib.immich.people()
+        try:
+            people = lib.immich.people()
+        except requests.HTTPError as e:
+            if forbidden(e):
+                raise MissingPermission("person.read") from e
+            raise
         refs = []
         for person in people:
             try:

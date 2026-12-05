@@ -1,6 +1,7 @@
 """Small Immich API client used by the slideshow."""
 
 import logging
+import threading
 
 import requests
 
@@ -25,6 +26,48 @@ def is_likely_non_photo(asset: dict) -> bool:
         return True
     exif = asset.get("exifInfo") or {}
     return not (exif.get("make") or exif.get("model"))
+
+
+def forbidden(error: Exception) -> bool:
+    """True when Immich refused the call with 403: the key lacks a permission."""
+    response = getattr(error, "response", None)
+    return isinstance(error, requests.HTTPError) and response is not None and response.status_code == 403
+
+
+class MissingPermission(Exception):
+    """Immich answered 403: the key lacks `permission` (T-140)."""
+
+    def __init__(self, permission: str):
+        super().__init__(f"the Immich key lacks {permission}")
+        self.permission = permission
+
+
+class MissingPermissions:
+    """Immich key permissions found missing (403), each logged once until a call works again (T-140).
+
+    `problems()` feeds the dashboard, so one missing permission is one line, not a warning per photo.
+    """
+
+    def __init__(self, logger: logging.Logger):
+        self._log = logger
+        self._lock = threading.Lock()
+        self._missing: dict[tuple[str, str], str] = {}
+
+    def report(self, permission: str, library: str, effect: str):
+        text = f"The Immich key ({library}) lacks {permission}: {effect}"
+        with self._lock:
+            new = (permission, library) not in self._missing
+            self._missing[(permission, library)] = text
+        if new:
+            self._log.warning("%s", text)
+
+    def resolved(self, permission: str, library: str):
+        with self._lock:
+            self._missing.pop((permission, library), None)
+
+    def problems(self) -> list[str]:
+        with self._lock:
+            return sorted(self._missing.values())
 
 
 class ImmichClient:
@@ -142,9 +185,13 @@ class ImmichClient:
                              headers=self.headers, timeout=self.timeout)
         r.raise_for_status()
 
-    def download_video(self, asset_id: str, dest: str, chunk: int = 1 << 20) -> None:
-        """Streams Immich's transcoded playback video to `dest`; the original when there is none (T-122)."""
-        for path in (f"/api/assets/{asset_id}/video/playback", f"/api/assets/{asset_id}/original"):
+    def download_video(self, asset_id: str, dest: str, original: bool = False, chunk: int = 1 << 20) -> None:
+        """Streams Immich's transcoded playback video to `dest`; the original when there is none
+        (T-122) or when asked, e.g. because the playback file can't be read (T-140)."""
+        paths = [f"/api/assets/{asset_id}/original"]
+        if not original:
+            paths.insert(0, f"/api/assets/{asset_id}/video/playback")
+        for path in paths:
             with self.session.get(f"{self.base_url}{path}", headers=self.headers, stream=True,
                                   timeout=(10, 120)) as r:
                 if r.status_code in (400, 404) and path.endswith("/playback"):

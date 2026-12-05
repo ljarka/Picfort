@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from datetime import date, datetime
 
+import requests
+
 from helpers import Clock, FakeImmich
 
 from immich import is_likely_non_photo
@@ -95,6 +97,32 @@ class PickerTest(unittest.TestCase):
             picker.next(SlideshowSettings(mode="album", album_id="a", filter_photos=True), today),
             {"shot", "receipt"},
         )
+
+    def test_missing_partner_read_warns_once_and_is_not_cached(self):
+        class NoPartnersImmich(FakeImmich):
+            forbidden = True
+
+            def me(self):
+                return {"id": "dad"}
+
+            def partners(self):
+                if self.forbidden:
+                    resp = requests.Response()
+                    resp.status_code = 403
+                    raise requests.HTTPError(response=resp)
+                return {"mom"}
+
+        immich = NoPartnersImmich()
+        picker = Picker(immich)
+        today = date(2025, 7, 14)
+        with self.assertLogs("slideshow", "WARNING") as logs:
+            self.assertEqual({"dad"}, picker._accessible_owners(today))
+            self.assertEqual({"dad"}, picker._accessible_owners(today))
+        self.assertEqual(1, len(logs.output))
+        self.assertIn("partner.read", picker.permissions.problems()[0])
+        immich.forbidden = False  # permission added: picked up the same day
+        self.assertEqual({"dad", "mom"}, picker._accessible_owners(today))
+        self.assertEqual([], picker.permissions.problems())
 
 
 class NonPhotoHeuristicTest(unittest.TestCase):

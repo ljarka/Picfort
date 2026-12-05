@@ -22,6 +22,9 @@ The server uses it to show photos on a picture frame. It only reads.
 1. Open Immich in the browser, logged in as the person whose photos the frame should show.
 2. **Account settings → API keys → New API key.**
 3. Give it only these permissions: `asset.read`, `asset.view`, `asset.download`, `album.read`.
+   Photo AI and Video AI need a few more (`user.read`, `tag.*`, `asset.update`, `person.read`,
+   `partner.read`): see the [README's API key table](README.md#immich-api-key). The dashboard names
+   any that are missing.
 4. Copy the key; Immich shows it only once.
 
 ## 3. Start the server
