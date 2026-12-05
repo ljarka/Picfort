@@ -1,6 +1,6 @@
 # T-131 — Video AI matches faces to Immich people (Immich ML embeddings, `ai/person/*` tags)
 
-**Status:** ready  
+**Status:** done (3b39049)  
 **Component:** Picfort server (`face_match.py` new, `video_ai.py`, `photo_ai.py` tagger, `immich.py`)  
 **Origin:** owner request (2026-12-05): the video AI should match faces in videos to the family's
 Immich people; owner chose Immich ML embeddings + `ai/person/*` tags (2026-12-05)  
@@ -76,13 +76,20 @@ changes**. Everything stays on the home network.
 
 ## Acceptance criteria
 
-- [ ] With `IMMICH_ML_URL` set, analyzed videos carry `ai/person/<name>` tags for people visible
+- [x] With `IMMICH_ML_URL` set, analyzed videos carry `ai/person/<name>` tags for people visible
       on the keyframes; names come from the owner's Immich people, never invented.
-- [ ] The describer's `has_face` gates recognition: face-less videos get no ML calls and no
+- [x] The describer's `has_face` gates recognition: face-less videos get no ML calls and no
       `ai/face`; videos with faces get `ai/face` + person tags; no describer = no matching.
-- [ ] Public ML URL refuses the worker with a logged reason; empty URL leaves video AI as today.
-- [ ] Reference cache survives restarts (v3 migration), refreshes after 24 h, drops gone people.
-- [ ] Retry replaces stale person tags; ML outage does not fail the video analysis.
-- [ ] Unit tests: cosine matching/threshold, entries contract, migration, dynamic tagging,
-      stale-tag removal, URL refusal; server suite green.
-- [ ] ADR 0025 records the decision (Immich ML as the face model, tags as the surface).
+- [x] Public ML URL refuses the worker with a logged reason; empty URL leaves video AI as today.
+- [x] Reference cache survives restarts (v3 migration), refreshes after 24 h, drops gone people.
+- [x] Retry replaces stale person tags; ML outage does not fail the video analysis.
+- [x] Unit tests: cosine matching/threshold, entries contract, migration, dynamic tagging,
+      stale-tag removal, URL refusal; server suite green (321 tests).
+- [x] ADR 0025 records the decision (Immich ML as the face model, tags as the surface).
+
+## Deployment (with the next release, v0.9.58+)
+
+The family's `picfort_server` container sits in `picfort_default`, Immich ML in `immich_default`
+with no published port. Before setting `IMMICH_ML_URL=http://immich_machine_learning:3003` in
+`/Users/lukaszjarka/Picfort-Server/.env`: `docker network connect immich_default picfort_server`
+(and add the network to the compose file so recreates keep it). Until then the feature stays off.

@@ -29,3 +29,4 @@ Each file in this directory documents one major technical decision.
 | [0022](0022-video-ai-whisper-and-feed.md) | Dedicated Videos feed (Instagram/TikTok) & optional local speech-to-text + Ollama video AI (proposed) |
 | [0023](0023-video-descriptions-only-in-immich.md) | Video descriptions live only in Immich; `video_ai.db` keeps transcripts (amends 0022) |
 | [0024](0024-one-ollama-slot.md) | One Ollama slot: photo AI and video AI staggered starts + shared batch lock |
+| [0025](0025-video-faces-immich-ml.md) | Video faces: LLM presence gate, Immich ML embeddings matched to Immich people, `ai/person/*` tags |

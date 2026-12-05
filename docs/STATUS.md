@@ -283,7 +283,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-128](tasks/T-128-video-exif-backfill.md) | Bug: older videos show no location/description on the feed — Immich checkpoints EXIF; one-time REST backfill | `in-progress` |
 | [T-129](tasks/T-129-videos-portrait-taller.md) | Videos feed: portrait cards reserve 3/4 of the viewport, landscape half — vertical videos get more space | `done` |
 | [T-130](tasks/T-130-one-ollama-slot.md) | One Ollama slot: video AI starts 15 min after photo AI; shared lock — never two batches at once (ADR 0024) | `done` |
-| [T-131](tasks/T-131-video-faces-immich-people.md) | Video AI: LLM gates face presence (`ai/face`), then Immich ML matches keyframe faces to people; `ai/person/*` tags | `ready` |
+| [T-131](tasks/T-131-video-faces-immich-people.md) | Video AI: LLM gates face presence (`ai/face`), then Immich ML matches keyframe faces to people; `ai/person/*` tags | `done` |
 | [T-132](tasks/T-132-videos-feed-crop.md) | Videos feed: playing video cropped to fill its card (ZOOM), no blurred letterbox bars | `done` |
 
 ---
@@ -325,3 +325,4 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [0022](decisions/0022-video-ai-whisper-and-feed.md) | Dedicated Videos feed (Instagram/TikTok) & optional local speech-to-text + Ollama video AI |
 | [0023](decisions/0023-video-descriptions-only-in-immich.md) | Video descriptions live only in Immich; `video_ai.db` keeps transcripts (amends 0022) |
 | [0024](decisions/0024-one-ollama-slot.md) | One Ollama slot: photo AI and video AI staggered starts + shared batch lock |
+| [0025](decisions/0025-video-faces-immich-ml.md) | Video faces: LLM presence gate, Immich ML embeddings matched to Immich people, `ai/person/*` tags |
