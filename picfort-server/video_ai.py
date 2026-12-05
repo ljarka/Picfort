@@ -915,33 +915,47 @@ class VideoAiWorker:
         return True
 
     def _pick_unanalyzed(self, limit: int, lib) -> list[dict]:
-        """Newest page first, then a deep scan resumed from the stored page (like the photo AI)."""
+        """Playable-length videos first (T-137): the newest pages are mostly over the duration
+        limit, so a newest-first pick would mark them too_long batch after batch and never reach
+        the short older ones. Scans the newest page plus a deep window, prefers unanalyzed videos
+        within the limit, then fills leftover slots newest-first (long ones get their too_long
+        mark). The deep window resumes from the stored page and advances every batch."""
         chosen: list[dict] = []
         chosen_ids: set[str] = set()
+        pool: list[dict] = []
+        max_duration = self.config.max_duration_seconds
 
-        def take(page: int) -> bool:
+        def fresh(page: int) -> tuple[list[dict], bool]:
             items, has_next = lib.immich.recent_videos(page=page, size=100)
             items = [a for a in items if "id" in a]
             if lib.user_id:
                 items = [a for a in items if a.get("ownerId") == lib.user_id]
             seen = self.store.existing_ids([a["id"] for a in items])
+            new = [a for a in items if a["id"] not in seen and a["id"] not in chosen_ids]
+            pool.extend(new)
+            return new, has_next and bool(items)
+
+        def add(items: list[dict]):
             for a in items:
                 if len(chosen) >= limit:
                     break
-                if a["id"] not in seen and a["id"] not in chosen_ids:
+                if a["id"] not in chosen_ids:
                     chosen.append(a)
                     chosen_ids.add(a["id"])
-            return has_next and bool(items)
 
-        has_next = take(1)
+        def playable(items: list[dict]) -> list[dict]:
+            return [a for a in items if (parse_duration(a.get("duration")) or 0) <= max_duration]
+
+        newest, has_next = fresh(1)
+        add(playable(newest))
         page = max(2, self.store.scan_page(lib.key))
         scanned = 1
         while has_next and len(chosen) < limit and scanned < MAX_SCAN_PAGES:
-            has_next = take(page)
+            items, has_next = fresh(page)
+            add(playable(items))
             scanned += 1
-            if len(chosen) >= limit:
-                break
             page += 1
+        add(pool)  # leftover slots, newest first
         self.store.set_scan_page(page if has_next else 2, lib.key)
         return chosen
 

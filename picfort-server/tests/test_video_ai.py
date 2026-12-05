@@ -289,6 +289,22 @@ class WorkerTest(unittest.TestCase):
         with closing(self.store.connect()) as conn:
             return [tuple(r) for r in conn.execute("SELECT asset_id, attempts FROM video_failures")]
 
+    def test_pick_prefers_playable_videos_over_newer_long_ones(self):
+        # T-137: newest pages full of over-limit recordings must not starve the short older ones.
+        immich = FakeVideoImmich({
+            1: [video("long1", duration="1:00:00.000000")],
+            2: [video("long2", duration="2:00:00.000000")],
+            3: [video("short1", duration="0:00:07.000000"), video("short2", duration="0:00:03.000000")],
+        })
+        w = self.worker(immich, batch_size=2)
+        picked = [a["id"] for a in w._pick_unanalyzed(2, w.libraries()[0])]
+        self.assertEqual(["short1", "short2"], picked)
+        for sid in ("short1", "short2"):
+            self.store.save(sid, MAMA, "done")
+        # leftover slots still go newest-first, so long videos get their too_long mark
+        picked2 = [a["id"] for a in w._pick_unanalyzed(2, w.libraries()[0])]
+        self.assertEqual(["long1", "long2"], picked2)
+
     def test_disabled_without_speech_model_or_url(self):
         immich = FakeVideoImmich({1: [video("v1")]})
         w = self.worker(immich, url="")
