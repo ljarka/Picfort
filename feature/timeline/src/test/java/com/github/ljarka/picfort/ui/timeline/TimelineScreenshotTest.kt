@@ -728,4 +728,15 @@ class TimelineScreenshotTest {
             images = 30266,
         ),
     )
+
+    @Test
+    fun timeline_settings_my_library_key_lacks_permission() = settings(
+        com.github.ljarka.picfort.cleanup.MyLibraryStatus(
+            aiEnabled = true,
+            enabled = true,
+            analyzed = 1240,
+            images = 30266,
+            missingPermissions = listOf("person.read"),
+        ),
+    )
 }

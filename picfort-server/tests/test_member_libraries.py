@@ -91,7 +91,7 @@ class MemberLibrariesTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def client(self, token="mom-token"):
+    def client(self, token="mom-token", video_ai_worker=None):
         cfg = frame.Config(immich_url="http://immich", immich_api_key="k",
                            preview_path=os.path.join(self.tmp.name, "p.png"))
         controller = FrameController(cfg, min_interval=0, display=lambda _: None, prepare=lambda a: a)
@@ -100,7 +100,8 @@ class MemberLibrariesTest(unittest.TestCase):
         auth = Authenticator(lambda t: USERS.get(t))
         partners = {"Bearer dad-token": {MOM}, "Bearer mom-token": set()}
         c = create_app(controller, slideshow, FakeImmich(), auth=auth, photo_ai=self.store,
-                       photo_ai_worker=self.worker, partner_lookup=lambda h: partners.get(h, set())).test_client()
+                       photo_ai_worker=self.worker, partner_lookup=lambda h: partners.get(h, set()),
+                       video_ai_worker=video_ai_worker).test_client()
         c.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
         return c
 
@@ -116,6 +117,24 @@ class MemberLibrariesTest(unittest.TestCase):
         self.assertNotIn("mom-key", ok.get_data(as_text=True))  # write-only
         self.assertEqual({"key_id": "k-1"}, c.delete("/photo-insights/my-library").get_json())
         self.assertEqual(404, c.delete("/photo-insights/my-library").status_code)
+
+    def test_missing_permissions_of_my_key_until_it_is_renewed(self):
+        import logging
+        from types import SimpleNamespace
+
+        from immich import MissingPermissions
+
+        perms = MissingPermissions(logging.getLogger("video_ai"))
+        c = self.client(video_ai_worker=SimpleNamespace(permissions=perms))
+        c.put("/photo-insights/my-library", json={"api_key": "mom-key", "key_id": "k-1"})
+        with self.assertLogs("video_ai", "WARNING"):
+            perms.report("person.read", "Mom library", "face matching in videos is off", owner=MOM)
+            perms.report("asset.update", "server library", "descriptions not saved")  # not Mom's key
+        self.assertEqual(["person.read"], c.get("/photo-insights/my-library").get_json()["missing_permissions"])
+        # Renewed key (new id): the old refusals are gone, the dashboard line too.
+        body = c.put("/photo-insights/my-library", json={"api_key": "mom-key", "key_id": "k-2"}).get_json()
+        self.assertEqual(([], "k-2"), (body["missing_permissions"], body["key_id"]))
+        self.assertEqual(1, len(perms.problems()))
 
     def test_key_must_be_the_callers(self):
         c = self.client()

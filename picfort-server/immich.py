@@ -51,23 +51,37 @@ class MissingPermissions:
     def __init__(self, logger: logging.Logger):
         self._log = logger
         self._lock = threading.Lock()
-        self._missing: dict[tuple[str, str], str] = {}
+        self._missing: dict[tuple[str, str], str] = {}  # (permission, owner) -> dashboard text
 
-    def report(self, permission: str, library: str, effect: str):
+    def report(self, permission: str, library: str, effect: str, owner: str = ""):
+        """`library` names the key on the dashboard; `owner` (a member's user id) lets the app ask
+        about its own key (T-141). Without it the library name is the key."""
         text = f"The Immich key ({library}) lacks {permission}: {effect}"
+        key = (permission, owner or library)
         with self._lock:
-            new = (permission, library) not in self._missing
-            self._missing[(permission, library)] = text
+            new = key not in self._missing
+            self._missing[key] = text
         if new:
             self._log.warning("%s", text)
 
-    def resolved(self, permission: str, library: str):
+    def resolved(self, permission: str, library: str, owner: str = ""):
         with self._lock:
-            self._missing.pop((permission, library), None)
+            self._missing.pop((permission, owner or library), None)
 
     def problems(self) -> list[str]:
         with self._lock:
             return sorted(self._missing.values())
+
+    def missing_for(self, owner: str) -> list[str]:
+        """Permissions one member's key was refused (T-141)."""
+        with self._lock:
+            return sorted(p for p, o in self._missing if o == owner)
+
+    def forget_owner(self, owner: str):
+        """A member replaced or removed their key: its old refusals no longer apply (T-141)."""
+        with self._lock:
+            for key in [k for k in self._missing if k[1] == owner]:
+                del self._missing[key]
 
 
 class ImmichClient:

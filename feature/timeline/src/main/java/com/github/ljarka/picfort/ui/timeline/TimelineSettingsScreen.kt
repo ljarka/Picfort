@@ -119,6 +119,35 @@ class TimelineSettingsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Replaces the user's key with a new one holding today's [PHOTO_AI_KEY_PERMISSIONS] (T-141):
+     * the server swaps it in first, then the old key is deleted in Immich. If the server refuses
+     * the new key, it is deleted and the old one keeps working.
+     */
+    fun renewMyLibraryKey() {
+        if (_state.value.myLibraryBusy) return
+        val oldKeyId = _state.value.myLibrary?.keyId.orEmpty()
+        _state.update { it.copy(myLibraryBusy = true) }
+        viewModelScope.launch {
+            var created: ApiKeyCreated? = null
+            try {
+                created = collections.createPhotoAiKey()
+                val status = photoInsights.addMyLibrary(created.secret, created.apiKey.id)
+                if (oldKeyId.isNotEmpty() && oldKeyId != created.apiKey.id) {
+                    runCatching { collections.deleteApiKey(oldKeyId) }
+                }
+                _state.update { it.copy(myLibrary = status, myLibraryBusy = false, message = "Key renewed") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                created?.let { key -> runCatching { collections.deleteApiKey(key.apiKey.id) } }
+                _state.update {
+                    it.copy(myLibraryBusy = false, message = e.message ?: "Couldn't renew the key")
+                }
+            }
+        }
+    }
+
     /** Takes the user's key off the server and deletes it in Immich (T-104). */
     fun disableMyLibrary() {
         if (_state.value.myLibraryBusy) return
@@ -210,6 +239,7 @@ fun TimelineSettingsScreen(onBack: () -> Unit) {
         onShowBest = viewModel::setShowBest,
         onEnableMyLibrary = viewModel::enableMyLibrary,
         onDisableMyLibrary = viewModel::disableMyLibrary,
+        onRenewMyLibraryKey = viewModel::renewMyLibraryKey,
         state = state,
         onBack = onBack,
         onHideNonPhotos = viewModel::setHideNonPhotos,
@@ -228,6 +258,7 @@ internal fun TimelineSettingsContent(
     onShowBest: (Boolean) -> Unit = {},
     onEnableMyLibrary: () -> Unit = {},
     onDisableMyLibrary: () -> Unit = {},
+    onRenewMyLibraryKey: () -> Unit = {},
     onBack: () -> Unit = {},
     onHideNonPhotos: (Boolean) -> Unit = {},
     onReloadTags: () -> Unit = {},
@@ -305,7 +336,13 @@ internal fun TimelineSettingsContent(
                     trailingContent = { Switch(checked = showBest, onCheckedChange = onShowBest) },
                 )
                 state.myLibrary?.takeIf { it.aiEnabled }?.let { library ->
-                    MyLibraryAi(library, state.myLibraryBusy, onEnableMyLibrary, onDisableMyLibrary)
+                    MyLibraryAi(
+                        library,
+                        state.myLibraryBusy,
+                        onEnableMyLibrary,
+                        onDisableMyLibrary,
+                        onRenewMyLibraryKey,
+                    )
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text(
@@ -368,7 +405,13 @@ internal fun TimelineSettingsContent(
 
 /** "Photo AI for my photos" (T-104): the user's own library analyzed and tagged in their Immich. */
 @Composable
-private fun MyLibraryAi(library: MyLibraryStatus, busy: Boolean, onEnable: () -> Unit, onDisable: () -> Unit) {
+private fun MyLibraryAi(
+    library: MyLibraryStatus,
+    busy: Boolean,
+    onEnable: () -> Unit,
+    onDisable: () -> Unit,
+    onRenew: () -> Unit,
+) {
     val progress = library.images?.takeIf { it > 0 }?.let { "${library.analyzed} of $it photos analyzed" }
         ?: "${library.analyzed} photos analyzed"
     val supporting = when {
@@ -378,7 +421,21 @@ private fun MyLibraryAi(library: MyLibraryStatus, busy: Boolean, onEnable: () ->
     }
     ListItem(
         headlineContent = { Text("Photo AI for my photos") },
-        supportingContent = { Text(supporting) },
+        supportingContent = {
+            Column {
+                Text(supporting)
+                if (library.enabled) {
+                    // T-141: a key made by an older app lacks newer permissions; a new key has them all.
+                    if (library.missingPermissions.isNotEmpty()) {
+                        Text(
+                            "Your key lacks ${library.missingPermissions.joinToString()}: renew it",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    TextButton(onClick = onRenew, enabled = !busy) { Text("Renew key") }
+                }
+            }
+        },
         trailingContent = {
             when {
                 busy -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)

@@ -308,7 +308,9 @@ const val PHOTO_AI_KEY_NAME = "Picfort photo AI"
 
 /**
  * Exactly what the server's AI workers use: search, previews and video playback, library size, tags,
- * whose key it is, and filling empty video descriptions (video AI, T-122/T-123).
+ * whose key it is, filling empty video descriptions (video AI, T-122/T-123) and the people whose
+ * faces are matched in videos (T-131, T-141). Keys made before a permission was added here are
+ * renewed from Settings (T-141).
  */
 val PHOTO_AI_KEY_PERMISSIONS = listOf(
     "asset.read",
@@ -319,6 +321,7 @@ val PHOTO_AI_KEY_PERMISSIONS = listOf(
     "tag.create",
     "tag.asset",
     "user.read",
+    "person.read",
 )
 
 /** A tag on a photo's details (T-097): tapping it searches by [id] (T-100). */

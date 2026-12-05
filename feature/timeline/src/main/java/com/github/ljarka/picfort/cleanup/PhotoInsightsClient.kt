@@ -72,6 +72,8 @@ data class MyLibraryStatus(
     val analyzed: Int = 0,
     val images: Int? = null,
     @SerialName("last_error") val lastError: String? = null,
+    /** Immich permissions the server was refused on this user's own key (T-141): renew the key. */
+    @SerialName("missing_permissions") val missingPermissions: List<String> = emptyList(),
 )
 
 @Serializable

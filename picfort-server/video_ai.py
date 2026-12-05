@@ -544,6 +544,11 @@ def _library_label(lib) -> str:
     return f"{getattr(lib, 'name', '') or lib.key} library"
 
 
+def _member(lib) -> str:
+    """The member's user id for a member library (their own key, T-141); "" for the server's key."""
+    return getattr(lib, "user_id", None) or ""
+
+
 class MediaError(Exception):
     """ffmpeg/ffprobe could not read this video: the video's fault, not the server's."""
 
@@ -885,9 +890,10 @@ class VideoAiWorker:
             try:
                 refs = self.face_index.for_library(lib)
             except MissingPermission as e:
-                self.permissions.report(e.permission, _library_label(lib), "face matching in videos is off")
+                self.permissions.report(e.permission, _library_label(lib), "face matching in videos is off",
+                                        owner=_member(lib))
                 return []
-            self.permissions.resolved("person.read", _library_label(lib))
+            self.permissions.resolved("person.read", _library_label(lib), owner=_member(lib))
             tags = match_video_people(self.face_index.matcher, frames, refs)
             stale = [v for v in person_tags if v not in tags]
             if stale:
@@ -929,14 +935,15 @@ class VideoAiWorker:
         except requests.HTTPError as e:
             if forbidden(e):
                 self.permissions.report("asset.update", _library_label(lib),
-                                        "video descriptions are not saved (Immich is their only home)")
+                                        "video descriptions are not saved (Immich is their only home)",
+                                        owner=_member(lib))
             else:  # 400/404: not this key's asset (a partner's video) or gone
                 log.info("Video AI: could not write the description of %s (%s)", asset_id, e)
             return False
         except requests.RequestException as e:
             log.info("Video AI: could not write the description of %s (%s)", asset_id, e)
             return False
-        self.permissions.resolved("asset.update", _library_label(lib))
+        self.permissions.resolved("asset.update", _library_label(lib), owner=_member(lib))
         self.store.mark_written(asset_id)
         return True
 

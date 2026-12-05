@@ -404,7 +404,9 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
         register_school(app, school)
     on_member_removed = []
     if photo_ai is not None:
-        register_photo_insights(app, photo_ai, photo_ai_worker, photo_ai_tagger, partner_lookup, on_member_removed)
+        key_permissions = [video_ai_worker.permissions] if video_ai_worker is not None else []
+        register_photo_insights(app, photo_ai, photo_ai_worker, photo_ai_tagger, partner_lookup, on_member_removed,
+                                key_permissions=key_permissions)
     if video_ai is not None:
         register_video_insights(app, video_ai, video_ai_worker, partner_lookup)
     if crashes is not None:
@@ -1025,7 +1027,8 @@ def register_video_insights(app: Flask, store: VideoAiStore, worker: VideoAiWork
 
 
 def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWorker = None,
-                            tagger: ImmichTagger = None, partner_lookup=None, on_member_removed=None):
+                            tagger: ImmichTagger = None, partner_lookup=None, on_member_removed=None,
+                            key_permissions=()):
     """`partner_lookup(token)`: ids of users who share their library with the caller (Immich
     partners); None: labels are limited to the caller's own photos (T-104)."""
 
@@ -1058,6 +1061,9 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
             "analyzed": store.owned_counts().get(me, 0),
             "images": images,
             "last_error": (row["last_error"] or None) if row else None,
+            # Refused by Immich on this member's own key (T-141): the app offers to renew the key.
+            "missing_permissions": sorted({p for perms in key_permissions for p in perms.missing_for(me)})
+            if row else [],
         }
 
     @app.route("/photo-insights/my-library", methods=["GET"])
@@ -1087,6 +1093,8 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
         if owner.get("id") != g.user.id:
             return error("This API key belongs to another Immich user", 403)
         store.set_library_key(g.user.id, g.user.name, api_key, key_id)
+        for perms in key_permissions:
+            perms.forget_owner(g.user.id)
         log.info("Photo AI: %s added their library", g.user.name)
         return jsonify(my_library())
 
@@ -1098,6 +1106,8 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
             return error("No key stored for you", 404)
         if worker is not None:
             worker.evict_member(g.user.id)
+        for perms in key_permissions:
+            perms.forget_owner(g.user.id)
         for cb in (on_member_removed or ()):
             cb(g.user.id)
         log.info("Photo AI: %s removed their library", g.user.name)
