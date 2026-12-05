@@ -919,7 +919,8 @@ class VideoAiWorker:
         limit, so a newest-first pick would mark them too_long batch after batch and never reach
         the short older ones. Scans the newest page plus a deep window, prefers unanalyzed videos
         within the limit, then fills leftover slots newest-first (long ones get their too_long
-        mark). The deep window resumes from the stored page and advances every batch."""
+        mark). The deep window resumes from the stored page and stays on a page that filled the
+        batch, so its remaining short videos come next (T-138)."""
         chosen: list[dict] = []
         chosen_ids: set[str] = set()
         pool: list[dict] = []
@@ -928,12 +929,14 @@ class VideoAiWorker:
         def fresh(page: int) -> tuple[list[dict], bool]:
             items, has_next = lib.immich.recent_videos(page=page, size=100)
             items = [a for a in items if "id" in a]
+            # a page of someone else's videos is not the end of the library (T-138)
+            has_next = has_next and bool(items)
             if lib.user_id:
                 items = [a for a in items if a.get("ownerId") == lib.user_id]
             seen = self.store.existing_ids([a["id"] for a in items])
             new = [a for a in items if a["id"] not in seen and a["id"] not in chosen_ids]
             pool.extend(new)
-            return new, has_next and bool(items)
+            return new, has_next
 
         def add(items: list[dict]):
             for a in items:
@@ -954,6 +957,8 @@ class VideoAiWorker:
             items, has_next = fresh(page)
             add(playable(items))
             scanned += 1
+            if len(chosen) >= limit:
+                break
             page += 1
         add(pool)  # leftover slots, newest first
         self.store.set_scan_page(page if has_next else 2, lib.key)

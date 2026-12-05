@@ -20,6 +20,7 @@ import com.github.ljarka.picfort.core.network.ServerUrlStore
 import com.github.ljarka.picfort.sync.SyncEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -46,6 +47,9 @@ const val BEST_TAG_VALUE = "ai/best/frame-worthy"
 private const val BEST_PAGE_SIZE = 1000
 private const val BEST_MAX_PAGES = 50
 
+/** Videos per saved batch of the EXIF backfill (T-138): a cancelled run keeps what it fetched. */
+internal const val VIDEO_EXIF_CHUNK = 50
+
 /**
  * The timeline's Immich assets: a local copy kept up to date by the sync stream (ADR 0005).
  * Month keys are midnight UTC on the 1st. Servers older than v2 are not supported.
@@ -66,6 +70,7 @@ class SyncTimelineSource @Inject constructor(
         SharedSignalPrefs(context.getSharedPreferences(SIGNAL_PREFS, Context.MODE_PRIVATE)),
         now = System::currentTimeMillis,
     )
+    private val running = RunningSignals()
 
     /**
      * Server and login session. Checkpoints live on the server per session; the token is
@@ -88,26 +93,17 @@ class SyncTimelineSource @Inject constructor(
         var syncError: Exception? = null
         val result = supervisorScope {
             // Each due signal runs concurrently on its own interval, persisted across restarts (T-109).
-            if (schedule.isDue(OptionalSignal.Documents, owner)) {
+            // A signal already running for another screen's refresh is not started twice (T-138).
+            fun signal(signal: OptionalSignal, fetch: suspend () -> Boolean) {
+                if (!schedule.isDue(signal, owner)) return
                 launch {
-                    if (refreshDocumentsQuietly()) schedule.markFetched(OptionalSignal.Documents, owner)
+                    running.runOnce(signal) { if (fetch()) schedule.markFetched(signal, owner) }
                 }
             }
-            if (schedule.isDue(OptionalSignal.Best, owner)) {
-                launch {
-                    if (refreshBestQuietly()) schedule.markFetched(OptionalSignal.Best, owner)
-                }
-            }
-            if (schedule.isDue(OptionalSignal.AiLabels, owner)) {
-                launch {
-                    if (refreshAiLabelsQuietly(owner)) schedule.markFetched(OptionalSignal.AiLabels, owner)
-                }
-            }
-            if (schedule.isDue(OptionalSignal.VideoExif, owner)) {
-                launch {
-                    if (refreshVideoExifQuietly()) schedule.markFetched(OptionalSignal.VideoExif, owner)
-                }
-            }
+            signal(OptionalSignal.Documents) { refreshDocumentsQuietly() }
+            signal(OptionalSignal.Best) { refreshBestQuietly() }
+            signal(OptionalSignal.AiLabels) { refreshAiLabelsQuietly(owner) }
+            signal(OptionalSignal.VideoExif) { refreshVideoExifQuietly() }
             val sync = async {
                 try {
                     engine.sync(owner)
@@ -159,25 +155,22 @@ class SyncTimelineSource @Inject constructor(
      * checkpoints `AssetExifV1`, so rows synced before the place columns existed are never
      * re-sent by the stream. New and changed EXIF still arrives with the sync; a network failure
      * leaves the signal due so the next sync retries. Gone/forbidden assets are skipped.
+     * Saved every [VIDEO_EXIF_CHUNK] videos, and only videos still without a place name or
+     * description are fetched, so a run cancelled by leaving the screen resumes (T-138).
      */
     private suspend fun refreshVideoExifQuietly(): Boolean = try {
         val service = assets.get()
-        val ids = dao.videoIds()
-        val limit = Semaphore(4)
-        val exifs = coroutineScope {
-            ids.map { id ->
-                async {
-                    limit.withPermit {
-                        try {
-                            videoExifOf(id, service.getAssetInfo(id).exifInfo)
-                        } catch (e: HttpException) {
-                            if (e.code() == 404 || e.code() == 403) null else throw e
-                        }
-                    }
+        backfillInChunks(
+            ids = dao.videoIdsWithoutPlaceOrDescription(),
+            fetch = { id ->
+                try {
+                    videoExifOf(id, service.getAssetInfo(id).exifInfo)
+                } catch (e: HttpException) {
+                    if (e.code() == 404 || e.code() == 403) null else throw e
                 }
-            }.awaitAll().filterNotNull()
-        }
-        if (exifs.isNotEmpty()) dao.upsertExifs(exifs)
+            },
+            save = dao::upsertExifs,
+        )
         true
     } catch (e: CancellationException) {
         throw e
@@ -285,6 +278,44 @@ class SyncTimelineSource @Inject constructor(
     suspend fun largeAssets(minBytes: Long, limit: Int = 100): List<LargeRemoteAsset> {
         val userId = dao.syncState()?.userId?.takeIf { it.isNotBlank() } ?: return emptyList()
         return dao.largeAssets(userId, minBytes, limit)
+    }
+}
+
+/**
+ * Fetches [ids] four at a time and [save]s every [chunkSize] of them (T-138): a failure or a
+ * cancellation keeps the chunks already saved. Null fetches (no EXIF, gone) are skipped.
+ */
+internal suspend fun <T : Any> backfillInChunks(
+    ids: List<String>,
+    fetch: suspend (String) -> T?,
+    save: suspend (List<T>) -> Unit,
+    chunkSize: Int = VIDEO_EXIF_CHUNK,
+) {
+    val limit = Semaphore(4)
+    for (chunk in ids.chunked(chunkSize)) {
+        val rows = coroutineScope {
+            chunk.map { id -> async { limit.withPermit { fetch(id) } } }.awaitAll().filterNotNull()
+        }
+        if (rows.isNotEmpty()) save(rows)
+    }
+}
+
+/**
+ * The optional signals in flight (T-138). Photos and Videos both refresh the copy; without this,
+ * a long signal (the video EXIF backfill) still running for one screen starts again for the other.
+ */
+internal class RunningSignals {
+    private val inFlight = ConcurrentHashMap.newKeySet<OptionalSignal>()
+
+    /** Runs [block] unless [signal] is already running; returns whether it ran. */
+    suspend fun runOnce(signal: OptionalSignal, block: suspend () -> Unit): Boolean {
+        if (!inFlight.add(signal)) return false
+        try {
+            block()
+        } finally {
+            inFlight.remove(signal)
+        }
+        return true
     }
 }
 

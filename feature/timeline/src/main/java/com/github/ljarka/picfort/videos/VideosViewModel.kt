@@ -276,7 +276,7 @@ class VideosViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Timeline refresh after video trash failed", e)
+            Log.w(TAG, "Timeline refresh failed", e)
         }
     }
 }

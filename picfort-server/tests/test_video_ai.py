@@ -305,6 +305,32 @@ class WorkerTest(unittest.TestCase):
         picked2 = [a["id"] for a in w._pick_unanalyzed(2, w.libraries()[0])]
         self.assertEqual(["long1", "long2"], picked2)
 
+    def test_deep_window_stays_on_a_page_that_filled_the_batch(self):
+        # T-138: the rest of a page full of short videos comes next, not after a full lap.
+        immich = FakeVideoImmich({
+            1: [video("long1", duration="1:00:00.000000")],
+            2: [video(f"s{i}") for i in range(4)],
+            3: [video("later")],
+        })
+        w = self.worker(immich, batch_size=2)
+        lib = w.libraries()[0]
+        self.assertEqual(["s0", "s1"], [a["id"] for a in w._pick_unanalyzed(2, lib)])
+        for sid in ("s0", "s1"):
+            self.store.save(sid, MAMA, "done")
+        self.assertEqual(["s2", "s3"], [a["id"] for a in w._pick_unanalyzed(2, lib)])
+
+    def test_page_of_other_owners_videos_does_not_end_the_scan(self):
+        # T-138: a page with none of this library's videos is not the end of Immich's list.
+        immich = FakeVideoImmich({
+            1: [video("theirs1", owner="papa")],
+            2: [video("theirs2", owner="papa")],
+            3: [video("mine")],
+        })
+        w = self.worker(immich, batch_size=2)
+        lib = w.libraries()[0]
+        lib.user_id = MAMA
+        self.assertEqual(["mine"], [a["id"] for a in w._pick_unanalyzed(2, lib)])
+
     def test_disabled_without_speech_model_or_url(self):
         immich = FakeVideoImmich({1: [video("v1")]})
         w = self.worker(immich, url="")

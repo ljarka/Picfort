@@ -1,6 +1,11 @@
 package com.github.ljarka.picfort.ui.timeline
 
 import com.github.ljarka.picfort.assets.ExifInfo
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,5 +44,44 @@ class VideoExifBackfillTest {
         assertNull(entity.city)
         assertNull(entity.description)
         assertNull(videoExifOf("v1", null))
+    }
+}
+
+class VideoExifBackfillChunksTest {
+
+    @Test
+    fun `failure mid-run keeps the chunks saved before it`() = runBlocking {
+        val saved = mutableListOf<List<String>>()
+        val ids = (1..5).map { "v$it" }
+        val result = runCatching {
+            backfillInChunks(
+                ids = ids,
+                fetch = { id -> if (id == "v5") throw IOException("offline") else id.takeIf { it != "v2" } },
+                save = { saved += it },
+                chunkSize = 2,
+            )
+        }
+        assertTrue(result.isFailure)
+        assertEquals(listOf(listOf("v1"), listOf("v3", "v4")), saved)
+    }
+
+    @Test
+    fun `a signal already in flight is not started again`() = runBlocking {
+        val running = RunningSignals()
+        val gate = CompletableDeferred<Unit>()
+        var runs = 0
+        val first = async {
+            running.runOnce(OptionalSignal.VideoExif) {
+                runs++
+                gate.await()
+            }
+        }
+        yield()
+        assertFalse(running.runOnce(OptionalSignal.VideoExif) { runs++ })
+        assertTrue(running.runOnce(OptionalSignal.Best) { runs++ })
+        gate.complete(Unit)
+        assertTrue(first.await())
+        assertTrue(running.runOnce(OptionalSignal.VideoExif) { runs++ })
+        assertEquals(3, runs)
     }
 }
