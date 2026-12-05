@@ -20,6 +20,8 @@ with a DNS error and only a per-video warning.
 - `example.env`: commented `IMMICH_ML_URL` with the two-step explanation.
 - `INSTALL.md` §11: "Face matching in videos" — join the network (compose blocks or
   `docker network connect`), set the URL, `up -d`; tags appear on new analyses, retry for older.
+  Alternative path documented: publish ML's port in Immich's compose and use
+  `http://host.docker.internal:3003` (the Immich API itself cannot run face inference).
 - `FaceMatcher.ping()` (`GET /ping`); `VideoAiWorker.start()` pings once when configured and logs
   a warning naming INSTALL.md when unreachable — videos still transcribe/describe.
 

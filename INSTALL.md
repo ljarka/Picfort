@@ -156,6 +156,11 @@ video AI looks at three keyframes per video and tags the people it sees (`ai/fac
    two `networks:` blocks (the default Immich compose project names it `immich_default`; check
    yours with `docker network ls`), or once by hand:
    `docker network connect immich_default picfort_server`.
+   *Alternative, without touching networks:* publish the ML port in Immich's compose
+   (`ports: - "3003:3003"` on the machine-learning service) and use
+   `IMMICH_ML_URL=http://host.docker.internal:3003` below. ML has no auth, so keep the port on the
+   machine only (no router forwarding). The Immich API itself cannot run face inference — it only
+   serves Immich's own results — so one of these two paths to the ML service is required.
 2. In `.env` set `IMMICH_ML_URL=http://immich_machine_learning:3003` (your ML container's name).
 3. `docker compose up -d`. New video analyses get the tags; older videos on
    `/video-insights/<id>/retry` from the dashboard. At startup the server pings the ML service and
