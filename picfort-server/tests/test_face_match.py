@@ -155,6 +155,8 @@ class WorkerGateTest(unittest.TestCase):
         self.assertEqual(4, len(matcher.calls))  # reference + three keyframes
         with self.store.connect() as conn:
             self.assertEqual(1, conn.execute("SELECT has_face FROM video_insights").fetchone()[0])
+        stats = self.store.dashboard_stats()
+        self.assertEqual((1, 1, 1), (stats["with_face"], stats["with_people"], stats["face_references"]))
 
     def test_no_face_means_no_ml_calls_and_no_tags(self):
         immich = GateImmich({1: [video("v1")]})

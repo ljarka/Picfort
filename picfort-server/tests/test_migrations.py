@@ -207,6 +207,56 @@ class MigrationTests(unittest.TestCase):
                                           "fetched_at": "2026-01-01T00:00:00Z"}])
         self.assertEqual("Ola", store.person_faces("u1")[0]["name"])
 
+    def test_video_ai_v3_migrates_adding_people_json(self):
+        db = os.path.join(self.dir, "video_ai.db")
+        store = open_migrated(
+            db,
+            """
+            CREATE TABLE video_insights (
+                asset_id                   TEXT PRIMARY KEY,
+                owner_id                   TEXT NOT NULL DEFAULT '',
+                status                     TEXT NOT NULL,
+                language                   TEXT NOT NULL DEFAULT '',
+                transcript                 TEXT NOT NULL DEFAULT '',
+                segments_json              TEXT NOT NULL DEFAULT '[]',
+                duration_sec               REAL,
+                model_transcribe           TEXT NOT NULL DEFAULT '',
+                model_llm                  TEXT NOT NULL DEFAULT '',
+                immich_description_written INTEGER NOT NULL DEFAULT 0,
+                has_face                   INTEGER NOT NULL DEFAULT 0,
+                created_at                 TEXT NOT NULL,
+                updated_at                 TEXT NOT NULL
+            );
+            CREATE INDEX idx_video_insights_owner ON video_insights(owner_id);
+            CREATE TABLE person_faces (
+                owner_id   TEXT NOT NULL,
+                person_id  TEXT NOT NULL,
+                name       TEXT NOT NULL DEFAULT '',
+                embedding  TEXT NOT NULL,
+                fetched_at TEXT NOT NULL,
+                PRIMARY KEY (owner_id, person_id)
+            );
+            CREATE TABLE video_failures (
+                asset_id   TEXT PRIMARY KEY,
+                owner_id   TEXT NOT NULL DEFAULT '',
+                attempts   INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE worker_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO video_insights (asset_id, owner_id, status, transcript, has_face, created_at, updated_at)
+              VALUES ('v1', 'u1', 'done', 'Cześć', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+            PRAGMA user_version = 3;
+            """,
+            VideoAiStore,
+        )
+        self.assertIsNone(store.migration_error)
+        self.assertTrue(os.path.exists(db + ".v3.bak"))
+        self.assertEqual("Cześć", store.get("v1", {"u1"})["transcript"])
+        store.save("v1", "u1", "done", transcript="Cześć", has_face=True, people=["Ola"])
+        stats = store.dashboard_stats()
+        self.assertEqual((1, 1), (stats["with_face"], stats["with_people"]))
+
     def test_family_v1_migrates_with_rows_intact(self):
         db = os.path.join(self.dir, "family.db")
         photos = os.path.join(self.dir, "family_photos")

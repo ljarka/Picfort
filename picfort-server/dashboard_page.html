@@ -221,6 +221,8 @@
       ["Analyzed", num(v.analyzed) + ` <span class="muted">· ${num(v.with_speech)} with speech, ${num(v.no_audio)} silent, ${num(v.too_long)} too long</span>`],
       ["Last analyzed", ago(v.last_analyzed_at)],
       ["Described", num(v.described) + (v.write_immich_description ? ` <span class="muted">· ${num(v.written_to_immich)} written to Immich</span>` : "")],
+      ["Face matching", v.face_matching ? `on · ${esc(v.face_model)} · ${num(v.face_references)} face references` : "off"],
+      ["Faces", num(v.with_face) + ` <span class="muted">· ${num(v.with_people)} with people tagged</span>`],
       ["Failed", `${num(v.failed_skipped)} skipped` + (v.failed_retrying ? ` · ${num(v.failed_retrying)} retrying` : "")],
       v.last_error && ["Last error", esc(v.last_error)],
     ]));

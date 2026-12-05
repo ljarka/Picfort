@@ -237,10 +237,11 @@ class VideoAiConfig:
 
 
 class VideoAiStore(SqliteStore):
-    SCHEMA_VERSION = 3
+    SCHEMA_VERSION = 4
     NAME = "video_ai"
     # T-124: descriptions live only in Immich; the old copies stay in the .v1.bak backup.
     # T-131: face gate flag + reference face embeddings per library owner.
+    # T-134: matched people names, for the dashboard statistics.
     MIGRATIONS = {
         1: [
             "ALTER TABLE video_insights DROP COLUMN summary",
@@ -259,6 +260,9 @@ class VideoAiStore(SqliteStore):
             )
             """,
         ],
+        3: [
+            "ALTER TABLE video_insights ADD COLUMN people_json TEXT NOT NULL DEFAULT '[]'",
+        ],
     }
     SCHEMA = """
     CREATE TABLE video_insights (
@@ -273,6 +277,7 @@ class VideoAiStore(SqliteStore):
         model_llm                  TEXT NOT NULL DEFAULT '',
         immich_description_written INTEGER NOT NULL DEFAULT 0,
         has_face                   INTEGER NOT NULL DEFAULT 0,
+        people_json                TEXT NOT NULL DEFAULT '[]',
         created_at                 TEXT NOT NULL,
         updated_at                 TEXT NOT NULL
     );
@@ -301,7 +306,7 @@ class VideoAiStore(SqliteStore):
     def save(self, asset_id: str, owner_id: str, status: str, *, language: str = "", transcript: str = "",
              segments: list | None = None,
              duration_sec: float | None = None, model_transcribe: str = "", model_llm: str = "",
-             has_face: bool = False):
+             has_face: bool = False, people: list | None = None):
         if status not in STATUSES:
             raise ValueError(f"unknown status {status!r}")
         now = self.clock()
@@ -309,18 +314,19 @@ class VideoAiStore(SqliteStore):
             conn.execute(
                 """
                 INSERT INTO video_insights (asset_id, owner_id, status, language, transcript, segments_json,
-                    duration_sec, model_transcribe, model_llm, has_face, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    duration_sec, model_transcribe, model_llm, has_face, people_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(asset_id) DO UPDATE SET
                     owner_id = excluded.owner_id, status = excluded.status, language = excluded.language,
                     transcript = excluded.transcript, segments_json = excluded.segments_json,
                     duration_sec = excluded.duration_sec, model_transcribe = excluded.model_transcribe,
                     model_llm = excluded.model_llm, has_face = excluded.has_face,
-                    updated_at = excluded.updated_at
+                    people_json = excluded.people_json, updated_at = excluded.updated_at
                 """,
                 (asset_id, owner_id or "", status, language or "", transcript or "",
                  json.dumps(segments or [], ensure_ascii=False),
-                 duration_sec, model_transcribe or "", model_llm or "", 1 if has_face else 0, now, now),
+                 duration_sec, model_transcribe or "", model_llm or "", 1 if has_face else 0,
+                 json.dumps(people or [], ensure_ascii=False), now, now),
             )
             conn.execute("DELETE FROM video_failures WHERE asset_id = ?", (asset_id,))
 
@@ -452,6 +458,8 @@ class VideoAiStore(SqliteStore):
                        SUM(CASE WHEN status = 'too_long' THEN 1 ELSE 0 END) AS too_long,
                        SUM(CASE WHEN model_llm != '' THEN 1 ELSE 0 END) AS described,
                        SUM(immich_description_written) AS written,
+                       SUM(has_face) AS with_face,
+                       SUM(CASE WHEN people_json != '[]' THEN 1 ELSE 0 END) AS with_people,
                        MAX(updated_at) AS last_analyzed_at
                 FROM video_insights
                 """
@@ -461,6 +469,9 @@ class VideoAiStore(SqliteStore):
                 "SUM(CASE WHEN attempts < ? THEN 1 ELSE 0 END) AS retrying FROM video_failures",
                 (MAX_ATTEMPTS, MAX_ATTEMPTS),
             ).fetchone()
+            refs = conn.execute(
+                "SELECT COUNT(*) AS n, MAX(fetched_at) AS at FROM person_faces"
+            ).fetchone()
         return {
             "analyzed": row["analyzed"] or 0,
             "with_speech": row["with_speech"] or 0,
@@ -468,6 +479,10 @@ class VideoAiStore(SqliteStore):
             "too_long": row["too_long"] or 0,
             "described": row["described"] or 0,
             "written_to_immich": row["written"] or 0,
+            "with_face": row["with_face"] or 0,
+            "with_people": row["with_people"] or 0,
+            "face_references": refs["n"] or 0,
+            "face_references_at": refs["at"],
             "last_analyzed_at": row["last_analyzed_at"],
             "failed_skipped": failed["skipped"] or 0,
             "failed_retrying": failed["retrying"] or 0,
@@ -822,36 +837,38 @@ class VideoAiWorker:
                         summary, description = answer["summary"], answer["description"]
                         has_face = bool(answer.get("has_face"))
                         model_llm = self.describer.model
+        people = self._match_faces(lib, asset_id, frames, has_face)
         self.store.save(
             asset_id, owner_id, status, language=language, transcript=text,
             segments=segments,
             duration_sec=duration, model_transcribe=self.transcriber.model if info["has_audio"] else "",
-            model_llm=model_llm, has_face=has_face,
+            model_llm=model_llm, has_face=has_face, people=people,
         )
         if self.config.write_immich_description:
             self._write_description(lib, asset_id, immich_description(summary, description, text))
-        self._match_faces(lib, asset_id, frames, has_face)
 
-    def _match_faces(self, lib, asset_id: str, frames: list[bytes], has_face: bool):
+    def _match_faces(self, lib, asset_id: str, frames: list[bytes], has_face: bool) -> list[str]:
         """The LLM gate (T-131): only videos it saw a face on reach Immich ML; tags ai/face and
         ai/person/<name>. A false gate (or retry) takes the old face tags off. ML/Immich errors
-        never blame the video — the transcript and description stay."""
+        never blame the video — the transcript and description stay. Returns matched names (T-134)."""
         if self.face_index is None:
-            return
+            return []
         try:
             current = [t.get("value") or "" for t in lib.immich.asset_info(asset_id).get("tags") or []]
             person_tags = [v for v in current if v.startswith("ai/person/")]
             if not has_face or not frames:
                 lib.tagger.remove_named(asset_id, ["ai/face", *person_tags])
-                return
+                return []
             refs = self.face_index.for_library(lib)
             tags = match_video_people(self.face_index.matcher, frames, refs)
             stale = [v for v in person_tags if v not in tags]
             if stale:
                 lib.tagger.remove_named(asset_id, stale)
             lib.tagger.apply(asset_id, ["ai/face", *tags])
+            return [t.removeprefix("ai/person/") for t in tags]
         except requests.RequestException as e:
             log.warning("Face matching of %s failed: %s", asset_id, e)
+            return []
 
     def transcribe(self, wav: str, duration: float | None, tmp: str) -> list[dict]:
         """Captions [{"start", "end", "text"}]: the audio cut at pauses, each piece transcribed alone."""

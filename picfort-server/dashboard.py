@@ -250,6 +250,8 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             "active_hours": list(cfg.active_hours) if cfg and cfg.active_hours else None,
             "max_duration_seconds": cfg.max_duration_seconds if cfg else None,
             "write_immich_description": bool(cfg and cfg.write_immich_description),
+            "face_matching": bool(cfg and cfg.ml_url and cfg.ollama_configured),
+            "face_model": cfg.face_model if cfg else "",
             "running": bool(video_ai_worker and video_ai_worker.running),
             "last_error": video_ai_worker.last_error if video_ai_worker else None,
         }
