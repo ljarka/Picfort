@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,14 +62,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -414,91 +416,121 @@ internal fun VideoFeedCard(
     modifier: Modifier = Modifier,
 ) {
     // The slot reserves half the viewport for landscape (two per screen) and three quarters for
-    // portrait (T-129); the video takes what the text below leaves. An expanded transcript may
-    // grow the card (T-126).
-    Column(modifier = modifier.fillMaxWidth().heightIn(min = slotHeight)) {
-        Box(
+    // portrait (T-126/T-129). The video area is exactly the slot minus the text below, measured
+    // in one pass (T-135): neither the thumbnail's intrinsic size nor the playing surface's video
+    // aspect may decide it, so the card never jumps when playback starts. An expanded transcript
+    // may still grow the card past the slot.
+    SubcomposeLayout(modifier = modifier.fillMaxWidth()) { constraints ->
+        val text = subcompose("text") {
+            VideoCardText(video, progressFraction, onSeekFraction)
+        }.map { it.measure(constraints.copy(minHeight = 0)) }
+        val textHeight = text.maxOfOrNull { it.height } ?: 0
+        val slotPx = slotHeight.roundToPx()
+        val videoHeight = maxOf(slotPx - textHeight, MIN_FEED_VIDEO_HEIGHT.roundToPx())
+        val width = constraints.maxWidth
+        val surface = subcompose("video") {
+            VideoFeedSurface(video, isPlaying, muted, onToggleMute, onClick, videoSurface)
+        }.map { it.measure(Constraints.fixed(width, videoHeight)) }
+        layout(width, maxOf(slotPx, videoHeight + textHeight)) {
+            surface.forEach { it.place(0, 0) }
+            var y = videoHeight
+            text.forEach {
+                it.place(0, y)
+                y += it.height
+            }
+        }
+    }
+}
+
+/** The reserved video area of a feed card: thumbnail or cropped playing surface, same size (T-135). */
+@Composable
+private fun VideoFeedSurface(
+    video: VideoItem,
+    isPlaying: Boolean,
+    muted: Boolean,
+    onToggleMute: () -> Unit,
+    onClick: () -> Unit,
+    videoSurface: (@Composable (VideoItem) -> Unit)?,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            // The ZOOM surface measures itself past the card to crop; clip it to the reserved area.
+            .clipToBounds()
+            .background(Color.Black)
+            .clickable(onClick = onClick),
+    ) {
+        // The thumbnail fills the reserved space; while playing it shows only until the
+        // cropped video surface renders (T-132): small and blurred, never a sharp second
+        // photo (T-124). Inactive cards stay dimmed so the playing one keeps the eye.
+        val isBackdrop = isPlaying && videoSurface != null
+        AsyncImage(
+            model = if (isBackdrop) video.thumbnailUrl else video.previewUrl,
+            contentDescription = "Video thumbnail",
+            contentScale = ContentScale.Crop,
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .heightIn(min = MIN_FEED_VIDEO_HEIGHT)
-                .background(Color.Black)
-                .clickable(onClick = onClick),
-        ) {
-            // The thumbnail fills the reserved space; while playing it shows only until the
-            // cropped video surface renders (T-132): small and blurred, never a sharp second
-            // photo (T-124). Inactive cards stay dimmed so the playing one keeps the eye.
-            val isBackdrop = isPlaying && videoSurface != null
-            AsyncImage(
-                model = if (isBackdrop) video.thumbnailUrl else video.previewUrl,
-                contentDescription = "Video thumbnail",
-                contentScale = ContentScale.Crop,
+                .fillMaxSize()
+                .then(if (isBackdrop) Modifier.blur(FEED_BACKDROP_BLUR) else Modifier)
+                .alpha(if (isPlaying) 1f else INACTIVE_THUMBNAIL_ALPHA),
+        )
+
+        if (isPlaying && videoSurface != null) {
+            videoSurface(video)
+        } else if (!isPlaying) {
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (isBackdrop) Modifier.blur(FEED_BACKDROP_BLUR) else Modifier)
-                    .alpha(if (isPlaying) 1f else INACTIVE_THUMBNAIL_ALPHA),
-            )
-
-            if (isPlaying && videoSurface != null) {
-                videoSurface(video)
-            } else if (!isPlaying) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play video",
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-            }
-
-            // Duration pill in top-right when playing
-            formatVideoDuration(video.durationMs)?.let { duration ->
-                Surface(
-                    color = Color.Black.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp),
-                ) {
-                    Text(
-                        text = duration,
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-
-            // Mute/unmute button in bottom-right (Instagram-style)
-            IconButton(
-                onClick = onToggleMute,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(10.dp)
-                    .size(36.dp)
+                    .align(Alignment.Center)
+                    .size(52.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.6f)),
+                    .background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(
-                        if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up,
-                    ),
-                    contentDescription = if (muted) "Unmute" else "Mute",
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "Play video",
                     tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(32.dp),
                 )
             }
         }
 
-        VideoCardText(video, progressFraction, onSeekFraction)
+        // Duration pill in top-right when playing
+        formatVideoDuration(video.durationMs)?.let { duration ->
+            Surface(
+                color = Color.Black.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp),
+            ) {
+                Text(
+                    text = duration,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+
+        // Mute/unmute button in bottom-right (Instagram-style)
+        IconButton(
+            onClick = onToggleMute,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(10.dp)
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.6f)),
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(
+                    if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up,
+                ),
+                contentDescription = if (muted) "Unmute" else "Mute",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
