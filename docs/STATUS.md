@@ -292,6 +292,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-137](tasks/T-137-video-ai-playable-first.md) | Video AI picks playable-length videos first; deep scan advances every batch | `done` |
 | [T-138](tasks/T-138-video-backfill-resumable.md) | Video EXIF backfill saved in chunks and single-flight; video AI stays on a full page | `done` |
 | [T-139](tasks/T-139-video-ai-more-keyframes.md) | Video AI: 3–8 keyframes by duration (one per 15 s) for descriptions and faces | `done` |
+| [T-140](tasks/T-140-immich-permissions-and-playback-fallback.md) | Missing Immich permissions (`person.read`, `partner.read`, `asset.update`) once on the dashboard; original video when playback is unreadable | `done` |
 
 ---
 
