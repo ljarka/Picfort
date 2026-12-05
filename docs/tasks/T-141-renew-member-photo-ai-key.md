@@ -1,6 +1,6 @@
 # T-141 — Member photo AI keys: `person.read` and "Renew key"
 
-**Status:** in-progress  
+**Status:** done (8c5962f)  
 **Component:** app (`:feature:timeline`), Picfort server (`app.py`, `immich.py`, `video_ai.py`)  
 **Origin:** after T-140 the face-matching 403s went on: they came from the members' own keys
 ("Picfort photo AI", created by the app, T-104), whose permission list had no `person.read`.
