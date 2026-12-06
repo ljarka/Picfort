@@ -16,6 +16,8 @@ data class BucketResponse(
     val duration: List<JsonElement?> = emptyList(),
     /** Base64 ThumbHash per asset, for a blurred preview while the thumbnail loads. */
     val thumbhash: List<String?> = emptyList(),
+    /** Immich v3 asset status per item ("active", "trashed", "deleted"). */
+    val status: List<String?> = emptyList(),
 )
 
 /** Parses Immich's "H:MM:SS.ffffff" duration; null for images or "0:00:00.00000". */

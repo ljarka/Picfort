@@ -337,6 +337,7 @@ private fun CleanupCandidateCard(
                 modifier = Modifier
                     .size(88.dp)
                     .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable(onClick = onPreview),
             )
             Spacer(Modifier.width(12.dp))

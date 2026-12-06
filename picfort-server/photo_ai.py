@@ -414,7 +414,7 @@ def _marks(ids: list[str]) -> str:
 
 
 class PhotoAiStore(SqliteStore):
-    SCHEMA_VERSION = 7
+    SCHEMA_VERSION = 8
     NAME = "photo_ai"
     MIGRATIONS = {
         1: ["ALTER TABLE photo_insights ADD COLUMN is_sensitive INTEGER NOT NULL DEFAULT 0"],
@@ -474,6 +474,11 @@ class PhotoAiStore(SqliteStore):
             )""",
             "CREATE INDEX idx_similar_groups_owner ON similar_groups(owner_id, status, taken_at DESC)",
         ],
+        7: [
+            "ALTER TABLE photo_failures ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE photo_failures ADD COLUMN corrupted INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE photo_failures ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0",
+        ],
     }
     SCHEMA = """
     CREATE TABLE photo_insights (
@@ -510,8 +515,11 @@ class PhotoAiStore(SqliteStore):
     -- Assets whose analysis failed (bad preview, invalid model JSON); skipped after MAX_ATTEMPTS.
     CREATE TABLE photo_failures (
         asset_id   TEXT PRIMARY KEY,
+        owner_id   TEXT NOT NULL DEFAULT '',
         attempts   INTEGER NOT NULL DEFAULT 0,
         last_error TEXT NOT NULL DEFAULT '',
+        corrupted  INTEGER NOT NULL DEFAULT 0,
+        dismissed  INTEGER NOT NULL DEFAULT 0,
         failed_at  TEXT NOT NULL
     );
     -- Worker bookkeeping, e.g. the library page the deep scan resumes from.
@@ -622,19 +630,92 @@ class PhotoAiStore(SqliteStore):
                 found.update(r["asset_id"] for r in rows)
         return found
 
-    def record_failure(self, asset_id: str, error: str) -> int:
+    def record_failure(self, asset_id: str, error: str, *, owner_id: str = "", corrupted: bool = False) -> int:
         """Counts a failed analysis of one asset; returns its attempts so far."""
         with closing(self.connect()) as conn, conn:
             conn.execute(
                 """
-                INSERT INTO photo_failures (asset_id, attempts, last_error, failed_at) VALUES (?, 1, ?, ?)
+                INSERT INTO photo_failures (asset_id, owner_id, attempts, last_error, corrupted, failed_at)
+                VALUES (?, ?, 1, ?, ?, ?)
                 ON CONFLICT(asset_id) DO UPDATE SET
-                    attempts = attempts + 1, last_error = excluded.last_error, failed_at = excluded.failed_at
+                    owner_id = CASE WHEN excluded.owner_id != '' THEN excluded.owner_id ELSE photo_failures.owner_id END,
+                    attempts = attempts + 1,
+                    last_error = excluded.last_error,
+                    corrupted = CASE WHEN excluded.corrupted = 1 THEN 1 ELSE photo_failures.corrupted END,
+                    failed_at = excluded.failed_at
                 """,
-                (asset_id, error[:500], self.clock()),
+                (asset_id, owner_id or "", error[:500], 1 if corrupted else 0, self.clock()),
             )
             row = conn.execute("SELECT attempts FROM photo_failures WHERE asset_id = ?", (asset_id,)).fetchone()
         return row["attempts"]
+
+    def list_corrupted(self, owner_id: str | None = None, limit: int = 100) -> list[dict]:
+        """Unreadable photos that hit MAX_ATTEMPTS and haven't been kept in Clean up (T-142)."""
+        limit = max(1, min(500, int(limit)))
+        where = "corrupted = 1 AND dismissed = 0 AND attempts >= ?"
+        params: list = [MAX_ATTEMPTS]
+        if owner_id is not None:
+            where += " AND owner_id = ?"
+            params.append(owner_id)
+        params.append(limit)
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                f"SELECT asset_id, last_error, failed_at FROM photo_failures WHERE {where} "
+                "ORDER BY failed_at DESC LIMIT ?",
+                params,
+            ).fetchall()
+        return [
+            {
+                "asset_id": r["asset_id"],
+                "scene": "Corrupted photo",
+                "category": "corrupted",
+                "is_nature": False,
+                "quality": 0,
+                "issues": ["corrupted"],
+                "cleanup_reason": "Corrupted or unreadable photo",
+                "analyzed_at": r["failed_at"],
+                "is_sensitive": False,
+                "is_video": False,
+            }
+            for r in rows
+        ]
+
+    def corrupted_count(self, owner_id: str | None = None) -> int:
+        where = "corrupted = 1 AND dismissed = 0 AND attempts >= ?"
+        params: list = [MAX_ATTEMPTS]
+        if owner_id is not None:
+            where += " AND owner_id = ?"
+            params.append(owner_id)
+        with closing(self.connect()) as conn:
+            return conn.execute(f"SELECT COUNT(*) FROM photo_failures WHERE {where}", params).fetchone()[0]
+
+    def failure_owner_of(self, asset_id: str) -> str | None:
+        with closing(self.connect()) as conn:
+            row = conn.execute("SELECT owner_id FROM photo_failures WHERE asset_id = ?", (asset_id,)).fetchone()
+        return row["owner_id"] if row is not None else None
+
+    def failure_owners_of(self, asset_ids: list[str]) -> dict[str, str]:
+        if not asset_ids:
+            return {}
+        owners: dict[str, str] = {}
+        with closing(self.connect()) as conn:
+            for chunk in _chunks(asset_ids):
+                rows = conn.execute(
+                    f"SELECT asset_id, owner_id FROM photo_failures WHERE asset_id IN ({_marks(chunk)})", chunk
+                ).fetchall()
+                owners.update((r["asset_id"], r["owner_id"]) for r in rows)
+        return owners
+
+    def dismiss_failure(self, asset_id: str) -> bool:
+        """Marks a corrupted photo as kept so it leaves Clean up (T-142)."""
+        with closing(self.connect()) as conn, conn:
+            cur = conn.execute("UPDATE photo_failures SET dismissed = 1 WHERE asset_id = ?", (asset_id,))
+            return cur.rowcount > 0
+
+    def delete_failure(self, asset_id: str) -> bool:
+        with closing(self.connect()) as conn, conn:
+            cur = conn.execute("DELETE FROM photo_failures WHERE asset_id = ?", (asset_id,))
+            return cur.rowcount > 0
 
     @staticmethod
     def _scan_key(library: str) -> str:
@@ -1627,6 +1708,9 @@ class PhotoAiWorker:
     def tagger_for_asset(self, asset_id: str) -> ImmichTagger:
         return self._tagger_for(self.store.owners_of([asset_id]).get(asset_id, ""), self.libraries())
 
+    def tagger_for_owner(self, owner_id: str) -> ImmichTagger:
+        return self._tagger_for(owner_id, self.libraries())
+
     def _tagger_for(self, owner_id: str, libs: list[Library]) -> ImmichTagger:
         """Only an asset's owner may tag it in Immich: their own key's tagger, else the server's."""
         for lib in libs:
@@ -1662,15 +1746,32 @@ class PhotoAiWorker:
                 for asset_id, owner_id, taken_at in todo:
                     if self._stop.is_set():
                         break
+                    preview_unreadable = False
                     try:
                         preview = lib.immich.preview_bytes(asset_id)
-                        dhash = compute_dhash(preview) or "-"
+                        raw_dhash = compute_dhash(preview)
+                        preview_unreadable = not raw_dhash
+                        dhash = raw_dhash or "-"
                         insight = self.analyzer.analyze(preview)
                         tags = tags_for_insight(insight)
                     except (requests.ConnectionError, requests.Timeout):
                         raise  # the service is down, not this photo's fault
                     except Exception as e:
-                        attempts = self.store.record_failure(asset_id, str(e))
+                        corrupted = preview_unreadable or (
+                            isinstance(e, requests.HTTPError)
+                            and e.response is not None
+                            and e.response.status_code in (415, 422, 500)
+                        )
+                        attempts = self.store.record_failure(
+                            asset_id, str(e), owner_id=owner_id or lib.user_id or "", corrupted=corrupted
+                        )
+                        if corrupted and attempts >= MAX_ATTEMPTS:
+                            try:
+                                self._tagger_for(owner_id or lib.user_id or "", libs).apply(
+                                    asset_id, ["ai/cleanup/low-quality"]
+                                )
+                            except Exception as tag_err:
+                                log.info("Photo AI: could not tag corrupted photo %s: %s", asset_id, tag_err)
                         log.warning("Photo AI analysis of %s failed (attempt %s/%s): %s",
                                     asset_id, attempts, MAX_ATTEMPTS, e)
                         errors.append(f"{asset_id}: {e}")

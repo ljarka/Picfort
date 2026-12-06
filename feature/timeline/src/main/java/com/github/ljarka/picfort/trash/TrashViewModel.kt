@@ -10,11 +10,12 @@ import com.github.ljarka.picfort.collections.BulkIdsRequest
 import com.github.ljarka.picfort.collections.CollectionsRepository
 import com.github.ljarka.picfort.collections.CollectionsService
 import com.github.ljarka.picfort.collections.GridAsset
-import com.github.ljarka.picfort.collections.SearchAssetDto
-import com.github.ljarka.picfort.collections.TrashSearchRequest
 import com.github.ljarka.picfort.collections.describeError
 import com.github.ljarka.picfort.collections.parseSearchDuration
 import com.github.ljarka.picfort.core.database.AssetType
+import com.github.ljarka.picfort.ui.timeline.BucketResponse
+import com.github.ljarka.picfort.ui.timeline.TimeBucket
+import com.github.ljarka.picfort.ui.timeline.TimelineBucketsService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import javax.inject.Provider
@@ -27,23 +28,21 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "TrashViewModel"
 internal const val TRASH_VIEWER_SOURCE = "trash"
-private const val EPOCH_ISO = "1970-01-01T00:00:00.000Z"
-private const val MAX_EMPTY_PAGES = 10
+private const val MIN_ITEMS_PER_LOAD = 60
 
 /**
- * Maps search results to Trash grid items, skipping assets with `status == "deleted"` (already
- * queued for permanent deletion by `POST /api/trash/empty`, whose thumbnails are already gone).
+ * Maps a trashed timeline bucket to Trash grid items, skipping any asset whose `status` is
+ * `"deleted"` (queued for permanent deletion, whose thumbnail is already gone).
  */
-internal fun List<SearchAssetDto>.toTrashedGridAssets(): List<GridAsset> =
-    filterNot { it.status.equals("deleted", ignoreCase = true) }
-        .map {
-            val isVideo = it.type == "VIDEO"
-            GridAsset(
-                id = it.id,
-                isVideo = isVideo,
-                durationMs = if (isVideo) parseSearchDuration(it.duration) else null,
-            )
-        }
+internal fun BucketResponse.toTrashedGridAssets(): List<GridAsset> = id.mapIndexedNotNull { i, assetId ->
+    if (status.getOrNull(i).equals("deleted", ignoreCase = true)) return@mapIndexedNotNull null
+    val isVideo = isImage.getOrNull(i) == false
+    GridAsset(
+        id = assetId,
+        isVideo = isVideo,
+        durationMs = if (isVideo) parseSearchDuration(duration.getOrNull(i)) else null,
+    )
+}
 
 data class TrashUi(
     val items: List<GridAsset> = emptyList(),
@@ -58,6 +57,7 @@ data class TrashUi(
 @HiltViewModel
 class TrashViewModel @Inject constructor(
     private val service: Provider<CollectionsService>,
+    private val buckets: Provider<TimelineBucketsService>,
     private val collections: CollectionsRepository,
     private val assetActions: AssetActions,
     private val insights: PhotoInsightsClient,
@@ -66,7 +66,7 @@ class TrashViewModel @Inject constructor(
     private val _state = MutableStateFlow(TrashUi())
     val state: StateFlow<TrashUi> = _state.asStateFlow()
 
-    private var nextPage: Int? = 1
+    private var pendingBuckets: List<TimeBucket> = emptyList()
 
     init {
         refresh()
@@ -75,14 +75,19 @@ class TrashViewModel @Inject constructor(
     fun thumbnail(asset: GridAsset): String = urlProvider.getThumbnail(asset.id, AssetType.REMOTE, asset.isVideo)
 
     fun refresh() {
-        nextPage = 1
+        pendingBuckets = emptyList()
         _state.update { it.copy(loading = true, loadingMore = false, error = null, selectedIds = emptySet()) }
         viewModelScope.launch {
             try {
-                val page = fetchPage(1)
-                publishViewerList(page.first)
-                nextPage = page.second
-                _state.update { it.copy(items = page.first, loading = false) }
+                pendingBuckets = buckets.get().getTimeBuckets(
+                    withPartners = false,
+                    isArchived = false,
+                    isTrashed = true,
+                    visibility = null,
+                )
+                val first = fetchNextBatch()
+                publishViewerList(first)
+                _state.update { it.copy(items = first, loading = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -93,15 +98,13 @@ class TrashViewModel @Inject constructor(
     }
 
     fun loadMore() {
-        val page = nextPage ?: return
-        if (_state.value.loading || _state.value.loadingMore) return
+        if (pendingBuckets.isEmpty() || _state.value.loading || _state.value.loadingMore) return
         _state.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
             try {
-                val (more, next) = fetchPage(page)
+                val more = fetchNextBatch()
                 val merged = (_state.value.items + more).distinctBy { it.id }
                 publishViewerList(merged)
-                nextPage = next
                 _state.update { it.copy(items = merged, loadingMore = false) }
             } catch (e: CancellationException) {
                 throw e
@@ -170,7 +173,7 @@ class TrashViewModel @Inject constructor(
             try {
                 val reply = service.get().restoreAllTrash()
                 if (!reply.isSuccessful) error("Restore failed (HTTP ${reply.code()})")
-                nextPage = null
+                pendingBuckets = emptyList()
                 publishViewerList(emptyList())
                 _state.update {
                     it.copy(items = emptyList(), selectedIds = emptySet(), busy = false, message = "Trash restored")
@@ -193,7 +196,7 @@ class TrashViewModel @Inject constructor(
                 val reply = service.get().emptyTrash()
                 if (!reply.isSuccessful) error("Empty trash failed (HTTP ${reply.code()})")
                 forgetInsightsQuietly(ids)
-                nextPage = null
+                pendingBuckets = emptyList()
                 publishViewerList(emptyList())
                 _state.update {
                     it.copy(items = emptyList(), selectedIds = emptySet(), busy = false, message = "Trash emptied")
@@ -209,24 +212,22 @@ class TrashViewModel @Inject constructor(
 
     fun messageShown() = _state.update { it.copy(message = null) }
 
-    private suspend fun fetchPage(startPage: Int): Pair<List<GridAsset>, Int?> {
-        var page = startPage
-        repeat(MAX_EMPTY_PAGES) {
-            val response = service.get().trashedAssets(
-                TrashSearchRequest(
-                    withDeleted = true,
-                    trashedAfter = EPOCH_ISO,
-                    page = page,
-                    size = 100,
-                    order = "desc",
-                ),
+    private suspend fun fetchNextBatch(): List<GridAsset> {
+        val api = buckets.get()
+        val collected = mutableListOf<GridAsset>()
+        while (pendingBuckets.isNotEmpty() && collected.size < MIN_ITEMS_PER_LOAD) {
+            val bucket = pendingBuckets.first()
+            pendingBuckets = pendingBuckets.drop(1)
+            val response = api.getBucket(
+                timeBucket = bucket.timeBucket,
+                withPartners = false,
+                isArchived = false,
+                isTrashed = true,
+                visibility = null,
             )
-            val assets = response.assets.items.toTrashedGridAssets()
-            val next = response.assets.nextPage?.toIntOrNull()
-            if (assets.isNotEmpty() || next == null) return assets to next
-            page = next
+            collected.addAll(response.toTrashedGridAssets())
         }
-        return emptyList<GridAsset>() to null
+        return collected
     }
 
     private fun removeItems(ids: Set<String>, message: String) {

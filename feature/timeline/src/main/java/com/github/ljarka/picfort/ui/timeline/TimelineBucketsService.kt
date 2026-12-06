@@ -10,6 +10,7 @@ interface TimelineBucketsService {
         @Query("size") size: String = "MONTH",
         @Query("withPartners") withPartners: Boolean = true,
         @Query("isArchived") isArchived: Boolean = false,
+        @Query("isTrashed") isTrashed: Boolean? = null,
         @Query("withStacked") isStacked: Boolean = true,
         @Query("visibility") visibility: String? = "timeline",
         /** Restrict to one album (then withPartners must be false); null = whole timeline. */
@@ -22,6 +23,7 @@ interface TimelineBucketsService {
         @Query("timeBucket") timeBucket: String,
         @Query("withPartners") withPartners: Boolean = true,
         @Query("isArchived") isArchived: Boolean = false,
+        @Query("isTrashed") isTrashed: Boolean? = null,
         @Query("withStacked") isStacked: Boolean = true,
         @Query("visibility") visibility: String? = "timeline",
         /** Restrict to one album (then withPartners must be false); null = whole timeline. */

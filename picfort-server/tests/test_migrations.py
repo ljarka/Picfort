@@ -97,6 +97,9 @@ class MigrationTests(unittest.TestCase):
                 DROP TABLE similar_groups;
                 ALTER TABLE photo_insights DROP COLUMN dhash;
                 ALTER TABLE photo_insights DROP COLUMN taken_at;
+                ALTER TABLE photo_failures DROP COLUMN owner_id;
+                ALTER TABLE photo_failures DROP COLUMN corrupted;
+                ALTER TABLE photo_failures DROP COLUMN dismissed;
                 INSERT INTO album_suggestions (
                     cluster_key, title, subtitle, cover_asset_id, asset_ids,
                     start_date, end_date, city, country, status, created_at

@@ -21,4 +21,17 @@ class CleanupSubtitleTest {
     fun `plain photo shows only its quality`() {
         assertEquals("Quality 2/5", cleanupSubtitle(CleanupCandidateDto(assetId = "a", quality = 2)))
     }
+
+    @Test
+    fun `corrupted file omits quality and shows reason`() {
+        val item = CleanupCandidateDto(
+            assetId = "a",
+            scene = "Corrupted video",
+            category = "corrupted",
+            quality = 0,
+            cleanupReason = "Corrupted or unreadable video",
+            isVideo = true,
+        )
+        assertEquals("Corrupted or unreadable video", cleanupSubtitle(item))
+    }
 }

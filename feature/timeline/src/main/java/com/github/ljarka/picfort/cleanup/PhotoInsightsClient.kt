@@ -42,7 +42,7 @@ data class CleanupCandidateDto(
     @SerialName("analyzed_at") val analyzedAt: String = "",
     @SerialName("is_sensitive") val isSensitive: Boolean = false,
     val fileSizeBytes: Long? = null,
-    val isVideo: Boolean = false,
+    @SerialName("is_video") val isVideo: Boolean = false,
     val durationMs: Long? = null,
 )
 

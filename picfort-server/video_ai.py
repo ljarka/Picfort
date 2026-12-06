@@ -251,11 +251,12 @@ class VideoAiConfig:
 
 
 class VideoAiStore(SqliteStore):
-    SCHEMA_VERSION = 4
+    SCHEMA_VERSION = 5
     NAME = "video_ai"
     # T-124: descriptions live only in Immich; the old copies stay in the .v1.bak backup.
     # T-131: face gate flag + reference face embeddings per library owner.
     # T-134: matched people names, for the dashboard statistics.
+    # T-142: corrupted media failures surface in Clean up until kept or trashed.
     MIGRATIONS = {
         1: [
             "ALTER TABLE video_insights DROP COLUMN summary",
@@ -276,6 +277,12 @@ class VideoAiStore(SqliteStore):
         ],
         3: [
             "ALTER TABLE video_insights ADD COLUMN people_json TEXT NOT NULL DEFAULT '[]'",
+        ],
+        4: [
+            "ALTER TABLE video_failures ADD COLUMN corrupted INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE video_failures ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0",
+            "UPDATE video_failures SET corrupted = 1 "
+            "WHERE attempts >= 3 AND (last_error LIKE 'ffprobe failed:%' OR last_error LIKE 'ffmpeg failed:%')",
         ],
     }
     SCHEMA = """
@@ -311,6 +318,8 @@ class VideoAiStore(SqliteStore):
         owner_id   TEXT NOT NULL DEFAULT '',
         attempts   INTEGER NOT NULL DEFAULT 0,
         last_error TEXT NOT NULL DEFAULT '',
+        corrupted  INTEGER NOT NULL DEFAULT 0,
+        dismissed  INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
     );
     -- Worker bookkeeping: the library page each deep scan resumes from.
@@ -385,20 +394,92 @@ class VideoAiStore(SqliteStore):
                 found.update(r["asset_id"] for r in rows)
         return found
 
-    def record_failure(self, asset_id: str, owner_id: str, error: str) -> int:
+    def record_failure(self, asset_id: str, owner_id: str, error: str, *, corrupted: bool = False) -> int:
         """Counts a failed analysis of one video; returns its attempts so far."""
         with closing(self.connect()) as conn, conn:
             conn.execute(
                 """
-                INSERT INTO video_failures (asset_id, owner_id, attempts, last_error, updated_at)
-                VALUES (?, ?, 1, ?, ?)
+                INSERT INTO video_failures (asset_id, owner_id, attempts, last_error, corrupted, updated_at)
+                VALUES (?, ?, 1, ?, ?, ?)
                 ON CONFLICT(asset_id) DO UPDATE SET
-                    attempts = attempts + 1, last_error = excluded.last_error, updated_at = excluded.updated_at
+                    owner_id = CASE WHEN excluded.owner_id != '' THEN excluded.owner_id ELSE video_failures.owner_id END,
+                    attempts = attempts + 1,
+                    last_error = excluded.last_error,
+                    corrupted = CASE WHEN excluded.corrupted = 1 THEN 1 ELSE video_failures.corrupted END,
+                    updated_at = excluded.updated_at
                 """,
-                (asset_id, owner_id or "", error[:500], self.clock()),
+                (asset_id, owner_id or "", error[:500], 1 if corrupted else 0, self.clock()),
             )
             row = conn.execute("SELECT attempts FROM video_failures WHERE asset_id = ?", (asset_id,)).fetchone()
         return row["attempts"]
+
+    def list_corrupted(self, owner_id: str | None = None, limit: int = 100) -> list[dict]:
+        """Unreadable videos that hit MAX_ATTEMPTS and haven't been kept in Clean up (T-142)."""
+        limit = max(1, min(500, int(limit)))
+        where = "corrupted = 1 AND dismissed = 0 AND attempts >= ?"
+        params: list = [MAX_ATTEMPTS]
+        if owner_id is not None:
+            where += " AND owner_id = ?"
+            params.append(owner_id)
+        params.append(limit)
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                f"SELECT asset_id, last_error, updated_at FROM video_failures WHERE {where} "
+                "ORDER BY updated_at DESC LIMIT ?",
+                params,
+            ).fetchall()
+        return [
+            {
+                "asset_id": r["asset_id"],
+                "scene": "Corrupted video",
+                "category": "corrupted",
+                "is_nature": False,
+                "quality": 0,
+                "issues": ["corrupted"],
+                "cleanup_reason": "Corrupted or unreadable video",
+                "analyzed_at": r["updated_at"],
+                "is_sensitive": False,
+                "is_video": True,
+            }
+            for r in rows
+        ]
+
+    def corrupted_count(self, owner_id: str | None = None) -> int:
+        where = "corrupted = 1 AND dismissed = 0 AND attempts >= ?"
+        params: list = [MAX_ATTEMPTS]
+        if owner_id is not None:
+            where += " AND owner_id = ?"
+            params.append(owner_id)
+        with closing(self.connect()) as conn:
+            return conn.execute(f"SELECT COUNT(*) FROM video_failures WHERE {where}", params).fetchone()[0]
+
+    def failure_owner_of(self, asset_id: str) -> str | None:
+        with closing(self.connect()) as conn:
+            row = conn.execute("SELECT owner_id FROM video_failures WHERE asset_id = ?", (asset_id,)).fetchone()
+        return row["owner_id"] if row is not None else None
+
+    def failure_owners_of(self, asset_ids: list[str]) -> dict[str, str]:
+        if not asset_ids:
+            return {}
+        owners: dict[str, str] = {}
+        with closing(self.connect()) as conn:
+            for chunk in _chunks(asset_ids):
+                rows = conn.execute(
+                    f"SELECT asset_id, owner_id FROM video_failures WHERE asset_id IN ({_marks(chunk)})", chunk
+                ).fetchall()
+                owners.update((r["asset_id"], r["owner_id"]) for r in rows)
+        return owners
+
+    def dismiss_failure(self, asset_id: str) -> bool:
+        """Marks a corrupted video as kept so it leaves Clean up (T-142)."""
+        with closing(self.connect()) as conn, conn:
+            cur = conn.execute("UPDATE video_failures SET dismissed = 1 WHERE asset_id = ?", (asset_id,))
+            return cur.rowcount > 0
+
+    def delete_failure(self, asset_id: str) -> bool:
+        with closing(self.connect()) as conn, conn:
+            cur = conn.execute("DELETE FROM video_failures WHERE asset_id = ?", (asset_id,))
+            return cur.rowcount > 0
 
     @staticmethod
     def _row_json(row) -> dict:
@@ -803,8 +884,23 @@ class VideoAiWorker:
                         self.process(lib, item)
                     except (requests.ConnectionError, requests.Timeout, TranscriberUnavailable):
                         raise  # a service is down, overloaded or set up wrong: not this video's fault
+                    except MediaError as e:
+                        attempts = self.store.record_failure(
+                            item["id"], item.get("ownerId") or lib.user_id or "", str(e), corrupted=True
+                        )
+                        if attempts >= MAX_ATTEMPTS and getattr(lib, "tagger", None) is not None:
+                            try:
+                                lib.tagger.apply(item["id"], ["ai/cleanup/low-quality"])
+                            except Exception as tag_err:
+                                log.info("Video AI: could not tag corrupted video %s: %s", item["id"], tag_err)
+                        log.warning("Video AI analysis of %s failed (attempt %s/%s): %s",
+                                    item["id"], attempts, MAX_ATTEMPTS, e)
+                        errors.append(f"{item['id']}: {e}")
+                        continue
                     except Exception as e:
-                        attempts = self.store.record_failure(item["id"], item.get("ownerId") or "", str(e))
+                        attempts = self.store.record_failure(
+                            item["id"], item.get("ownerId") or lib.user_id or "", str(e)
+                        )
                         log.warning("Video AI analysis of %s failed (attempt %s/%s): %s",
                                     item["id"], attempts, MAX_ATTEMPTS, e)
                         errors.append(f"{item['id']}: {e}")

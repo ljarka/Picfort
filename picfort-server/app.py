@@ -406,7 +406,7 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
     if photo_ai is not None:
         key_permissions = [video_ai_worker.permissions] if video_ai_worker is not None else []
         register_photo_insights(app, photo_ai, photo_ai_worker, photo_ai_tagger, partner_lookup, on_member_removed,
-                                key_permissions=key_permissions)
+                                key_permissions=key_permissions, video_store=video_ai)
     if video_ai is not None:
         register_video_insights(app, video_ai, video_ai_worker, partner_lookup)
     if crashes is not None:
@@ -1028,7 +1028,7 @@ def register_video_insights(app: Flask, store: VideoAiStore, worker: VideoAiWork
 
 def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWorker = None,
                             tagger: ImmichTagger = None, partner_lookup=None, on_member_removed=None,
-                            key_permissions=()):
+                            key_permissions=(), video_store: VideoAiStore = None):
     """`partner_lookup(token)`: ids of users who share their library with the caller (Immich
     partners); None: labels are limited to the caller's own photos (T-104)."""
 
@@ -1116,11 +1116,16 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
     @app.route("/photo-insights/status", methods=["GET"])
     def photo_insights_status():
         stats = store.stats(owner_id=g.user.id)
+        corrupted = store.corrupted_count(owner_id=g.user.id)
+        if video_store is not None:
+            corrupted += video_store.corrupted_count(owner_id=g.user.id)
+        stats["cleanup_count"] = stats.get("cleanup_count", 0) + corrupted
         return jsonify({
             "enabled": bool(worker and worker.config.enabled),
             "model": worker.config.ollama_model if worker else "",
             "running": bool(worker and worker.running),
             "last_error": worker.last_error if worker else None,
+            "corrupted_count": corrupted,
             **stats,
         })
 
@@ -1143,41 +1148,82 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
     @app.route("/photo-insights/cleanup", methods=["GET"])
     def photo_insights_cleanup():
         kind = request.args.get("filter", "all")
-        if kind not in ("all", "low_quality", "documents", "sensitive"):
-            return error("filter must be all, low_quality, documents or sensitive", 400)
+        if kind not in ("all", "low_quality", "documents", "sensitive", "corrupted"):
+            return error("filter must be all, low_quality, documents, sensitive or corrupted", 400)
         try:
             limit = int(request.args.get("limit", "100"))
         except ValueError:
             return error("limit must be an integer", 400)
-        return jsonify(items=store.list_cleanup(kind=kind, limit=limit, owner_id=g.user.id))
+        if kind == "corrupted":
+            capped = max(1, min(500, limit))
+            items = store.list_corrupted(owner_id=g.user.id, limit=capped)
+            if video_store is not None:
+                items.extend(video_store.list_corrupted(owner_id=g.user.id, limit=capped))
+            items.sort(key=lambda item: item.get("analyzed_at") or "", reverse=True)
+            return jsonify(items=items[:capped])
+        items = store.list_cleanup(kind=kind, limit=limit, owner_id=g.user.id)
+        if kind in ("all", "low_quality"):
+            capped = max(1, min(500, limit))
+            corrupted = store.list_corrupted(owner_id=g.user.id, limit=capped)
+            if video_store is not None:
+                corrupted.extend(video_store.list_corrupted(owner_id=g.user.id, limit=capped))
+            corrupted.sort(key=lambda item: item.get("analyzed_at") or "", reverse=True)
+            seen = {i["asset_id"] for i in corrupted}
+            items = [*corrupted, *(i for i in items if i["asset_id"] not in seen)][:capped]
+        return jsonify(items=items)
 
     @app.route("/photo-insights/<asset_id>/dismiss", methods=["POST"])
     def photo_insights_dismiss(asset_id):
         if not UUID_RE.match(asset_id):
             return error("asset_id must be a UUID", 400)
         owner = store.owner_of(asset_id)
-        if owner is None:
-            return error("Photo insight not found", 404)
-        if owner != g.user.id:
-            return error("Only the photo owner can dismiss this item", 403)
-        dismissed = store.dismiss(asset_id)
-        if not dismissed:
-            return error("Photo insight not found", 404)
-        # Only the owner's key may untag it in Immich (T-104).
-        owner_tagger = worker.tagger_for_asset(asset_id) if worker is not None else tagger
-        if owner_tagger is not None:
-            owner_tagger.remove_cleanup_tags(asset_id, dismissed.get("tags_applied"))
-        return jsonify(status="dismissed", asset_id=asset_id)
+        if owner is not None:
+            if owner != g.user.id:
+                return error("Only the photo owner can dismiss this item", 403)
+            dismissed = store.dismiss(asset_id)
+            if not dismissed:
+                return error("Photo insight not found", 404)
+            # Only the owner's key may untag it in Immich (T-104).
+            owner_tagger = worker.tagger_for_asset(asset_id) if worker is not None else tagger
+            if owner_tagger is not None:
+                owner_tagger.remove_cleanup_tags(asset_id, dismissed.get("tags_applied"))
+            return jsonify(status="dismissed", asset_id=asset_id)
+        photo_fail_owner = store.failure_owner_of(asset_id)
+        if photo_fail_owner is not None:
+            if photo_fail_owner != g.user.id:
+                return error("Only the photo owner can dismiss this item", 403)
+            store.dismiss_failure(asset_id)
+            owner_tagger = worker.tagger_for_owner(photo_fail_owner) if worker is not None else tagger
+            if owner_tagger is not None:
+                owner_tagger.remove_cleanup_tags(asset_id, ["ai/cleanup/low-quality"])
+            return jsonify(status="dismissed", asset_id=asset_id)
+        video_fail_owner = video_store.failure_owner_of(asset_id) if video_store is not None else None
+        if video_fail_owner is not None:
+            if video_fail_owner != g.user.id:
+                return error("Only the photo owner can dismiss this item", 403)
+            video_store.dismiss_failure(asset_id)
+            owner_tagger = worker.tagger_for_owner(video_fail_owner) if worker is not None else tagger
+            if owner_tagger is not None:
+                owner_tagger.remove_cleanup_tags(asset_id, ["ai/cleanup/low-quality"])
+            return jsonify(status="dismissed", asset_id=asset_id)
+        return error("Photo insight not found", 404)
 
     @app.route("/photo-insights/<asset_id>", methods=["DELETE"])
     def photo_insights_delete(asset_id):
         if not UUID_RE.match(asset_id):
             return error("asset_id must be a UUID", 400)
         owner = store.owner_of(asset_id)
+        if owner is None:
+            owner = store.failure_owner_of(asset_id)
+        if owner is None and video_store is not None:
+            owner = video_store.failure_owner_of(asset_id)
         if owner is not None and owner != g.user.id:
             return error("Only the photo owner can delete this item", 403)
         store.delete(asset_id)
+        store.delete_failure(asset_id)
         store.remove_asset_from_similar_groups(asset_id)
+        if video_store is not None:
+            video_store.delete_failure(asset_id)
         return "", 204
 
     @app.route("/photo-insights/delete-batch", methods=["POST"])
@@ -1191,11 +1237,19 @@ def register_photo_insights(app: Flask, store: PhotoAiStore, worker: PhotoAiWork
             return error(f"at most {DELETE_BATCH_MAX} asset_ids per call", 400)
         ids = list(dict.fromkeys(ids))
         owners = store.owners_of(ids)
+        for asset_id, owner in store.failure_owners_of(ids).items():
+            owners.setdefault(asset_id, owner)
+        if video_store is not None:
+            for asset_id, owner in video_store.failure_owners_of(ids).items():
+                owners.setdefault(asset_id, owner)
         forbidden = [i for i in ids if i in owners and owners[i] != g.user.id]
         deleted = [i for i in ids if i not in forbidden]
         for asset_id in deleted:
             store.delete(asset_id)
+            store.delete_failure(asset_id)
             store.remove_asset_from_similar_groups(asset_id)
+            if video_store is not None:
+                video_store.delete_failure(asset_id)
         return jsonify(deleted=len(deleted), forbidden=forbidden)
 
     @app.route("/photo-insights/similar", methods=["GET"])

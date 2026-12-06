@@ -181,6 +181,9 @@ class MemberLibrariesTest(unittest.TestCase):
             DROP TABLE similar_groups;
             ALTER TABLE photo_insights DROP COLUMN dhash;
             ALTER TABLE photo_insights DROP COLUMN taken_at;
+            ALTER TABLE photo_failures DROP COLUMN owner_id;
+            ALTER TABLE photo_failures DROP COLUMN corrupted;
+            ALTER TABLE photo_failures DROP COLUMN dismissed;
             INSERT INTO photo_insights (asset_id, model, analyzed_at) VALUES ('a', 'm', '2026-11-28T00:00:00Z');
             PRAGMA user_version = 4;
         """)
