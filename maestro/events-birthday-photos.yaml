@@ -32,7 +32,7 @@ onFlowComplete:
 # The viewer opens and pages through the birthday photos
 - tapOn: "Photo, 22 Dec 2022"
 - extendedWaitUntil:
-    visible: "Show on frame"
+    visible: "Details"
     timeout: 10000
 - back
 - assertVisible: "Born · 22 Dec 2022"

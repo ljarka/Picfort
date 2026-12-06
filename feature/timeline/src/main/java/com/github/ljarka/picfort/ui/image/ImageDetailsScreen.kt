@@ -11,7 +11,9 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -236,46 +238,19 @@ fun ImageDetailsScreen(
                     )
                 },
                 actions = {
-                    IconButton(
-                        enabled = currentAsset?.index == currentPage,
-                        onClick = {
-                            currentAsset?.let {
-                                viewModel.loadDetails(it)
-                                showDetails = true
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Filled.Info, contentDescription = "Details")
-                    }
                     val asset = currentAsset?.takeIf { it.index == currentPage && it.assetId.isNotEmpty() }
-                    IconButton(
-                        enabled = asset != null && !isSending,
-                        onClick = { asset?.let { viewModel.sendToImageFrame(it.assetId, it.assetType) } },
-                    ) {
-                        if (isSending) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                ImageVector.vectorResource(CoreUiR.drawable.ic_photo_frame),
-                                contentDescription = "Show on frame",
-                            )
-                        }
-                    }
                     if (viewModel.canToggleLock(asset)) {
                         IconButton(
                             enabled = asset != null && !isUpdatingLock,
                             onClick = { asset?.let(viewModel::toggleLock) },
                         ) {
                             if (viewModel.isInLockedFolder) {
-                                Icon(Icons.Filled.Lock, contentDescription = "Move back to timeline")
-                            } else {
                                 Icon(
                                     ImageVector.vectorResource(CoreUiR.drawable.ic_lock_open),
-                                    contentDescription = "Move to locked folder",
+                                    contentDescription = "Move back to timeline",
                                 )
+                            } else {
+                                Icon(Icons.Filled.Lock, contentDescription = "Move to locked folder")
                             }
                         }
                     }
@@ -298,6 +273,27 @@ fun ImageDetailsScreen(
                             Icon(Icons.Filled.MoreVert, contentDescription = "More")
                         }
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Show on frame") },
+                                enabled = asset != null && !isSending,
+                                leadingIcon = {
+                                    if (isSending) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(
+                                            ImageVector.vectorResource(CoreUiR.drawable.ic_photo_frame),
+                                            contentDescription = null,
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    asset?.let { viewModel.sendToImageFrame(it.assetId, it.assetType) }
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text("Frame settings") },
                                 onClick = {
@@ -358,14 +354,36 @@ fun ImageDetailsScreen(
                     }
                 }
             }
-            if (scale == 1f && currentAsset?.takeIf { it.index == currentPage }?.isPartner == true) {
-                PartnerBadge(
-                    Modifier
+            val visibleAsset = currentAsset?.takeIf { it.index == currentPage }
+            if (scale == 1f && visibleAsset != null) {
+                Row(
+                    modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(innerPadding)
                         .navigationBarsPadding()
                         .padding(16.dp),
-                )
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (visibleAsset.isPartner) {
+                        PartnerBadge()
+                    }
+                    IconButton(
+                        onClick = {
+                            viewModel.loadDetails(visibleAsset)
+                            showDetails = true
+                        },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(Color.Black.copy(alpha = 0.35f), CircleShape),
+                    ) {
+                        Icon(
+                            Icons.Filled.Info,
+                            contentDescription = "Details",
+                            tint = Color.White.copy(alpha = 0.9f),
+                        )
+                    }
+                }
             }
         }
     }
