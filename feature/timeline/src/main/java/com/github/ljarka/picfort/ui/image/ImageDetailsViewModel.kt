@@ -243,6 +243,8 @@ class ImageDetailsViewModel @Inject constructor(
                 assetActions.unlockSession(pinCode)
             }
             assetActions.setRemoteVisibility(listOf(asset.assetId), targetVisibility)
+            // A locked photo is out of the library: Clean up must not list it again on the next visit.
+            if (!isInLockedFolder) forgetInsightsQuietly(asset.assetId)
             afterTrashed(asset.assetId)
             if (isInLockedFolder) "Moved back to timeline" else "Moved to locked folder"
         } catch (e: CancellationException) {
@@ -294,7 +296,7 @@ class ImageDetailsViewModel @Inject constructor(
         _revision.value++
     }
 
-    /** The photo is in Immich's trash: Clean up no longer needs its insight (best-effort). */
+    /** The photo is in Immich's trash or Locked Folder: Clean up no longer needs its insight (best-effort). */
     private suspend fun forgetInsightsQuietly(assetId: String) {
         if (!insights.isConfigured) return
         try {
@@ -302,7 +304,7 @@ class ImageDetailsViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Could not forget the insight of a trashed photo", e)
+            Log.w(TAG, "Could not forget the insight of a trashed or locked photo", e)
         }
     }
 }
