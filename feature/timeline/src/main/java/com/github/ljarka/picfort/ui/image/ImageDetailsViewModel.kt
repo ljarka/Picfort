@@ -16,6 +16,7 @@ import com.github.ljarka.picfort.collections.CollectionsRepository
 import com.github.ljarka.picfort.core.database.AssetType
 import com.github.ljarka.picfort.core.model.FrameResult
 import com.github.ljarka.picfort.core.model.FrameSender
+import com.github.ljarka.picfort.locked.LOCKED_FOLDER_VIEWER_SOURCE
 import com.github.ljarka.picfort.trash.TRASH_VIEWER_SOURCE
 import com.github.ljarka.picfort.ui.timeline.AssetIndex
 import com.github.ljarka.picfort.ui.timeline.ImageDetailsRoute
@@ -42,6 +43,9 @@ sealed interface FrameEvent {
 
     /** Android 11+ system dialog moving a phone-only photo to the phone's trash. */
     data class ConfirmLocalTrash(val request: IntentSender) : FrameEvent
+
+    /** Immich requires the user's PIN before moving an asset into/out of the Locked Folder (T-143). */
+    data class RequestPin(val asset: AssetIndex) : FrameEvent
 }
 
 @HiltViewModel
@@ -63,8 +67,15 @@ class ImageDetailsViewModel @Inject constructor(
 
     private val trashAllowedHere: Boolean = source != TRASH_VIEWER_SOURCE
 
+    /** True when the viewer was opened from the Locked Folder: the lock icon is closed and unlocks back to timeline. */
+    val isInLockedFolder: Boolean = source == LOCKED_FOLDER_VIEWER_SOURCE
+
     /** Not in the Trash screen's own viewer, and not a partner's photo: only its owner can trash it. */
     fun canTrash(asset: AssetIndex?): Boolean = trashAllowedHere && asset?.isPartner != true
+
+    /** Own Immich (remote) assets outside Trash can be moved into or out of the Locked Folder (T-143). */
+    fun canToggleLock(asset: AssetIndex?): Boolean =
+        trashAllowedHere && asset != null && asset.assetType == AssetType.REMOTE && !asset.isPartner
 
     private val _revision = MutableStateFlow(0)
 
@@ -73,6 +84,9 @@ class ImageDetailsViewModel @Inject constructor(
 
     private val _isTrashing = MutableStateFlow(false)
     val isTrashing: StateFlow<Boolean> = _isTrashing.asStateFlow()
+
+    private val _isUpdatingLock = MutableStateFlow(false)
+    val isUpdatingLock: StateFlow<Boolean> = _isUpdatingLock.asStateFlow()
 
     private var pendingLocalTrash: AssetIndex? = null
 
@@ -202,6 +216,55 @@ class ImageDetailsViewModel @Inject constructor(
             }
             _frameEvents.send(FrameEvent.Message(message))
         }
+    }
+
+    /** Moves an Immich asset into the Locked Folder, or back to the timeline if already locked (T-143). */
+    fun toggleLock(asset: AssetIndex) {
+        if (_isUpdatingLock.value || asset.assetId.isEmpty() || !canToggleLock(asset)) return
+        viewModelScope.launch {
+            performToggleLock(asset, pinCode = null)
+        }
+    }
+
+    /** Unlocks the Immich session with [pinCode] and retries moving [asset] into/out of the Locked Folder. */
+    fun unlockAndToggleLock(asset: AssetIndex, pinCode: String) {
+        if (_isUpdatingLock.value || asset.assetId.isEmpty() || pinCode.isBlank()) return
+        viewModelScope.launch {
+            performToggleLock(asset, pinCode = pinCode)
+        }
+    }
+
+    private suspend fun performToggleLock(asset: AssetIndex, pinCode: String?) {
+        _isUpdatingLock.value = true
+        val targetVisibility = if (isInLockedFolder) "timeline" else "locked"
+        val message = try {
+            if (pinCode != null) assetActions.unlockSession(pinCode)
+            assetActions.setRemoteVisibility(listOf(asset.assetId), targetVisibility)
+            afterTrashed(asset.assetId)
+            if (isInLockedFolder) "Moved back to timeline" else "Moved to locked folder"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            Log.w(TAG, "Lock visibility update failed", e)
+            when {
+                pinCode == null && (e.code() == 401 || e.code() == 403) -> {
+                    _frameEvents.send(FrameEvent.RequestPin(asset))
+                    null
+                }
+
+                pinCode != null && (e.code() == 400 || e.code() == 401) -> "Wrong PIN"
+
+                e.code() == 400 || e.code() == 403 -> "Set up a Locked Folder PIN in Immich first"
+
+                else -> "Couldn't update locked folder"
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Lock visibility update failed", e)
+            if (e is java.io.IOException) "Can't reach the server" else "Couldn't update locked folder"
+        } finally {
+            _isUpdatingLock.value = false
+        }
+        if (message != null) _frameEvents.send(FrameEvent.Message(message))
     }
 
     /** Result of the system trash dialog for a phone-only photo. */

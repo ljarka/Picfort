@@ -42,6 +42,7 @@ import com.github.ljarka.picfort.collections.SearchScreen
 import com.github.ljarka.picfort.core.database.AssetType
 import com.github.ljarka.picfort.core.ui.theme.AccentTheme
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
+import com.github.ljarka.picfort.locked.LockedFolderScreen
 import com.github.ljarka.picfort.memories.MemoriesScreen
 import com.github.ljarka.picfort.network.SessionManager
 import com.github.ljarka.picfort.trash.TrashScreen
@@ -389,6 +390,13 @@ class MainActivity : ComponentActivity() {
                                                 onAlbumClick = { id, name, canDelete ->
                                                     navController.navigate(AlbumRoute(id, name, canDelete))
                                                 },
+                                                onAssetClick = openFromCollection,
+                                                onLockedFolderClick = { navController.navigate(Screen.LockedFolder) },
+                                            )
+                                        }
+                                        composable<Screen.LockedFolder> {
+                                            LockedFolderScreen(
+                                                onBack = { navController.popBackStack() },
                                                 onAssetClick = openFromCollection,
                                             )
                                         }

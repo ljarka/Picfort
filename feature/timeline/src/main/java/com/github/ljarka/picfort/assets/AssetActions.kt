@@ -168,6 +168,26 @@ class AssetActions @Inject constructor(
     private fun localUri(asset: SelectedAsset): Uri =
         if (asset.isVideo) localVideoUri(asset.id.toLong()) else localImageUri(asset.id.toLong())
 
+    // ------------------------------------------------------------ locked folder
+
+    /** Moves Immich assets into (`"locked"`) or out of (`"timeline"`) the Locked Folder (T-143). */
+    suspend fun setRemoteVisibility(ids: List<String>, visibility: String) {
+        if (ids.isEmpty()) return
+        val response = assetsService.get().updateAssets(AssetBulkUpdateRequest(ids = ids, visibility = visibility))
+        if (!response.isSuccessful) throw HttpException(response)
+    }
+
+    /** Elevates the Immich session with the user's PIN so locked assets can be accessed (T-143). */
+    suspend fun unlockSession(pinCode: String) {
+        val response = assetsService.get().unlockSession(SessionUnlockRequest(pinCode = pinCode))
+        if (!response.isSuccessful) throw HttpException(response)
+    }
+
+    /** Locks the Immich session again (best-effort, e.g. on leaving Locked Folder, T-143). */
+    suspend fun lockSessionQuietly() {
+        runCatching { assetsService.get().lockSession() }
+    }
+
     private fun download(assetId: String, out: OutputStream) {
         val request = Request.Builder()
             .url("${serverUrlStore.serverUrl}/api/assets/$assetId/original")

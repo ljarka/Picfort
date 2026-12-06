@@ -21,10 +21,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -34,6 +36,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,6 +63,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -118,9 +123,11 @@ fun ImageDetailsScreen(
         )
     val isSending by viewModel.isSendingToFrame.collectAsState()
     val isTrashing by viewModel.isTrashing.collectAsState()
+    val isUpdatingLock by viewModel.isUpdatingLock.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showFrameSettings by remember { mutableStateOf(false) }
     var confirmTrash by remember { mutableStateOf<AssetIndex?>(null) }
+    var pinPromptAsset by remember { mutableStateOf<AssetIndex?>(null) }
     val localTrashLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result -> viewModel.onLocalTrashResult(result.resultCode == Activity.RESULT_OK) }
@@ -137,6 +144,8 @@ fun ImageDetailsScreen(
 
                 is FrameEvent.ConfirmLocalTrash ->
                     localTrashLauncher.launch(IntentSenderRequest.Builder(event.request).build())
+
+                is FrameEvent.RequestPin -> pinPromptAsset = event.asset
 
                 is FrameEvent.Message -> {
                     snackbarHostState.currentSnackbarData?.dismiss()
@@ -162,6 +171,34 @@ fun ImageDetailsScreen(
                 }) { Text("Move to trash") }
             },
             dismissButton = { TextButton(onClick = { confirmTrash = null }) { Text("Cancel") } },
+        )
+    }
+
+    pinPromptAsset?.let { asset ->
+        var pin by remember(asset.assetId) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { pinPromptAsset = null },
+            title = { Text("Enter Locked Folder PIN") },
+            text = {
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { pin = it.filter(Char::isDigit).take(12) },
+                    singleLine = true,
+                    label = { Text("PIN") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = pin.isNotBlank(),
+                    onClick = {
+                        pinPromptAsset = null
+                        viewModel.unlockAndToggleLock(asset, pin)
+                    },
+                ) { Text("Unlock") }
+            },
+            dismissButton = { TextButton(onClick = { pinPromptAsset = null }) { Text("Cancel") } },
         )
     }
 
@@ -225,6 +262,21 @@ fun ImageDetailsScreen(
                                 ImageVector.vectorResource(CoreUiR.drawable.ic_photo_frame),
                                 contentDescription = "Show on frame",
                             )
+                        }
+                    }
+                    if (viewModel.canToggleLock(asset)) {
+                        IconButton(
+                            enabled = asset != null && !isUpdatingLock,
+                            onClick = { asset?.let(viewModel::toggleLock) },
+                        ) {
+                            if (viewModel.isInLockedFolder) {
+                                Icon(Icons.Filled.Lock, contentDescription = "Move back to timeline")
+                            } else {
+                                Icon(
+                                    ImageVector.vectorResource(CoreUiR.drawable.ic_lock_open),
+                                    contentDescription = "Move to locked folder",
+                                )
+                            }
                         }
                     }
                     if (viewModel.canTrash(asset)) {

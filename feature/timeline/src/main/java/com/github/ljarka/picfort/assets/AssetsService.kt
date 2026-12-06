@@ -1,9 +1,12 @@
 package com.github.ljarka.picfort.assets
 
 import kotlinx.serialization.Serializable
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.HTTP
+import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 
 @Serializable
@@ -55,6 +58,16 @@ data class AssetBulkDeleteRequest(
     val force: Boolean = false,
 )
 
+@Serializable
+data class AssetBulkUpdateRequest(
+    val ids: List<String>,
+    /** Immich visibility: "locked" (Locked Folder) or "timeline" (normal library). */
+    val visibility: String,
+)
+
+@Serializable
+data class SessionUnlockRequest(val pinCode: String)
+
 interface AssetsService {
 
     @GET("/api/assets/{id}")
@@ -62,4 +75,16 @@ interface AssetsService {
 
     @HTTP(method = "DELETE", path = "/api/assets", hasBody = true)
     suspend fun deleteAssets(@Body body: AssetBulkDeleteRequest)
+
+    /** Updates asset properties such as visibility ("locked" / "timeline") (T-143). */
+    @PUT("/api/assets")
+    suspend fun updateAssets(@Body body: AssetBulkUpdateRequest): Response<Unit>
+
+    /** Unlocks the user's Immich session with their PIN so locked assets can be viewed/modified (T-143). */
+    @POST("/api/auth/session/unlock")
+    suspend fun unlockSession(@Body body: SessionUnlockRequest): Response<Unit>
+
+    /** Locks the user's Immich session again when leaving the Locked Folder (T-143). */
+    @POST("/api/auth/session/lock")
+    suspend fun lockSession(): Response<Unit>
 }

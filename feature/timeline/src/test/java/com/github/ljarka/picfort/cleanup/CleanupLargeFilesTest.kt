@@ -1,8 +1,10 @@
 package com.github.ljarka.picfort.cleanup
 
 import com.github.ljarka.picfort.assets.AssetBulkDeleteRequest
+import com.github.ljarka.picfort.assets.AssetBulkUpdateRequest
 import com.github.ljarka.picfort.assets.AssetInfo
 import com.github.ljarka.picfort.assets.AssetsService
+import com.github.ljarka.picfort.assets.SessionUnlockRequest
 import com.github.ljarka.picfort.assets.deleteRemoteAssetsIgnoringGone
 import com.github.ljarka.picfort.core.database.LargeRemoteAsset
 import com.github.ljarka.picfort.core.network.PicfortServerException
@@ -120,6 +122,12 @@ class CleanupLargeFilesTest {
                 }
                 existing -= body.ids.toSet()
             }
+
+            override suspend fun updateAssets(body: AssetBulkUpdateRequest): Response<Unit> = Response.success(Unit)
+
+            override suspend fun unlockSession(body: SessionUnlockRequest): Response<Unit> = Response.success(Unit)
+
+            override suspend fun lockSession(): Response<Unit> = Response.success(Unit)
         }
 
         // Mixed batch: a1 is already permanently deleted, a2 still exists.

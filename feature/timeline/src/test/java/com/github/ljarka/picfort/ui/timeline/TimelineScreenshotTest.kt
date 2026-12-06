@@ -52,6 +52,8 @@ import com.github.ljarka.picfort.core.database.AssetType
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
+import com.github.ljarka.picfort.locked.LockedFolderContent
+import com.github.ljarka.picfort.locked.LockedFolderUi
 import com.github.ljarka.picfort.trash.TrashContent
 import com.github.ljarka.picfort.trash.TrashUi
 import com.github.ljarka.picfort.ui.image.AssetDetailsList
@@ -413,6 +415,86 @@ class TimelineScreenshotTest {
             onClearSelection = {},
             onKeep = {},
             onTrashOne = {},
+            onTrashSelected = {},
+            onMessageShown = {},
+        )
+    }
+
+    @Test
+    fun cleanupCorrupted() = snap {
+        CleanupContent(
+            state = CleanupUi(
+                filter = CleanupFilter.LowQuality,
+                items = listOf(
+                    CleanupCandidateDto(
+                        assetId = "asset-1",
+                        scene = "Corrupted video",
+                        category = "corrupted",
+                        quality = 0,
+                        cleanupReason = "Corrupted or unreadable video",
+                        isVideo = true,
+                    ),
+                    CleanupCandidateDto(
+                        assetId = "asset-2",
+                        scene = "Corrupted photo",
+                        category = "corrupted",
+                        quality = 0,
+                        cleanupReason = "Corrupted or unreadable photo",
+                    ),
+                ),
+                loading = false,
+            ),
+            thumbnail = { it },
+            onBack = {},
+            onFilter = {},
+            onRefresh = {},
+            onOpenAsset = { _, _ -> },
+            onToggleSelect = {},
+            onClearSelection = {},
+            onKeep = {},
+            onTrashOne = {},
+            onTrashSelected = {},
+            onMessageShown = {},
+        )
+    }
+
+    @Test
+    fun lockedFolderPinPrompt() = snap {
+        LockedFolderContent(
+            state = LockedFolderUi(unlocked = false),
+            thumbnail = { it.id },
+            onBack = {},
+            onUnlock = {},
+            onLock = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onOpenAsset = { _, _ -> },
+            onToggleSelect = {},
+            onClearSelection = {},
+            onUnlockSelected = {},
+            onTrashSelected = {},
+            onMessageShown = {},
+        )
+    }
+
+    @Test
+    fun lockedFolderUnlocked() = snap {
+        LockedFolderContent(
+            state = LockedFolderUi(
+                unlocked = true,
+                items = photos.take(6),
+                loading = false,
+            ),
+            thumbnail = { it.id },
+            onBack = {},
+            onUnlock = {},
+            onLock = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onOpenAsset = { _, _ -> },
+            onToggleSelect = {},
+            onClearSelection = {},
+            onUnlockSelected = {},
             onTrashSelected = {},
             onMessageShown = {},
         )

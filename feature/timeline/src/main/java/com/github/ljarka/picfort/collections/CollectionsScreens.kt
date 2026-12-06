@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -170,6 +171,7 @@ fun AlbumsScreen(
     onBack: () -> Unit,
     onAlbumClick: (id: String, name: String, canDelete: Boolean) -> Unit,
     onAssetClick: (asset: GridAsset, index: Int, source: String) -> Unit = { _, _, _ -> },
+    onLockedFolderClick: (() -> Unit)? = null,
 ) {
     val viewModel: AlbumsViewModel = hiltViewModel()
     val albums by viewModel.albums.collectAsStateWithLifecycle()
@@ -196,6 +198,7 @@ fun AlbumsScreen(
             onAssetClick(asset, index, source)
         },
         onMessageShown = viewModel::messageShown,
+        onLockedFolderClick = onLockedFolderClick,
     ) { album ->
         onAlbumClick(album.id, album.albumName, viewModel.canDelete(album))
     }
@@ -221,6 +224,7 @@ fun AlbumsContent(
     onMessageShown: () -> Unit = {},
     /** Opens a suggested album's photo grid directly (screenshots). */
     initialPreviewKey: String? = null,
+    onLockedFolderClick: (() -> Unit)? = null,
     onAlbumClick: (AlbumDto) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -311,11 +315,14 @@ fun AlbumsContent(
                 AlbumsFilter.All -> "No albums yet"
             }
             val visibleSuggestions = if (filter == AlbumsFilter.All) suggestions else emptyList()
+            val showLockedFolder = onLockedFolderClick != null && filter != AlbumsFilter.Shared
             LoadStateContent(
                 state = albums,
                 onRetry = onRetry,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                empty = { filterAlbums(it, filter, myId).isEmpty() && visibleSuggestions.isEmpty() },
+                empty = {
+                    filterAlbums(it, filter, myId).isEmpty() && visibleSuggestions.isEmpty() && !showLockedFolder
+                },
                 emptyText = emptyMessage,
             ) { allAlbums ->
                 val list = filterAlbums(allAlbums, filter, myId)
@@ -347,6 +354,41 @@ fun AlbumsContent(
                                         onDismiss = { onDismissSuggested(s.clusterKey) },
                                     )
                                 }
+                            }
+                        }
+                    }
+                    if (showLockedFolder) {
+                        item(key = "locked-folder") {
+                            Column(Modifier.clickable { onLockedFolderClick() }) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = "Locked folder",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(44.dp),
+                                    )
+                                }
+                                Text(
+                                    "Locked folder",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                                Text(
+                                    "PIN protected",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }

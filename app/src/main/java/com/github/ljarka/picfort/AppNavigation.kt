@@ -30,6 +30,10 @@ sealed interface Screen {
     @Serializable
     object Albums : Screen
 
+    /** PIN-protected Immich Locked Folder (`visibility=locked`, T-143). */
+    @Serializable
+    object LockedFolder : Screen
+
     /** Dedicated Videos screen: Instagram-style feed & TikTok-style vertical pager (T-121). */
     @Serializable
     object Videos : Screen
