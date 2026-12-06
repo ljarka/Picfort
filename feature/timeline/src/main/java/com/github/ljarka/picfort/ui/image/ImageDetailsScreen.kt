@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -129,7 +130,7 @@ fun ImageDetailsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showFrameSettings by remember { mutableStateOf(false) }
     var confirmTrash by remember { mutableStateOf<AssetIndex?>(null) }
-    var pinPromptAsset by remember { mutableStateOf<AssetIndex?>(null) }
+    var pinPrompt by remember { mutableStateOf<FrameEvent.RequestPin?>(null) }
     val localTrashLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result -> viewModel.onLocalTrashResult(result.resultCode == Activity.RESULT_OK) }
@@ -147,7 +148,7 @@ fun ImageDetailsScreen(
                 is FrameEvent.ConfirmLocalTrash ->
                     localTrashLauncher.launch(IntentSenderRequest.Builder(event.request).build())
 
-                is FrameEvent.RequestPin -> pinPromptAsset = event.asset
+                is FrameEvent.RequestPin -> pinPrompt = event
 
                 is FrameEvent.Message -> {
                     snackbarHostState.currentSnackbarData?.dismiss()
@@ -176,31 +177,52 @@ fun ImageDetailsScreen(
         )
     }
 
-    pinPromptAsset?.let { asset ->
-        var pin by remember(asset.assetId) { mutableStateOf("") }
+    pinPrompt?.let { req ->
+        var pin by remember(req.asset.assetId, req.setupRequired) { mutableStateOf("") }
+        var confirm by remember(req.asset.assetId, req.setupRequired) { mutableStateOf("") }
+        val pinMismatch = req.setupRequired && confirm.isNotEmpty() && pin != confirm
         AlertDialog(
-            onDismissRequest = { pinPromptAsset = null },
-            title = { Text("Enter Locked Folder PIN") },
+            onDismissRequest = { pinPrompt = null },
+            title = { Text(if (req.setupRequired) "Set up Locked Folder PIN" else "Enter Locked Folder PIN") },
             text = {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { pin = it.filter(Char::isDigit).take(12) },
-                    singleLine = true,
-                    label = { Text("PIN") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { pin = it.filter(Char::isDigit).take(if (req.setupRequired) 6 else 12) },
+                        singleLine = true,
+                        label = { Text(if (req.setupRequired) "6-digit PIN" else "PIN") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    )
+                    if (req.setupRequired) {
+                        OutlinedTextField(
+                            value = confirm,
+                            onValueChange = { confirm = it.filter(Char::isDigit).take(6) },
+                            singleLine = true,
+                            label = { Text("Confirm PIN") },
+                            isError = pinMismatch,
+                            supportingText = if (pinMismatch) {
+                                { Text("PINs don't match") }
+                            } else {
+                                null
+                            },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        )
+                    }
+                }
             },
             confirmButton = {
+                val ready = if (req.setupRequired) pin.length == 6 && pin == confirm else pin.isNotBlank()
                 TextButton(
-                    enabled = pin.isNotBlank(),
+                    enabled = ready,
                     onClick = {
-                        pinPromptAsset = null
-                        viewModel.unlockAndToggleLock(asset, pin)
+                        pinPrompt = null
+                        viewModel.unlockAndToggleLock(req.asset, pin, setupPin = req.setupRequired)
                     },
-                ) { Text("Unlock") }
+                ) { Text(if (req.setupRequired) "Set PIN" else "Unlock") }
             },
-            dismissButton = { TextButton(onClick = { pinPromptAsset = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pinPrompt = null }) { Text("Cancel") } },
         )
     }
 

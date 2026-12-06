@@ -44,8 +44,8 @@ sealed interface FrameEvent {
     /** Android 11+ system dialog moving a phone-only photo to the phone's trash. */
     data class ConfirmLocalTrash(val request: IntentSender) : FrameEvent
 
-    /** Immich requires the user's PIN before moving an asset into/out of the Locked Folder (T-143). */
-    data class RequestPin(val asset: AssetIndex) : FrameEvent
+    /** Immich requires the user's PIN (or initial PIN setup) before moving an asset into/out of the Locked Folder. */
+    data class RequestPin(val asset: AssetIndex, val setupRequired: Boolean = false) : FrameEvent
 }
 
 @HiltViewModel
@@ -226,19 +226,22 @@ class ImageDetailsViewModel @Inject constructor(
         }
     }
 
-    /** Unlocks the Immich session with [pinCode] and retries moving [asset] into/out of the Locked Folder. */
-    fun unlockAndToggleLock(asset: AssetIndex, pinCode: String) {
+    /** Sets up a new PIN (if [setupPin] is true), unlocks the Immich session, and retries moving [asset]. */
+    fun unlockAndToggleLock(asset: AssetIndex, pinCode: String, setupPin: Boolean = false) {
         if (_isUpdatingLock.value || asset.assetId.isEmpty() || pinCode.isBlank()) return
         viewModelScope.launch {
-            performToggleLock(asset, pinCode = pinCode)
+            performToggleLock(asset, pinCode = pinCode, setupPin = setupPin)
         }
     }
 
-    private suspend fun performToggleLock(asset: AssetIndex, pinCode: String?) {
+    private suspend fun performToggleLock(asset: AssetIndex, pinCode: String?, setupPin: Boolean = false) {
         _isUpdatingLock.value = true
         val targetVisibility = if (isInLockedFolder) "timeline" else "locked"
         val message = try {
-            if (pinCode != null) assetActions.unlockSession(pinCode)
+            if (pinCode != null) {
+                if (setupPin) assetActions.setupPinCode(pinCode)
+                assetActions.unlockSession(pinCode)
+            }
             assetActions.setRemoteVisibility(listOf(asset.assetId), targetVisibility)
             afterTrashed(asset.assetId)
             if (isInLockedFolder) "Moved back to timeline" else "Moved to locked folder"
@@ -247,14 +250,15 @@ class ImageDetailsViewModel @Inject constructor(
         } catch (e: HttpException) {
             Log.w(TAG, "Lock visibility update failed", e)
             when {
-                pinCode == null && (e.code() == 401 || e.code() == 403) -> {
-                    _frameEvents.send(FrameEvent.RequestPin(asset))
+                pinCode == null && (e.code() == 400 || e.code() == 401 || e.code() == 403) -> {
+                    val hasPin = runCatching { assetActions.authStatus().pinCode }.getOrDefault(true)
+                    _frameEvents.send(FrameEvent.RequestPin(asset, setupRequired = !hasPin))
                     null
                 }
 
-                pinCode != null && (e.code() == 400 || e.code() == 401) -> "Wrong PIN"
+                setupPin && e.code() == 400 -> "PIN must be 6 digits"
 
-                e.code() == 400 || e.code() == 403 -> "Set up a Locked Folder PIN in Immich first"
+                pinCode != null && (e.code() == 400 || e.code() == 401) -> "Wrong PIN"
 
                 else -> "Couldn't update locked folder"
             }

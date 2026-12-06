@@ -75,6 +75,7 @@ fun LockedFolderScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, inde
         state = state,
         thumbnail = viewModel::thumbnail,
         onBack = onBack,
+        onSetupPin = viewModel::setupPin,
         onUnlock = viewModel::unlock,
         onLock = viewModel::lockNow,
         onRefresh = viewModel::refresh,
@@ -94,6 +95,7 @@ internal fun LockedFolderContent(
     state: LockedFolderUi,
     thumbnail: (GridAsset) -> String,
     onBack: () -> Unit,
+    onSetupPin: (String, String) -> Unit = { _, _ -> },
     onUnlock: (String) -> Unit,
     onLock: () -> Unit,
     onRefresh: () -> Unit,
@@ -151,14 +153,35 @@ internal fun LockedFolderContent(
             }
         },
     ) { padding ->
-        if (!state.unlocked) {
-            PinUnlockPrompt(
-                unlocking = state.unlocking,
-                error = state.pinError,
-                onUnlock = onUnlock,
-                modifier = Modifier.fillMaxSize().padding(padding),
-            )
-            return@Scaffold
+        when (state.mode) {
+            LockedFolderMode.Checking -> {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                return@Scaffold
+            }
+
+            LockedFolderMode.SetupPin -> {
+                PinSetupPrompt(
+                    busy = state.unlocking,
+                    error = state.pinError,
+                    onSubmit = onSetupPin,
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                )
+                return@Scaffold
+            }
+
+            LockedFolderMode.EnterPin -> {
+                PinUnlockPrompt(
+                    unlocking = state.unlocking,
+                    error = state.pinError,
+                    onUnlock = onUnlock,
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                )
+                return@Scaffold
+            }
+
+            LockedFolderMode.Unlocked -> Unit
         }
         val gridState = rememberLazyGridState()
         val nearEnd by remember {
@@ -280,6 +303,81 @@ internal fun LockedFolderContent(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinSetupPrompt(
+    busy: Boolean,
+    error: String?,
+    onSubmit: (pin: String, confirm: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var pin by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    Box(modifier.padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                Icons.Default.Lock,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Text("Set up Locked Folder", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Create a 6-digit Immich PIN to protect photos and videos in your Locked Folder.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { pin = it.filter(Char::isDigit).take(6) },
+                singleLine = true,
+                enabled = !busy,
+                label = { Text("6-digit PIN") },
+                isError = error != null,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Next,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = confirm,
+                onValueChange = { confirm = it.filter(Char::isDigit).take(6) },
+                singleLine = true,
+                enabled = !busy,
+                label = { Text("Confirm PIN") },
+                isError = error != null,
+                supportingText = error?.let { { Text(it) } },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = { if (pin.isNotBlank() && confirm.isNotBlank()) onSubmit(pin, confirm) },
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = { onSubmit(pin, confirm) },
+                enabled = pin.length == 6 && confirm.length == 6 && !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Set PIN & unlock")
                 }
             }
         }

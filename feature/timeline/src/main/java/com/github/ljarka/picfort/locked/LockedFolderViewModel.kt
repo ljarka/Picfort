@@ -31,6 +31,13 @@ import retrofit2.HttpException
 private const val TAG = "LockedFolderViewModel"
 internal const val LOCKED_FOLDER_VIEWER_SOURCE = "locked_folder"
 private const val MIN_ITEMS_PER_LOAD = 60
+private const val IMMICH_PIN_LENGTH = 6
+
+internal fun validateNewPin(pinCode: String, confirmPin: String): String? = when {
+    pinCode.length != IMMICH_PIN_LENGTH || !pinCode.all(Char::isDigit) -> "PIN must be $IMMICH_PIN_LENGTH digits"
+    pinCode != confirmPin -> "PINs don't match"
+    else -> null
+}
 
 internal fun BucketResponse.toLockedGridAssets(): List<GridAsset> = id.mapIndexed { i, assetId ->
     val isVideo = isImage.getOrNull(i) == false
@@ -41,8 +48,15 @@ internal fun BucketResponse.toLockedGridAssets(): List<GridAsset> = id.mapIndexe
     )
 }
 
+enum class LockedFolderMode {
+    Checking,
+    SetupPin,
+    EnterPin,
+    Unlocked,
+}
+
 data class LockedFolderUi(
-    val unlocked: Boolean = false,
+    val mode: LockedFolderMode = LockedFolderMode.Checking,
     val unlocking: Boolean = false,
     val pinError: String? = null,
     val items: List<GridAsset> = emptyList(),
@@ -52,7 +66,9 @@ data class LockedFolderUi(
     val busy: Boolean = false,
     val error: String? = null,
     val message: String? = null,
-)
+) {
+    val unlocked: Boolean get() = mode == LockedFolderMode.Unlocked
+}
 
 @HiltViewModel
 class LockedFolderViewModel @Inject constructor(
@@ -69,6 +85,31 @@ class LockedFolderViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { collections.trashedAssets.collect(::dropRemovedInViewer) }
+        checkAuthStatus()
+    }
+
+    private fun checkAuthStatus() {
+        _state.update { it.copy(mode = LockedFolderMode.Checking, pinError = null) }
+        viewModelScope.launch {
+            try {
+                val status = assetActions.authStatus()
+                when {
+                    status.isElevated -> {
+                        _state.update { it.copy(mode = LockedFolderMode.Unlocked) }
+                        refresh()
+                    }
+
+                    !status.pinCode -> _state.update { it.copy(mode = LockedFolderMode.SetupPin) }
+
+                    else -> _state.update { it.copy(mode = LockedFolderMode.EnterPin) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Auth status check failed; falling back to PIN prompt", e)
+                _state.update { it.copy(mode = LockedFolderMode.EnterPin) }
+            }
+        }
     }
 
     private fun dropRemovedInViewer(ids: Set<String>) {
@@ -80,13 +121,50 @@ class LockedFolderViewModel @Inject constructor(
 
     fun thumbnail(asset: GridAsset): String = urlProvider.getThumbnail(asset.id, AssetType.REMOTE, asset.isVideo)
 
+    fun setupPin(pinCode: String, confirmPin: String) {
+        if (_state.value.unlocking) return
+        val error = validateNewPin(pinCode, confirmPin)
+        if (error != null) {
+            _state.update { it.copy(pinError = error) }
+            return
+        }
+        _state.update { it.copy(unlocking = true, pinError = null) }
+        viewModelScope.launch {
+            try {
+                assetActions.setupPinCode(pinCode)
+                assetActions.unlockSession(pinCode)
+                _state.update {
+                    it.copy(
+                        mode = LockedFolderMode.Unlocked,
+                        unlocking = false,
+                        pinError = null,
+                        message = "Locked folder PIN set",
+                    )
+                }
+                refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HttpException) {
+                Log.w(TAG, "PIN setup failed", e)
+                val msg = when (e.code()) {
+                    400 -> "PIN must be 6 digits (or is already set)"
+                    else -> describeError(e)
+                }
+                _state.update { it.copy(unlocking = false, pinError = msg) }
+            } catch (e: Exception) {
+                Log.w(TAG, "PIN setup failed", e)
+                _state.update { it.copy(unlocking = false, pinError = describeError(e)) }
+            }
+        }
+    }
+
     fun unlock(pinCode: String) {
         if (_state.value.unlocking || pinCode.isBlank()) return
         _state.update { it.copy(unlocking = true, pinError = null) }
         viewModelScope.launch {
             try {
                 assetActions.unlockSession(pinCode)
-                _state.update { it.copy(unlocked = true, unlocking = false, pinError = null) }
+                _state.update { it.copy(mode = LockedFolderMode.Unlocked, unlocking = false, pinError = null) }
                 refresh()
             } catch (e: CancellationException) {
                 throw e
@@ -123,7 +201,11 @@ class LockedFolderViewModel @Inject constructor(
             } catch (e: HttpException) {
                 if (e.code() == 401 || e.code() == 403) {
                     _state.update {
-                        it.copy(unlocked = false, loading = false, pinError = "Session locked — enter PIN")
+                        it.copy(
+                            mode = LockedFolderMode.EnterPin,
+                            loading = false,
+                            pinError = "Session locked — enter PIN",
+                        )
                     }
                 } else {
                     Log.w(TAG, "Failed to load locked folder", e)
@@ -207,7 +289,7 @@ class LockedFolderViewModel @Inject constructor(
     fun lockNow() {
         pendingBuckets = emptyList()
         publishViewerList(emptyList())
-        _state.update { LockedFolderUi() }
+        _state.update { LockedFolderUi(mode = LockedFolderMode.EnterPin) }
         viewModelScope.launch { assetActions.lockSessionQuietly() }
     }
 

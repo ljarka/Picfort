@@ -68,6 +68,9 @@ data class AssetBulkUpdateRequest(
 @Serializable
 data class SessionUnlockRequest(val pinCode: String)
 
+@Serializable
+data class AuthStatusDto(val pinCode: Boolean = false, val isElevated: Boolean = false)
+
 interface AssetsService {
 
     @GET("/api/assets/{id}")
@@ -79,6 +82,14 @@ interface AssetsService {
     /** Updates asset properties such as visibility ("locked" / "timeline") (T-143). */
     @PUT("/api/assets")
     suspend fun updateAssets(@Body body: AssetBulkUpdateRequest): Response<Unit>
+
+    /** Checks whether the user has a Locked Folder PIN configured and whether the session is unlocked. */
+    @GET("/api/auth/status")
+    suspend fun authStatus(): AuthStatusDto
+
+    /** Creates the user's Locked Folder PIN on first use (Immich requires a 6-digit PIN). */
+    @POST("/api/auth/pin-code")
+    suspend fun setupPinCode(@Body body: SessionUnlockRequest): Response<Unit>
 
     /** Unlocks the user's Immich session with their PIN so locked assets can be viewed/modified (T-143). */
     @POST("/api/auth/session/unlock")

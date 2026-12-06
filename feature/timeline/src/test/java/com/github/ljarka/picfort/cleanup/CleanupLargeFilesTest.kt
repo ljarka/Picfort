@@ -4,6 +4,7 @@ import com.github.ljarka.picfort.assets.AssetBulkDeleteRequest
 import com.github.ljarka.picfort.assets.AssetBulkUpdateRequest
 import com.github.ljarka.picfort.assets.AssetInfo
 import com.github.ljarka.picfort.assets.AssetsService
+import com.github.ljarka.picfort.assets.AuthStatusDto
 import com.github.ljarka.picfort.assets.SessionUnlockRequest
 import com.github.ljarka.picfort.assets.deleteRemoteAssetsIgnoringGone
 import com.github.ljarka.picfort.core.database.LargeRemoteAsset
@@ -124,6 +125,10 @@ class CleanupLargeFilesTest {
             }
 
             override suspend fun updateAssets(body: AssetBulkUpdateRequest): Response<Unit> = Response.success(Unit)
+
+            override suspend fun authStatus(): AuthStatusDto = AuthStatusDto(pinCode = true, isElevated = false)
+
+            override suspend fun setupPinCode(body: SessionUnlockRequest): Response<Unit> = Response.success(Unit)
 
             override suspend fun unlockSession(body: SessionUnlockRequest): Response<Unit> = Response.success(Unit)
 

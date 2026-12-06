@@ -53,6 +53,7 @@ import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.locked.LockedFolderContent
+import com.github.ljarka.picfort.locked.LockedFolderMode
 import com.github.ljarka.picfort.locked.LockedFolderUi
 import com.github.ljarka.picfort.trash.TrashContent
 import com.github.ljarka.picfort.trash.TrashUi
@@ -459,9 +460,28 @@ class TimelineScreenshotTest {
     }
 
     @Test
+    fun lockedFolderSetupPin() = snap {
+        LockedFolderContent(
+            state = LockedFolderUi(mode = LockedFolderMode.SetupPin),
+            thumbnail = { it.id },
+            onBack = {},
+            onUnlock = {},
+            onLock = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onOpenAsset = { _, _ -> },
+            onToggleSelect = {},
+            onClearSelection = {},
+            onUnlockSelected = {},
+            onTrashSelected = {},
+            onMessageShown = {},
+        )
+    }
+
+    @Test
     fun lockedFolderPinPrompt() = snap {
         LockedFolderContent(
-            state = LockedFolderUi(unlocked = false),
+            state = LockedFolderUi(mode = LockedFolderMode.EnterPin),
             thumbnail = { it.id },
             onBack = {},
             onUnlock = {},
@@ -481,7 +501,7 @@ class TimelineScreenshotTest {
     fun lockedFolderUnlocked() = snap {
         LockedFolderContent(
             state = LockedFolderUi(
-                unlocked = true,
+                mode = LockedFolderMode.Unlocked,
                 items = photos.take(6),
                 loading = false,
             ),

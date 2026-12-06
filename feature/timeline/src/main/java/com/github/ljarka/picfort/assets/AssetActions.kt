@@ -177,6 +177,15 @@ class AssetActions @Inject constructor(
         if (!response.isSuccessful) throw HttpException(response)
     }
 
+    /** Checks whether the user has a Locked Folder PIN configured and if the session is unlocked. */
+    suspend fun authStatus(): AuthStatusDto = assetsService.get().authStatus()
+
+    /** Sets up the user's Locked Folder PIN on first use. */
+    suspend fun setupPinCode(pinCode: String) {
+        val response = assetsService.get().setupPinCode(SessionUnlockRequest(pinCode = pinCode))
+        if (!response.isSuccessful) throw HttpException(response)
+    }
+
     /** Elevates the Immich session with the user's PIN so locked assets can be accessed (T-143). */
     suspend fun unlockSession(pinCode: String) {
         val response = assetsService.get().unlockSession(SessionUnlockRequest(pinCode = pinCode))

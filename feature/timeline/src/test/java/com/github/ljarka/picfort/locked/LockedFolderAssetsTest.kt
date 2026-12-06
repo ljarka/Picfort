@@ -25,4 +25,11 @@ class LockedFolderAssetsTest {
         assertEquals(true, grid[1].isVideo)
         assertEquals(18_000L, grid[1].durationMs)
     }
+
+    @Test
+    fun `validateNewPin requires 6 matching digits`() {
+        assertEquals("PIN must be 6 digits", validateNewPin("1234", "1234"))
+        assertEquals("PINs don't match", validateNewPin("123456", "654321"))
+        assertEquals(null, validateNewPin("123456", "123456"))
+    }
 }
