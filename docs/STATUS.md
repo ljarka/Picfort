@@ -294,6 +294,8 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-139](tasks/T-139-video-ai-more-keyframes.md) | Video AI: 3–8 keyframes by duration (one per 15 s) for descriptions and faces | `done` |
 | [T-140](tasks/T-140-immich-permissions-and-playback-fallback.md) | Missing Immich permissions (`person.read`, `partner.read`, `asset.update`) once on the dashboard; original video when playback is unreadable | `done` |
 | [T-141](tasks/T-141-renew-member-photo-ai-key.md) | Member photo AI keys get `person.read`; "Renew key" in Settings swaps in a new key; `missing_permissions` per member | `done` |
+| [T-142](tasks/T-142-corrupted-files-in-cleanup.md) | Corrupted unreadable videos & photos in Clean up (Low quality + `ai/cleanup/low-quality` tag, v4→v5 backfill) + Trash empty-slots fix (`timeline/buckets?isTrashed=true`) | `done` |
+| [T-143](tasks/T-143-locked-folder.md) | Immich Locked Folder tile in Albums (PIN unlock/lock, `visibility=locked`) & open/closed padlock toggle in full-screen viewer | `done` |
 
 ---
 

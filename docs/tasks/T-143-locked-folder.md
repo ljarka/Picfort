@@ -1,6 +1,6 @@
 # T-143 — Immich Locked Folder & viewer lock/unlock toggle
 
-**Status:** in-progress  
+**Status:** done (1318714)  
 **Component:** app (`:feature:timeline`, `:core:ui`, `:app`)  
 **Origin:** Owner wants Immich's PIN-protected Locked Folder accessible from Albums and a lock icon
 in the full-screen viewer (open lock moves to Locked Folder, closed lock moves back to timeline).

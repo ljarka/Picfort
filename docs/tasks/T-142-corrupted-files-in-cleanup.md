@@ -1,6 +1,6 @@
 # T-142 — Corrupted files in Clean up (Low quality) & Trash empty slots fix
 
-**Status:** in-progress  
+**Status:** done (3a82f68)  
 **Component:** Picfort server (`video_ai.py`, `photo_ai.py`, `app.py`, `API.md`), app (`:feature:timeline`)  
 **Origin:** Videos that fail `ffprobe`/`ffmpeg` on both playback and original (`MediaError`) hit
 `MAX_ATTEMPTS` and stop retrying, leaving broken files in Immich with no way to review or delete
