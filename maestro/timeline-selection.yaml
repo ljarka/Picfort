@@ -19,5 +19,6 @@ name: Photos — selection actions above the tab bar
 - assertVisible: "Add to album"
 - tapOn: "Cancel"
 - assertVisible: "Delete"
+- assertVisible: "Lock"
 - back
 - assertNotVisible: "1 selected"

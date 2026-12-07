@@ -100,6 +100,7 @@ import com.github.ljarka.picfort.core.ui.R
 import com.github.ljarka.picfort.core.ui.component.PhotoBackdrop
 import com.github.ljarka.picfort.core.ui.component.aboveFloatingTabBar
 import com.github.ljarka.picfort.local.RequestMediaPermission
+import com.github.ljarka.picfort.locked.LockedFolderPinDialog
 import com.github.ljarka.picfort.ui.people.PeopleFilterRow
 import com.github.ljarka.picfort.ui.people.PeopleFilterViewModel
 import com.github.ljarka.picfort.ui.people.PersonPhotosContent
@@ -197,6 +198,10 @@ fun TimelineScreen(
         val trashLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.StartIntentSenderForResult(),
         ) { result -> viewModel.onLocalTrashResult(result.resultCode == Activity.RESULT_OK) }
+        val deleteLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartIntentSenderForResult(),
+        ) { result -> viewModel.onLocalDeleteResult(result.resultCode == Activity.RESULT_OK) }
+        var lockPinPrompt by remember { mutableStateOf<TimelineEvent.RequestPin?>(null) }
         LaunchedEffect(viewModel) {
             viewModel.events.collect { event ->
                 when (event) {
@@ -204,8 +209,23 @@ fun TimelineScreen(
 
                     is TimelineEvent.ConfirmLocalTrash ->
                         trashLauncher.launch(IntentSenderRequest.Builder(event.request).build())
+
+                    is TimelineEvent.ConfirmLocalDelete ->
+                        deleteLauncher.launch(IntentSenderRequest.Builder(event.request).build())
+
+                    is TimelineEvent.RequestPin -> lockPinPrompt = event
                 }
             }
+        }
+        lockPinPrompt?.let { req ->
+            LockedFolderPinDialog(
+                setupRequired = req.setupRequired,
+                onConfirm = { pin ->
+                    lockPinPrompt = null
+                    viewModel.unlockAndMoveToLockedFolder(pin, setupPin = req.setupRequired)
+                },
+                onDismiss = { lockPinPrompt = null },
+            )
         }
 
         // Phone photos only appear with media access; re-sync once it's granted.
@@ -214,6 +234,7 @@ fun TimelineScreen(
         val selection by viewModel.selection.collectAsStateWithLifecycle()
         val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
         var confirmDelete by remember { mutableStateOf(false) }
+        var confirmLock by remember { mutableStateOf(false) }
         var chooseAlbum by remember { mutableStateOf(false) }
         if (chooseAlbum) {
             AddToAlbumDialog(
@@ -257,6 +278,32 @@ fun TimelineScreen(
             )
         }
 
+        if (confirmLock) {
+            val lockable = selection.values.count { it.type == AssetType.REMOTE && !it.isPartner }
+            val skipped = selection.size - lockable
+            AlertDialog(
+                onDismissRequest = { confirmLock = false },
+                title = { Text("Move $lockable item${if (lockable == 1) "" else "s"} to the locked folder?") },
+                text = {
+                    Text(
+                        listOfNotNull(
+                            "They will be hidden in Immich's PIN-protected locked folder, " +
+                                "and their copies on this phone will be deleted.".takeIf { lockable > 0 },
+                            "$skipped phone-only or partner item${if (skipped == 1) "" else "s"} will stay as they are."
+                                .takeIf { skipped > 0 },
+                        ).joinToString("\n"),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmLock = false
+                        viewModel.moveToLockedFolder()
+                    }) { Text("Move") }
+                },
+                dismissButton = { TextButton(onClick = { confirmLock = false }) { Text("Cancel") } },
+            )
+        }
+
         MenuClosedObserver(sheetState = scaffoldState.bottomSheetState) {
             viewModel.clearSelection()
         }
@@ -291,10 +338,12 @@ fun TimelineScreen(
                             selectedCount = selection.size,
                             isBusy = isBusy,
                             canSendToFrame = selection.size == 1 && selection.values.single().type == AssetType.REMOTE,
+                            canLock = selection.values.any { it.type == AssetType.REMOTE && !it.isPartner },
                             onShare = viewModel::share,
                             onDownload = viewModel::download,
                             onSendToFrame = viewModel::sendToFrame,
                             onAddToAlbum = { chooseAlbum = true },
+                            onLock = { confirmLock = true },
                             onDelete = { confirmDelete = true },
                         )
                     }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,10 +30,13 @@ fun TimelineMenuContent(
     selectedCount: Int,
     isBusy: Boolean,
     canSendToFrame: Boolean,
+    /** At least one own Immich photo selected: only those can move to the Locked Folder (T-144). */
+    canLock: Boolean,
     onShare: () -> Unit,
     onDownload: () -> Unit,
     onSendToFrame: () -> Unit,
     onAddToAlbum: () -> Unit,
+    onLock: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -44,16 +48,17 @@ fun TimelineMenuContent(
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
+        val enabled = !isBusy && selectedCount > 0
+        // Two rows of three: six actions don't fit one row on narrow phones (T-144).
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .height(88.dp)
+                .height(72.dp)
                 .alpha(if (isBusy) 0.5f else 1f),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val enabled = !isBusy && selectedCount > 0
             IconTextButton(icon = Icons.Default.Share, text = "Share", onClick = { if (enabled) onShare() })
             IconTextButton(
                 icon = ImageVector.vectorResource(R.drawable.ic_download),
@@ -65,11 +70,27 @@ fun TimelineMenuContent(
                 text = "Album",
                 onClick = { if (enabled) onAddToAlbum() },
             )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(72.dp)
+                .alpha(if (isBusy) 0.5f else 1f),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconTextButton(
                 icon = Icons.AutoMirrored.Filled.Send,
                 text = "Frame",
                 onClick = { if (enabled && canSendToFrame) onSendToFrame() },
                 modifier = Modifier.alpha(if (canSendToFrame) 1f else 0.38f),
+            )
+            IconTextButton(
+                icon = Icons.Default.Lock,
+                text = "Lock",
+                onClick = { if (enabled && canLock) onLock() },
+                modifier = Modifier.alpha(if (canLock) 1f else 0.38f),
             )
             IconTextButton(icon = Icons.Default.Delete, text = "Delete", onClick = { if (enabled) onDelete() })
         }

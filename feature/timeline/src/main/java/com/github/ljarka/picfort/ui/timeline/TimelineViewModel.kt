@@ -9,6 +9,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.assets.AssetActions
 import com.github.ljarka.picfort.assets.SelectedAsset
+import com.github.ljarka.picfort.assets.lockResultMessage
+import com.github.ljarka.picfort.assets.lockableAssets
+import com.github.ljarka.picfort.cleanup.PhotoInsightsClient
 import com.github.ljarka.picfort.collections.CollectionsRepository
 import com.github.ljarka.picfort.core.database.AssetType
 import com.github.ljarka.picfort.core.model.FrameResult
@@ -16,6 +19,7 @@ import com.github.ljarka.picfort.core.model.FrameSender
 import com.github.ljarka.picfort.core.network.AccessTokenStore
 import com.github.ljarka.picfort.core.network.CleartextNotAllowedException
 import com.github.ljarka.picfort.core.network.ServerUrlStore
+import com.github.ljarka.picfort.local.ImageData
 import com.github.ljarka.picfort.sync.SyncEngine
 import com.github.ljarka.picfort.ui.timeline.layout.Viewport
 import com.github.ljarka.picfort.ui.timeline.layout.layoutTimeline
@@ -50,6 +54,12 @@ private const val TAG = "TimelineViewModel"
 sealed interface TimelineEvent {
     data class Launch(val intent: Intent) : TimelineEvent
     data class ConfirmLocalTrash(val request: IntentSender) : TimelineEvent
+
+    /** Android 11+ system dialog deleting phone copies of photos just moved to the Locked Folder (T-144). */
+    data class ConfirmLocalDelete(val request: IntentSender) : TimelineEvent
+
+    /** Immich needs the user's PIN (or initial PIN setup) before assets can move to the Locked Folder. */
+    data class RequestPin(val setupRequired: Boolean) : TimelineEvent
 }
 
 @HiltViewModel
@@ -60,6 +70,7 @@ class TimelineViewModel @Inject constructor(
     private val collections: CollectionsRepository,
     private val accessTokenStore: AccessTokenStore,
     private val serverUrlStore: ServerUrlStore,
+    private val insights: PhotoInsightsClient,
     syncEngine: SyncEngine,
 ) : ViewModel(),
     TimelineGridModel {
@@ -109,7 +120,9 @@ class TimelineViewModel @Inject constructor(
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
     override fun selectAsset(asset: TimelineAsset, month: Long) {
-        _selection.update { it + (asset.id to SelectedAsset(asset.id, asset.type, month, asset.isVideo)) }
+        _selection.update {
+            it + (asset.id to SelectedAsset(asset.id, asset.type, month, asset.isVideo, asset.isPartner))
+        }
     }
 
     override fun deselectAsset(assetId: String) {
@@ -232,6 +245,114 @@ class TimelineViewModel @Inject constructor(
             local.forEach { deselectAsset(it.id) }
             refreshQuietly()
             _messages.send("Moved ${local.size} to the phone's trash")
+        }
+    }
+
+    // ---------------------------------------------------------- locked folder
+
+    /**
+     * Own Immich photos in the selection move to the PIN-protected Locked Folder; their copies on
+     * this phone are deleted from device storage, like Clean up's trash (T-144, ADR 0019).
+     */
+    fun moveToLockedFolder() = runAction { selected -> performMoveToLockedFolder(selected, pinCode = null) }
+
+    /** Sets up a new PIN (if [setupPin]), unlocks the Immich session and retries the move (T-144). */
+    fun unlockAndMoveToLockedFolder(pinCode: String, setupPin: Boolean = false) = runAction { selected ->
+        if (pinCode.isNotBlank()) performMoveToLockedFolder(selected, pinCode, setupPin)
+    }
+
+    private suspend fun performMoveToLockedFolder(
+        selected: List<SelectedAsset>,
+        pinCode: String?,
+        setupPin: Boolean = false,
+    ) {
+        val lockable = lockableAssets(selected)
+        val skipped = selected.size - lockable.size
+        if (lockable.isEmpty()) {
+            _messages.send("Only your Immich photos can go into the locked folder — back them up first")
+            return
+        }
+        val ids = lockable.map { it.id }
+        val localCopies = findLocalCopiesQuietly(ids)
+        try {
+            if (pinCode != null) {
+                if (setupPin) assetActions.setupPinCode(pinCode)
+                assetActions.unlockSession(pinCode)
+            }
+            assetActions.setRemoteVisibility(ids, "locked")
+        } catch (e: HttpException) {
+            when {
+                pinCode == null && (e.code() == 400 || e.code() == 401 || e.code() == 403) -> {
+                    val hasPin = runCatching { assetActions.authStatus().pinCode }.getOrDefault(true)
+                    _events.send(TimelineEvent.RequestPin(setupRequired = !hasPin))
+                }
+
+                setupPin && e.code() == 400 -> _messages.send("PIN must be 6 digits")
+
+                pinCode != null && (e.code() == 400 || e.code() == 401) -> _messages.send("Wrong PIN")
+
+                else -> throw e
+            }
+            return
+        }
+        lockable.forEach { deselectAsset(it.id) }
+        forgetInsightsQuietly(ids)
+        refreshQuietly()
+        if (localCopies.isEmpty()) {
+            _messages.send(lockResultMessage(lockable.size, localCount = 0) + skippedSuffix(skipped))
+            return
+        }
+        val uris = localCopies.map { it.uri }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            pendingLockDelete = PendingLockDelete(lockable.size, uris.size, skipped)
+            _events.send(TimelineEvent.ConfirmLocalDelete(assetActions.localDeleteRequest(uris)))
+        } else {
+            val deleted = assetActions.deleteLocalLegacy(uris)
+            if (deleted > 0) refreshQuietly()
+            _messages.send(lockResultMessage(lockable.size, deleted) + skippedSuffix(skipped))
+        }
+    }
+
+    private data class PendingLockDelete(val remoteCount: Int, val localCount: Int, val skipped: Int)
+
+    private var pendingLockDelete: PendingLockDelete? = null
+
+    /** Result of the Android 11+ system delete dialog for phone copies of locked photos (T-144). */
+    fun onLocalDeleteResult(confirmed: Boolean) {
+        val pending = pendingLockDelete ?: return
+        pendingLockDelete = null
+        viewModelScope.launch {
+            if (confirmed) refreshQuietly()
+            val message = if (confirmed) {
+                lockResultMessage(pending.remoteCount, pending.localCount)
+            } else {
+                lockResultMessage(pending.remoteCount, localCount = 0) + " (kept on phone)"
+            }
+            _messages.send(message + skippedSuffix(pending.skipped))
+        }
+    }
+
+    private fun skippedSuffix(skipped: Int): String =
+        if (skipped > 0) " ($skipped phone-only or partner items were skipped)" else ""
+
+    private suspend fun findLocalCopiesQuietly(remoteIds: List<String>): List<ImageData> = try {
+        timelineRepository.localCopiesForRemote(remoteIds)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not look up local copies", e)
+        emptyList()
+    }
+
+    /** Locked photos are out of the library: Clean up no longer needs their insights (best-effort). */
+    private suspend fun forgetInsightsQuietly(ids: List<String>) {
+        if (!insights.isConfigured) return
+        try {
+            insights.deleteRecords(ids)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not forget insights of locked photos", e)
         }
     }
 

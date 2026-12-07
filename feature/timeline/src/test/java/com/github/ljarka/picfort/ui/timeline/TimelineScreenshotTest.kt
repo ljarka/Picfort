@@ -54,6 +54,7 @@ import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.locked.LockedFolderContent
 import com.github.ljarka.picfort.locked.LockedFolderMode
+import com.github.ljarka.picfort.locked.LockedFolderPinDialog
 import com.github.ljarka.picfort.locked.LockedFolderUi
 import com.github.ljarka.picfort.trash.TrashContent
 import com.github.ljarka.picfort.trash.TrashUi
@@ -518,6 +519,30 @@ class TimelineScreenshotTest {
             onTrashSelected = {},
             onMessageShown = {},
         )
+    }
+
+    /** T-144: the PIN prompt shared by the viewer's padlock and the timeline's "Lock" action. */
+    @Test
+    fun lockedFolderPinDialog() = snap {
+        LockedFolderPinDialog(setupRequired = false, onConfirm = {}, onDismiss = {})
+    }
+
+    @Test
+    fun timelineSelectionMenu() = snap {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            TimelineMenuContent(
+                selectedCount = 2,
+                isBusy = false,
+                canSendToFrame = true,
+                canLock = true,
+                onShare = {},
+                onDownload = {},
+                onSendToFrame = {},
+                onAddToAlbum = {},
+                onLock = {},
+                onDelete = {},
+            )
+        }
     }
 
     @Test

@@ -296,6 +296,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-141](tasks/T-141-renew-member-photo-ai-key.md) | Member photo AI keys get `person.read`; "Renew key" in Settings swaps in a new key; `missing_permissions` per member | `done` |
 | [T-142](tasks/T-142-corrupted-files-in-cleanup.md) | Corrupted unreadable videos & photos in Clean up (Low quality + `ai/cleanup/low-quality` tag, v4→v5 backfill) + Trash empty-slots fix (`timeline/buckets?isTrashed=true`) | `done` |
 | [T-143](tasks/T-143-locked-folder.md) | Immich Locked Folder tile in Albums (PIN unlock/lock, `visibility=locked`) & open/closed padlock toggle in full-screen viewer | `done` |
+| [T-144](tasks/T-144-share-and-lock-from-timeline.md) | Share in the full-screen viewer (incl. Search) & "Lock" in the timeline selection sheet — moves to Locked Folder and deletes phone copies (like Clean up) | `in-progress` |
 
 ---
 

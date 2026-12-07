@@ -13,7 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -32,6 +30,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -39,7 +38,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -64,10 +62,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -75,6 +72,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import com.github.ljarka.picfort.core.database.AssetType
 import com.github.ljarka.picfort.core.ui.R as CoreUiR
+import com.github.ljarka.picfort.locked.LockedFolderPinDialog
 import com.github.ljarka.picfort.ui.timeline.AssetIndex
 import kotlin.math.abs
 import kotlin.math.max
@@ -127,13 +125,18 @@ fun ImageDetailsScreen(
     val isSending by viewModel.isSendingToFrame.collectAsState()
     val isTrashing by viewModel.isTrashing.collectAsState()
     val isUpdatingLock by viewModel.isUpdatingLock.collectAsState()
+    val isSharing by viewModel.isSharing.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showFrameSettings by remember { mutableStateOf(false) }
     var confirmTrash by remember { mutableStateOf<AssetIndex?>(null) }
     var pinPrompt by remember { mutableStateOf<FrameEvent.RequestPin?>(null) }
+    val context = LocalContext.current
     val localTrashLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result -> viewModel.onLocalTrashResult(result.resultCode == Activity.RESULT_OK) }
+    val localDeleteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result -> viewModel.onLocalDeleteResult(result.resultCode == Activity.RESULT_OK) }
 
     // The last photo of an album or Clean up list went to the trash: nothing left to show.
     LaunchedEffect(revision) {
@@ -145,8 +148,13 @@ fun ImageDetailsScreen(
             when (event) {
                 FrameEvent.OpenSettings -> showFrameSettings = true
 
+                is FrameEvent.Launch -> context.startActivity(event.intent)
+
                 is FrameEvent.ConfirmLocalTrash ->
                     localTrashLauncher.launch(IntentSenderRequest.Builder(event.request).build())
+
+                is FrameEvent.ConfirmLocalDelete ->
+                    localDeleteLauncher.launch(IntentSenderRequest.Builder(event.request).build())
 
                 is FrameEvent.RequestPin -> pinPrompt = event
 
@@ -178,51 +186,13 @@ fun ImageDetailsScreen(
     }
 
     pinPrompt?.let { req ->
-        var pin by remember(req.asset.assetId, req.setupRequired) { mutableStateOf("") }
-        var confirm by remember(req.asset.assetId, req.setupRequired) { mutableStateOf("") }
-        val pinMismatch = req.setupRequired && confirm.isNotEmpty() && pin != confirm
-        AlertDialog(
-            onDismissRequest = { pinPrompt = null },
-            title = { Text(if (req.setupRequired) "Set up Locked Folder PIN" else "Enter Locked Folder PIN") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = pin,
-                        onValueChange = { pin = it.filter(Char::isDigit).take(if (req.setupRequired) 6 else 12) },
-                        singleLine = true,
-                        label = { Text(if (req.setupRequired) "6-digit PIN" else "PIN") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    )
-                    if (req.setupRequired) {
-                        OutlinedTextField(
-                            value = confirm,
-                            onValueChange = { confirm = it.filter(Char::isDigit).take(6) },
-                            singleLine = true,
-                            label = { Text("Confirm PIN") },
-                            isError = pinMismatch,
-                            supportingText = if (pinMismatch) {
-                                { Text("PINs don't match") }
-                            } else {
-                                null
-                            },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        )
-                    }
-                }
+        LockedFolderPinDialog(
+            setupRequired = req.setupRequired,
+            onConfirm = { pin ->
+                pinPrompt = null
+                viewModel.unlockAndToggleLock(req.asset, pin, setupPin = req.setupRequired)
             },
-            confirmButton = {
-                val ready = if (req.setupRequired) pin.length == 6 && pin == confirm else pin.isNotBlank()
-                TextButton(
-                    enabled = ready,
-                    onClick = {
-                        pinPrompt = null
-                        viewModel.unlockAndToggleLock(req.asset, pin, setupPin = req.setupRequired)
-                    },
-                ) { Text(if (req.setupRequired) "Set PIN" else "Unlock") }
-            },
-            dismissButton = { TextButton(onClick = { pinPrompt = null }) { Text("Cancel") } },
+            onDismiss = { pinPrompt = null },
         )
     }
 
@@ -295,6 +265,27 @@ fun ImageDetailsScreen(
                             Icon(Icons.Filled.MoreVert, contentDescription = "More")
                         }
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            // Locked Folder photos stay private: no Share in their viewer (T-144).
+                            if (!viewModel.isInLockedFolder) {
+                                DropdownMenuItem(
+                                    text = { Text("Share") },
+                                    enabled = asset != null && !isSharing,
+                                    leadingIcon = {
+                                        if (isSharing) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(20.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        } else {
+                                            Icon(Icons.Filled.Share, contentDescription = null)
+                                        }
+                                    },
+                                    onClick = {
+                                        showMenu = false
+                                        asset?.let(viewModel::share)
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Show on frame") },
                                 enabled = asset != null && !isSending,

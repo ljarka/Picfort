@@ -29,7 +29,14 @@ import okhttp3.Request
 import retrofit2.HttpException
 
 /** An asset picked in the timeline, with the month bucket it belongs to. */
-data class SelectedAsset(val id: String, val type: AssetType, val bucket: Long, val isVideo: Boolean = false)
+data class SelectedAsset(
+    val id: String,
+    val type: AssetType,
+    val bucket: Long,
+    val isVideo: Boolean = false,
+    /** A partner's Immich asset: shared with the user, but only its owner can lock or trash it. */
+    val isPartner: Boolean = false,
+)
 
 /**
  * Share, download and delete for both Immich (REMOTE) and on-phone (LOCAL) assets.
@@ -214,6 +221,18 @@ class AssetActions @Inject constructor(
         "VIDEO" -> "video/*"
         else -> "image/*"
     }
+}
+
+/** Own Immich assets in a selection: only those can move into the Locked Folder (T-144). */
+internal fun lockableAssets(selected: List<SelectedAsset>): List<SelectedAsset> =
+    selected.filter { it.type == AssetType.REMOTE && !it.isPartner }
+
+/** Snackbar text after moving [remoteCount] photos to the Locked Folder and deleting [localCount] phone copies. */
+internal fun lockResultMessage(remoteCount: Int, localCount: Int): String = when {
+    localCount <= 0 && remoteCount == 1 -> "Moved to locked folder"
+    localCount <= 0 -> "Moved $remoteCount to locked folder"
+    remoteCount == 1 && localCount == 1 -> "Moved to locked folder and deleted from phone"
+    else -> "Moved $remoteCount to locked folder and deleted $localCount from phone"
 }
 
 internal suspend fun deleteRemoteAssetsIgnoringGone(service: AssetsService, ids: List<String>): Int {

@@ -1,5 +1,6 @@
 package com.github.ljarka.picfort.ui.image
 
+import android.content.Intent
 import android.content.IntentSender
 import android.os.Build
 import android.util.Log
@@ -11,11 +12,13 @@ import com.github.ljarka.picfort.UrlProvider
 import com.github.ljarka.picfort.assets.AssetActions
 import com.github.ljarka.picfort.assets.AssetDetailsRepository
 import com.github.ljarka.picfort.assets.SelectedAsset
+import com.github.ljarka.picfort.assets.lockResultMessage
 import com.github.ljarka.picfort.cleanup.PhotoInsightsClient
 import com.github.ljarka.picfort.collections.CollectionsRepository
 import com.github.ljarka.picfort.core.database.AssetType
 import com.github.ljarka.picfort.core.model.FrameResult
 import com.github.ljarka.picfort.core.model.FrameSender
+import com.github.ljarka.picfort.local.ImageData
 import com.github.ljarka.picfort.locked.LOCKED_FOLDER_VIEWER_SOURCE
 import com.github.ljarka.picfort.trash.TRASH_VIEWER_SOURCE
 import com.github.ljarka.picfort.ui.timeline.AssetIndex
@@ -41,8 +44,14 @@ sealed interface FrameEvent {
     data class Message(val text: String) : FrameEvent
     data object OpenSettings : FrameEvent
 
+    /** Android share chooser for the photo on screen (T-144). */
+    data class Launch(val intent: Intent) : FrameEvent
+
     /** Android 11+ system dialog moving a phone-only photo to the phone's trash. */
     data class ConfirmLocalTrash(val request: IntentSender) : FrameEvent
+
+    /** Android 11+ system dialog deleting phone copies of a photo just moved to the Locked Folder (T-144). */
+    data class ConfirmLocalDelete(val request: IntentSender) : FrameEvent
 
     /** Immich requires the user's PIN (or initial PIN setup) before moving an asset into/out of the Locked Folder. */
     data class RequestPin(val asset: AssetIndex, val setupRequired: Boolean = false) : FrameEvent
@@ -88,7 +97,13 @@ class ImageDetailsViewModel @Inject constructor(
     private val _isUpdatingLock = MutableStateFlow(false)
     val isUpdatingLock: StateFlow<Boolean> = _isUpdatingLock.asStateFlow()
 
+    private val _isSharing = MutableStateFlow(false)
+    val isSharing: StateFlow<Boolean> = _isSharing.asStateFlow()
+
     private var pendingLocalTrash: AssetIndex? = null
+
+    /** Phone copies waiting for the system delete dialog after their Immich photo was locked (T-144). */
+    private var pendingLocalDeleteCount: Int? = null
 
     private val _details = MutableStateFlow<DetailsState>(DetailsState.Loading)
     val details: StateFlow<DetailsState> = _details.asStateFlow()
@@ -172,6 +187,26 @@ class ImageDetailsViewModel @Inject constructor(
         }
     }
 
+    /** Share chooser for the photo on screen; Immich originals are downloaded to the cache first (T-144). */
+    fun share(asset: AssetIndex) {
+        if (_isSharing.value || asset.assetId.isEmpty()) return
+        viewModelScope.launch {
+            _isSharing.value = true
+            try {
+                val selected = SelectedAsset(asset.assetId, asset.assetType, bucket = 0, isVideo = asset.isVideo)
+                _frameEvents.send(FrameEvent.Launch(assetActions.shareIntent(listOf(selected))))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Share failed", e)
+                val message = if (e is java.io.IOException) "Can't reach the server" else "Couldn't share this photo"
+                _frameEvents.send(FrameEvent.Message(message))
+            } finally {
+                _isSharing.value = false
+            }
+        }
+    }
+
     /**
      * Immich photos go to Immich's trash (like the timeline's selection); phone-only photos go
      * through the system trash dialog. The viewer stays open on the next photo.
@@ -237,6 +272,8 @@ class ImageDetailsViewModel @Inject constructor(
     private suspend fun performToggleLock(asset: AssetIndex, pinCode: String?, setupPin: Boolean = false) {
         _isUpdatingLock.value = true
         val targetVisibility = if (isInLockedFolder) "timeline" else "locked"
+        // Phone copies of a photo about to be locked are deleted from the device (T-144, like Clean up).
+        val localCopies = if (isInLockedFolder) emptyList() else findLocalCopiesQuietly(listOf(asset.assetId))
         val message = try {
             if (pinCode != null) {
                 if (setupPin) assetActions.setupPinCode(pinCode)
@@ -246,7 +283,7 @@ class ImageDetailsViewModel @Inject constructor(
             // A locked photo is out of the library: Clean up must not list it again on the next visit.
             if (!isInLockedFolder) forgetInsightsQuietly(asset.assetId)
             afterTrashed(asset.assetId)
-            if (isInLockedFolder) "Moved back to timeline" else "Moved to locked folder"
+            if (isInLockedFolder) "Moved back to timeline" else deleteLocalCopiesAfterLock(localCopies)
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpException) {
@@ -281,6 +318,58 @@ class ImageDetailsViewModel @Inject constructor(
         viewModelScope.launch {
             afterTrashed(asset.assetId)
             _frameEvents.send(FrameEvent.Message("Moved to the phone's trash"))
+        }
+    }
+
+    /** Result of the system delete dialog for phone copies of a photo moved to the Locked Folder (T-144). */
+    fun onLocalDeleteResult(confirmed: Boolean) {
+        val count = pendingLocalDeleteCount ?: return
+        pendingLocalDeleteCount = null
+        viewModelScope.launch {
+            if (confirmed) refreshQuietly()
+            val message = if (confirmed) {
+                lockResultMessage(remoteCount = 1, localCount = count)
+            } else {
+                lockResultMessage(remoteCount = 1, localCount = 0) + " (kept on phone)"
+            }
+            _frameEvents.send(FrameEvent.Message(message))
+        }
+    }
+
+    /**
+     * Deletes the locked photo's phone copies: the Android 11+ system dialog (message follows in
+     * [onLocalDeleteResult]), or a best-effort delete on older releases. Null while the dialog is up.
+     */
+    private suspend fun deleteLocalCopiesAfterLock(localCopies: List<ImageData>): String? {
+        if (localCopies.isEmpty()) return lockResultMessage(remoteCount = 1, localCount = 0)
+        val uris = localCopies.map { it.uri }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            pendingLocalDeleteCount = uris.size
+            _frameEvents.send(FrameEvent.ConfirmLocalDelete(assetActions.localDeleteRequest(uris)))
+            null
+        } else {
+            val deleted = assetActions.deleteLocalLegacy(uris)
+            if (deleted > 0) refreshQuietly()
+            lockResultMessage(remoteCount = 1, localCount = deleted)
+        }
+    }
+
+    private suspend fun findLocalCopiesQuietly(remoteIds: List<String>): List<ImageData> = try {
+        repository.localCopiesForRemote(remoteIds)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not look up local copies", e)
+        emptyList()
+    }
+
+    private suspend fun refreshQuietly() {
+        try {
+            repository.refresh()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Timeline refresh after local delete failed", e)
         }
     }
 
