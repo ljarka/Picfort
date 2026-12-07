@@ -1,6 +1,6 @@
 # T-144 — Share from the viewer & Lock on the timeline (deletes phone copies)
 
-**Status:** in-progress  
+**Status:** done (0423f76)  
 **Component:** app (`:feature:timeline`)  
 **Origin:** Owner wants (1) a Share option when a photo is picked from Search, and (2) a
 "move to Locked Folder" option on the Timeline that — like Clean up's trash (ADR 0019) —
