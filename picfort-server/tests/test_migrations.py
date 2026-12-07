@@ -260,6 +260,30 @@ class MigrationTests(unittest.TestCase):
         stats = store.dashboard_stats()
         self.assertEqual((1, 1), (stats["with_face"], stats["with_people"]))
 
+    def test_video_ai_v5_migrates_clearing_too_long_and_scan_pages(self):
+        db = os.path.join(self.dir, "video_ai.db")
+        store = open_migrated(
+            db,
+            VideoAiStore.SCHEMA
+            + """
+            INSERT INTO video_insights (asset_id, owner_id, status, duration_sec, created_at, updated_at)
+              VALUES ('v-done', 'u1', 'done', 5.0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+            INSERT INTO video_insights (asset_id, owner_id, status, duration_sec, created_at, updated_at)
+              VALUES ('v-bad', 'u1', 'too_long', 2916.0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+            INSERT INTO worker_state (key, value) VALUES ('scan_page:server', '12');
+            INSERT INTO worker_state (key, value) VALUES ('other_key', 'keep');
+            PRAGMA user_version = 5;
+            """,
+            VideoAiStore,
+        )
+        self.assertIsNone(store.migration_error)
+        self.assertTrue(os.path.exists(db + ".v5.bak"))
+        self.assertIsNotNone(store.get("v-done", {"u1"}))
+        self.assertIsNone(store.get("v-bad", {"u1"}))
+        self.assertEqual(1, store.scan_page("server"))
+        with closing(sqlite3.connect(db)) as conn:
+            self.assertEqual("keep", conn.execute("SELECT value FROM worker_state WHERE key = 'other_key'").fetchone()[0])
+
     def test_family_v1_migrates_with_rows_intact(self):
         db = os.path.join(self.dir, "family.db")
         photos = os.path.join(self.dir, "family_photos")

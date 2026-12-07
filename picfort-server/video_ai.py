@@ -166,11 +166,11 @@ def keyframe_positions(duration: float | None) -> list[float]:
 
 
 def parse_duration(value) -> float | None:
-    """Immich's "H:MM:SS.ffffff" (or seconds) into seconds; None when unknown or zero."""
-    if value is None:
+    """Immich's "H:MM:SS.ffffff" or v3+ integer milliseconds (and ffprobe's seconds string) into seconds."""
+    if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return float(value) or None
+        return (float(value) / 1000.0) or None
     try:
         parts = [float(p) for p in str(value).strip().split(":")]
     except ValueError:
@@ -251,12 +251,13 @@ class VideoAiConfig:
 
 
 class VideoAiStore(SqliteStore):
-    SCHEMA_VERSION = 5
+    SCHEMA_VERSION = 6
     NAME = "video_ai"
     # T-124: descriptions live only in Immich; the old copies stay in the .v1.bak backup.
     # T-131: face gate flag + reference face embeddings per library owner.
     # T-134: matched people names, for the dashboard statistics.
     # T-142: corrupted media failures surface in Clean up until kept or trashed.
+    # v6: Immich v3+ returns duration in milliseconds; clear wrongly marked too_long rows and rescan.
     MIGRATIONS = {
         1: [
             "ALTER TABLE video_insights DROP COLUMN summary",
@@ -283,6 +284,10 @@ class VideoAiStore(SqliteStore):
             "ALTER TABLE video_failures ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0",
             "UPDATE video_failures SET corrupted = 1 "
             "WHERE attempts >= 3 AND (last_error LIKE 'ffprobe failed:%' OR last_error LIKE 'ffmpeg failed:%')",
+        ],
+        5: [
+            "DELETE FROM video_insights WHERE status = 'too_long'",
+            "DELETE FROM worker_state WHERE key LIKE 'scan_page:%'",
         ],
     }
     SCHEMA = """

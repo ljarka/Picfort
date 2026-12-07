@@ -136,6 +136,10 @@ class ParsingTest(unittest.TestCase):
         self.assertEqual(62.5, parse_duration("0:01:02.500000"))
         self.assertEqual(3725.0, parse_duration("1:02:05"))
         self.assertEqual(12.0, parse_duration("12.0"))
+        self.assertAlmostEqual(127.911, parse_duration(127911))
+        self.assertAlmostEqual(2.916, parse_duration(2916))
+        self.assertIsNone(parse_duration(0))
+        self.assertIsNone(parse_duration(True))
         self.assertIsNone(parse_duration("0:00:00.00000"))
         self.assertIsNone(parse_duration(None))
         self.assertIsNone(parse_duration("n/a"))
@@ -449,6 +453,15 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual("too_long", self.store.get("v1", {MAMA})["status"])
         self.assertEqual([], immich.downloaded)
         self.assertEqual([], transcriber.pieces)
+
+    def test_immich_v3_millisecond_durations_are_parsed_as_seconds(self):
+        immich = FakeVideoImmich({1: [video("short-ms", duration=19669), video("long-ms", duration=700_000)]})
+        self.assertEqual(2, self.worker(immich, batch_size=2).run_batch())
+        self.assertEqual("done", self.store.get("short-ms", {MAMA})["status"])
+        long_item = self.store.get("long-ms", {MAMA})
+        self.assertEqual("too_long", long_item["status"])
+        self.assertEqual(700.0, long_item["duration_sec"])
+        self.assertEqual(["short-ms"], immich.downloaded)
 
     def test_broken_video_is_skipped_after_max_attempts(self):
         w = self.worker(FakeVideoImmich({1: [video("broken-1"), video("v2")]}), batch_size=1)
