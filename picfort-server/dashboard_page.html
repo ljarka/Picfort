@@ -213,19 +213,20 @@
     if (!v.configured) return card("Video AI", "", `<p class="muted">Off. Set VIDEO_AI_TRANSCRIBE_MODEL (e.g. gemma4:e4b) and OLLAMA_URL to transcribe videos (ADR 0022).</p>` +
       (v.analyzed ? rows([["Analyzed", num(v.analyzed)]]) : ""));
     if (v.problem) return card("Video AI", "warn", rows([["Problem", esc(v.problem)]]));
+    const pct = v.coverage != null ? (v.coverage * 100).toFixed(v.coverage < 0.1 ? 1 : 0) + "%" : null;
     const hours = v.active_hours ? `${hour(v.active_hours[0])}–${hour(v.active_hours[1])}` : "always";
     return card("Video AI", v.last_error ? "warn" : "ok", rows([
       ["Speech model", esc(v.transcribe_model)],
       ["Descriptions", v.describe_model ? esc(v.describe_model) : "off"],
       ["Status", v.running ? "analyzing now" : `idle · runs ${hours}, ${v.batch_size} every ${v.interval_minutes} min`],
-      ["Analyzed", num(v.analyzed) + ` <span class="muted">· ${num(v.with_speech)} with speech, ${num(v.no_audio)} silent, ${num(v.too_long)} too long</span>`],
+      ["Analyzed", num(v.analyzed) + (pct ? ` <span class="muted">(${pct} of ${num(v.videos)})</span>` : "") + ` <span class="muted">· ${num(v.with_speech)} with speech, ${num(v.no_audio)} silent, ${num(v.too_long)} too long</span>`],
       ["Last analyzed", ago(v.last_analyzed_at)],
       ["Described", num(v.described) + (v.write_immich_description ? ` <span class="muted">· ${num(v.written_to_immich)} written to Immich</span>` : "")],
       ["Face matching", v.face_matching ? `on · ${esc(v.face_model)} · ${num(v.face_references)} face references` : "off"],
       ["Faces", num(v.with_face) + ` <span class="muted">· ${num(v.with_people)} with people tagged</span>`],
       ["Failed", `${num(v.failed_skipped)} skipped` + (v.failed_retrying ? ` · ${num(v.failed_retrying)} retrying` : "")],
       v.last_error && ["Last error", esc(v.last_error)],
-    ]));
+    ]) + (v.coverage != null ? `<div class="bar"><div style="width:${Math.min(100, v.coverage * 100).toFixed(1)}%"></div></div>` : ""));
   }
 
   // T-104: whose libraries the photo AI covers. Each member's coverage is of their own library.

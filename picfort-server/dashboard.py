@@ -245,7 +245,7 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
         body["coverage"] = round(min(1.0, body.get("analyzed", 0) / total_images), 4) if total_images else None
         return body
 
-    def video_ai_section() -> dict | None:
+    def video_ai_section(library: dict | None) -> dict | None:
         """Video transcription (local speech model in Ollama) and descriptions (ADR 0022, T-122)."""
         if video_ai is None:
             return None
@@ -271,6 +271,17 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             body.update(video_ai.dashboard_stats())
         except Exception as e:
             body["stats_error"] = str(e)
+        video_counts = [(library or {}).get("videos")]
+        if photo_ai is not None:
+            try:
+                for m in photo_ai.library_keys():
+                    stats = member_library_stats(m)
+                    video_counts.append(stats.get("videos") if stats else None)
+            except Exception:
+                video_counts.append(None)
+        total_videos = sum(video_counts) if all(v is not None for v in video_counts) else None
+        body["videos"] = total_videos
+        body["coverage"] = round(min(1.0, body.get("analyzed", 0) / total_videos), 4) if total_videos else None
         return body
 
     member_stats: dict[str, _Cached] = {}
@@ -281,7 +292,7 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
         with member_stats_lock:
             member_stats.pop(user_id, None)
 
-    def member_images(row: dict) -> int | None:
+    def member_library_stats(row: dict) -> dict | None:
         """A member's own library size, through their own key (cached like Immich's)."""
         factory = getattr(photo_ai_worker, "client_factory", None)
         if factory is None:
@@ -292,7 +303,10 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
                 cached = _Cached(lambda key=row["api_key"]: factory(key).asset_statistics(), SLOW_TTL, clock)
                 cached.key = row["api_key"]
                 member_stats[row["user_id"]] = cached
-        stats = cached()
+        return cached()
+
+    def member_images(row: dict) -> int | None:
+        stats = member_library_stats(row)
         return stats.get("images") if stats else None
 
     def libraries_section(server_library: dict | None) -> list[dict]:
@@ -362,7 +376,7 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             "immich": immich_info,
             "frame": frame_section(),
             "photo_ai": photo_ai_section(immich_info["library"]),
-            "video_ai": video_ai_section(),
+            "video_ai": video_ai_section(immich_info["library"]),
             "stores": {name: store.summary() for name, store in stores.items()},
             "backups": backups_in(data_dir),
             "crashes": crashes_section(),

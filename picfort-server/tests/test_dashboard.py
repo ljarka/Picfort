@@ -11,6 +11,7 @@ from dashboard import RECENT_LOGS, RecentLogHandler
 from events import EventStore
 from photo_ai import PhotoAiConfig, PhotoAiStore, PhotoAiWorker
 from slideshow import Picker, SettingsStore, Slideshow
+from video_ai import VideoAiConfig, VideoAiStore, VideoAiWorker
 
 
 class DashboardImmich(FakeImmich):
@@ -45,7 +46,7 @@ class DashboardTest(unittest.TestCase):
         )
         self.worker.last_error = "Ollama timeout"
 
-    def client(self, api_key="s3cret"):
+    def client(self, api_key="s3cret", video_ai=None, video_ai_worker=None):
         cfg = frame.Config(immich_url="http://immich", immich_api_key="k",
                            preview_path=os.path.join(self.dir, "p.png"))
         controller = FrameController(cfg, min_interval=0, display=lambda _: None, prepare=lambda a: a)
@@ -53,7 +54,9 @@ class DashboardTest(unittest.TestCase):
         slideshow = Slideshow(SettingsStore(os.path.join(self.dir, "s.json")), self.picker,
                               controller.try_show)
         app = create_app(controller, slideshow, self.immich, api_key=api_key, events=self.events,
-                         photo_ai=self.ai, photo_ai_worker=self.worker, clock=Clock(), data_dir=self.dir)
+                         photo_ai=self.ai, photo_ai_worker=self.worker,
+                         video_ai=video_ai, video_ai_worker=video_ai_worker,
+                         clock=Clock(), data_dir=self.dir)
         return app.test_client()
 
     def test_page_is_open_but_data_needs_the_key(self):
@@ -162,6 +165,26 @@ class DashboardTest(unittest.TestCase):
         self.worker.client_factory = lambda key: MemberImmich()
         d = self.client(api_key="").get("/dashboard/data").get_json()
         self.assertEqual(0.4, d["photo_ai"]["coverage"])
+
+    def test_video_ai_coverage_sums_all_libraries(self):
+        # Server library has 10 videos (DashboardImmich); member library has 40 videos -> 50 total.
+        video_store = VideoAiStore(os.path.join(self.dir, "video_ai.db"))
+        for i in range(5):
+            video_store.save(f"v{i}", "u-member", "done", transcript="ok", duration_sec=5.0)
+        video_worker = VideoAiWorker(
+            VideoAiConfig(transcribe_model="gemma4:e4b", ollama_url="http://ollama"),
+            video_store, self.immich, transcriber=None,
+        )
+        self.ai.set_library_key("u-member", "Monika", "member-key")
+
+        class MemberImmich:
+            def asset_statistics(self):
+                return {"images": 300, "videos": 40, "total": 340}
+
+        self.worker.client_factory = lambda key: MemberImmich()
+        d = self.client(api_key="", video_ai=video_store, video_ai_worker=video_worker).get("/dashboard/data").get_json()
+        self.assertEqual(50, d["video_ai"]["videos"])
+        self.assertEqual(0.1, d["video_ai"]["coverage"])
 
 
 if __name__ == "__main__":
