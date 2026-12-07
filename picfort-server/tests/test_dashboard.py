@@ -148,6 +148,21 @@ class DashboardTest(unittest.TestCase):
         self.client(api_key="")
         self.assertEqual(1, logging.getLogger().handlers.count(RECENT_LOGS))
 
+    def test_coverage_sums_all_analyzed_libraries(self):
+        # Server library has 200 images (3 analyzed in setUp); member library has 300 images (197 analyzed).
+        # Total is 200 / (200 + 300) = 0.4, not 200 / 200 = 1.0.
+        self.ai.set_library_key("u-member", "Monika", "member-key")
+        for i in range(197):
+            self.ai.save(f"m{i}", "m", {"category": "photo", "quality": 4}, owner_id="u-member")
+
+        class MemberImmich:
+            def asset_statistics(self):
+                return {"images": 300, "videos": 0, "total": 300}
+
+        self.worker.client_factory = lambda key: MemberImmich()
+        d = self.client(api_key="").get("/dashboard/data").get_json()
+        self.assertEqual(0.4, d["photo_ai"]["coverage"])
+
 
 if __name__ == "__main__":
     unittest.main()

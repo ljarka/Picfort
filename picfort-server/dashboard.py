@@ -230,13 +230,19 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             body.update(photo_ai.dashboard_stats())
         except Exception as e:
             body["stats_error"] = str(e)
-        images = (library or {}).get("images")
-        body["coverage"] = round(body.get("analyzed", 0) / images, 4) if images else None
         # Whose libraries are analyzed (T-104): names and counts only, never keys.
         try:
             body["libraries"] = libraries_section(library)
         except Exception as e:
             body["libraries_error"] = str(e)
+        libs = body.get("libraries")
+        if libs:
+            total_images = (
+                sum(lib["images"] for lib in libs) if all(lib.get("images") is not None for lib in libs) else None
+            )
+        else:
+            total_images = (library or {}).get("images")
+        body["coverage"] = round(min(1.0, body.get("analyzed", 0) / total_images), 4) if total_images else None
         return body
 
     def video_ai_section() -> dict | None:
