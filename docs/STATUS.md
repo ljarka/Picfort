@@ -297,7 +297,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-142](tasks/T-142-corrupted-files-in-cleanup.md) | Corrupted unreadable videos & photos in Clean up (Low quality + `ai/cleanup/low-quality` tag, v4→v5 backfill) + Trash empty-slots fix (`timeline/buckets?isTrashed=true`) | `done` |
 | [T-143](tasks/T-143-locked-folder.md) | Immich Locked Folder tile in Albums (PIN unlock/lock, `visibility=locked`) & open/closed padlock toggle in full-screen viewer | `done` |
 | [T-144](tasks/T-144-share-and-lock-from-timeline.md) | Share in the full-screen viewer (incl. Search) & "Lock" in the timeline selection sheet — moves to Locked Folder and deletes phone copies (like Clean up) | `done` |
-| [T-146](tasks/T-146-wall-post-card-comments.md) | Family Wall: one feed of light post cards (React/Comment pills, last 2 comments), flat comments in a full-screen window, comment notifications | `in-progress` |
+| [T-146](tasks/T-146-wall-post-card-comments.md) | Family Wall: one feed of light post cards (React/Comment pills, last 2 comments), flat comments in a full-screen window, comment notifications | `done` |
 | [T-147](tasks/T-147-wall-links-memes-reels.md) | Family Wall: link previews (server unfurl, SSRF-safe), GIF memes (keyboard stickers), reels as link cards opening the app | `ready` |
 
 ---

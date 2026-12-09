@@ -1,6 +1,6 @@
 # T-146 — Family Wall: new post card with comments
 
-**Status:** in-progress  
+**Status:** done (01946e4)  
 **Component:** server (`picfort-server/wall.py`, `app.py`) + app (`:feature:wall`)  
 **Origin:** The owner finds the current wall cards of little use, and they go unused: you can
 only react with an emoji. The family wants to talk under a post. Visual reference:
