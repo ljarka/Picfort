@@ -11,7 +11,7 @@
 <!-- T-072: the Picfort frame in a browser. Shows what the frame shows, in full colour. -->
 <style>
   :root { color-scheme: dark; }
-  html, body { margin: 0; height: 100%; background: #000; color: #eee; overflow: hidden;
+  html, body { margin: 0; height: 100%; height: 100dvh; background: #000; color: #eee; overflow: hidden;
     font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   body.idle { cursor: none; }
   .photo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover;
@@ -44,6 +44,7 @@
 <div id="offline">Offline · showing the last photo</div>
 <div id="bar">
   <button class="primary" id="full" type="button">Full screen</button>
+  <button id="fit" type="button">Fit</button>
   <button id="forget" type="button">Forget key</button>
 </div>
 <div id="login">
@@ -57,20 +58,29 @@
 </div>
 <script>
 (() => {
-  const STORE = "picfortFrameKey", POLL_MS = 15000, OFFLINE_AFTER = 4;
+  const STORE = "picfortFrameKey", FIT_STORE = "picfortFrameFit";
+  const POLL_MS = 15000, FETCH_TIMEOUT_MS = 20000, OFFLINE_AFTER = 4, AUTO_CONTAIN_RATIO = 1.35;
   const $ = (id) => document.getElementById(id);
   const layers = [$("a"), $("b")];
-  let front = 0, key = read(), shownVersion = null, shownSize = "", failures = 0, timer = null, busy = false;
+  const clearTimers = [null, null];
+  let front = 0, key = read(STORE), fitPref = read(FIT_STORE);
+  let shownVersion = null, shownSize = "", shownFit = null, failures = 0, timer = null, busy = false, pendingPoll = false;
 
-  function read() { try { return localStorage.getItem(STORE) || ""; } catch (e) { return ""; } }
-  function write(v) { try { v ? localStorage.setItem(STORE, v) : localStorage.removeItem(STORE); } catch (e) {} }
+  function read(name) { try { return localStorage.getItem(name) || ""; } catch (e) { return ""; } }
+  function write(name, v) { try { v ? localStorage.setItem(name, v) : localStorage.removeItem(name); } catch (e) {} }
 
   class KeyError extends Error {}
   async function api(path) {
-    const r = await fetch(path, { headers: { "X-Picfort-Key": key }, cache: "no-store" });
-    if (r.status === 401) throw new KeyError("Wrong key");
-    if (r.status === 429) throw new KeyError("Too many wrong keys. Try again in a few minutes.");
-    return r;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const r = await fetch(path, { headers: { "X-Picfort-Key": key }, cache: "no-store", signal: controller.signal });
+      if (r.status === 401) throw new KeyError("Wrong key");
+      if (r.status === 429) throw new KeyError("Too many wrong keys. Try again in a few minutes.");
+      return r;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   function askForKey(message) {
@@ -86,26 +96,79 @@
     return [Math.round(innerWidth * dpr), Math.round(innerHeight * dpr)];
   }
 
+  function shouldContain(serverFit, imgW, imgH) {
+    if (fitPref === "contain") return true;
+    if (fitPref === "cover") return false;
+    if (serverFit === "contain") return true;
+    if (imgW > 0 && imgH > 0 && innerWidth > 0 && innerHeight > 0) {
+      const imgRatio = imgW / imgH, scrRatio = innerWidth / innerHeight;
+      if (Math.max(imgRatio / scrRatio, scrRatio / imgRatio) > AUTO_CONTAIN_RATIO) return true;
+    }
+    return false;
+  }
+
+  function applyCurrentFit() {
+    const cur = layers[front];
+    if (cur.naturalWidth > 0) {
+      cur.classList.toggle("contain", shouldContain(shownFit, cur.naturalWidth, cur.naturalHeight));
+    }
+    $("fit").textContent = cur.classList.contains("contain") ? "Fill" : "Fit";
+  }
+
+  function isCurrentBroken() {
+    const cur = layers[front];
+    return !cur.getAttribute("src") || (cur.complete && cur.naturalWidth === 0);
+  }
+
   async function showPhoto(version, fit) {
     const [w, h] = screenSize();
     const r = await api(`/frame/photo?w=${w}&h=${h}&v=${version}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const url = URL.createObjectURL(await r.blob());
-    const next = layers[1 - front], old = layers[front];
-    next.classList.toggle("contain", fit === "contain");
+    const nextIdx = 1 - front, oldIdx = front;
+    const next = layers[nextIdx], old = layers[oldIdx];
+    clearTimeout(clearTimers[nextIdx]);
+    clearTimers[nextIdx] = null;
+    if (next.src && next.src.startsWith("blob:")) URL.revokeObjectURL(next.src);
     next.src = url;
-    try { await next.decode(); } catch (e) {}
+    try {
+      await next.decode();
+    } catch (e) {
+      if (next.naturalWidth === 0) {
+        URL.revokeObjectURL(url);
+        next.removeAttribute("src");
+        throw e;
+      }
+    }
+    if (next.naturalWidth === 0) {
+      URL.revokeObjectURL(url);
+      next.removeAttribute("src");
+      throw new Error("Empty image");
+    }
+    next.classList.toggle("contain", shouldContain(fit, next.naturalWidth, next.naturalHeight));
     next.classList.add("on");
     old.classList.remove("on");
-    setTimeout(() => { if (old.src.startsWith("blob:")) URL.revokeObjectURL(old.src); old.removeAttribute("src"); }, 2000);
-    front = 1 - front;
+    const oldUrl = old.src;
+    clearTimeout(clearTimers[oldIdx]);
+    clearTimers[oldIdx] = setTimeout(() => {
+      clearTimers[oldIdx] = null;
+      if (oldIdx !== front && old.src === oldUrl) {
+        if (oldUrl && oldUrl.startsWith("blob:")) URL.revokeObjectURL(oldUrl);
+        old.removeAttribute("src");
+      }
+    }, 2000);
+    front = nextIdx;
     shownVersion = version;
     shownSize = `${w}x${h}`;
+    shownFit = fit;
+    applyCurrentFit();
   }
 
   async function poll() {
-    if (busy) return;
+    if (busy) { pendingPoll = true; return; }
     busy = true;
+    pendingPoll = false;
+    let asked = false;
     try {
       const state = await (await api("/frame/state")).json();
       failures = 0;
@@ -114,33 +177,46 @@
         $("note").textContent = "Nothing on the frame yet";
       } else {
         const [w, h] = screenSize();
-        if (state.version !== shownVersion || `${w}x${h}` !== shownSize) await showPhoto(state.version, state.fit);
+        const needsReload = state.version !== shownVersion || state.fit !== shownFit
+          || `${w}x${h}` !== shownSize || isCurrentBroken();
+        if (needsReload) await showPhoto(state.version, state.fit);
         $("note").textContent = "";
       }
     } catch (e) {
-      if (e instanceof KeyError) { busy = false; askForKey(e.message); return; }
-      failures++;
-      if (failures >= OFFLINE_AFTER && shownVersion !== null) $("offline").style.display = "block";
-      if (shownVersion === null) $("note").textContent = "Can't reach the Picfort server. Trying again…";
+      if (e instanceof KeyError) { asked = true; askForKey(e.message); }
+      else {
+        failures++;
+        if (failures >= OFFLINE_AFTER && shownVersion !== null) $("offline").style.display = "block";
+        if (shownVersion === null) $("note").textContent = "Can't reach the Picfort server. Trying again…";
+      }
+    } finally {
+      busy = false;
+      clearTimeout(timer);
+      if (!asked) timer = setTimeout(poll, pendingPoll ? 100 : POLL_MS);
     }
-    busy = false;
-    clearTimeout(timer);
-    timer = setTimeout(poll, POLL_MS);
   }
 
   $("form").addEventListener("submit", (e) => {
     e.preventDefault();
     key = $("key").value.trim();
     if (!key) return;
-    write(key);
+    write(STORE, key);
     document.body.classList.remove("login");
     $("note").textContent = "Connecting…";
     shownVersion = null;
     poll();
   });
+  $("fit").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const cur = layers[front];
+    fitPref = cur.classList.contains("contain") ? "cover" : "contain";
+    write(FIT_STORE, fitPref);
+    applyCurrentFit();
+    wake();
+  });
   $("forget").addEventListener("click", (e) => {
     e.stopPropagation();
-    write("");
+    write(STORE, "");
     key = "";
     askForKey();
   });
@@ -182,7 +258,11 @@
   });
 
   let resizeTimer = null;
-  addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(poll, 800); });
+  addEventListener("resize", () => {
+    applyCurrentFit();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(poll, 800);
+  });
 
   keepAwake();
   wake();
