@@ -21,7 +21,8 @@ With PICFORT_API_KEY set, every call also needs `X-Picfort-Key: <key>`; without 
 Family Wall (see wall.py). Every call needs `Authorization: Bearer <Immich token>` (auth.py);
 the author is the Immich user of that token.
     GET    /wall?limit=20       -> posts, pinned first, then newest first
-    POST   /wall                -> 201 new post (multipart: text?, photo?)
+    POST   /wall                -> 201 new post (multipart: text?, photo? incl. GIF); the first URL
+                                   in the text gets a link preview (T-147)
     DELETE /wall/<id>           -> 204 (own posts only)
     PUT    /wall/<id>/pin       -> the post with pinned toggled (own posts only)
     GET    /wall/photo/<file>   -> the photo attached to a post
@@ -107,9 +108,10 @@ from video_ai import Transcriber, VideoAiConfig, VideoAiStore, VideoAiWorker, Vi
 from face_match import FaceMatcher, PersonFaceIndex
 from slideshow import INTERVALS, MODES, Picker, SettingsStore, Slideshow, SlideshowSettings
 from store import StoreError
+import wall_links
 from wall import DEFAULT_LIMIT, MAX_LIMIT, MAX_PHOTO_BYTES, WallError, WallStore
 
-PHOTO_MIME_TYPES = {"jpg": "image/jpeg", "png": "image/png", "heic": "image/heic"}
+PHOTO_MIME_TYPES = {"jpg": "image/jpeg", "png": "image/png", "heic": "image/heic", "gif": "image/gif"}
 UUID_RE = re.compile(r"^[0-9a-fA-F-]{36}$")
 # Ids per POST /photo-insights/delete-batch (T-109).
 DELETE_BATCH_MAX = 500
@@ -1406,7 +1408,8 @@ if __name__ == "__main__":
     )
     show_slideshow.start()
     family_wall = WallStore(os.environ.get("WALL_DB_PATH", "wall.db"),
-                            os.environ.get("WALL_PHOTOS_PATH", "wall_photos"))
+                            os.environ.get("WALL_PHOTOS_PATH", "wall_photos"),
+                            unfurl=wall_links.unfurl)
     shopping_store = ShoppingStore(
         os.environ.get("SHOPPING_DB_PATH", "shopping.db"),
         receipts_dir=os.environ.get("RECEIPTS_PATH", "receipts"),

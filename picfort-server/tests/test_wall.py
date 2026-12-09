@@ -92,7 +92,7 @@ class WallApiTest(unittest.TestCase):
         self.assertEqual(
             {"author_id": MAMA, "author": "Mama", "text": "Pierwsze pomidory!", "photo_url": None,
              "photo_width": None, "photo_height": None, "pinned": False, "created": "2026-11-10T12:01:00Z",
-             "reactions": [], "comment_count": 0, "comments_preview": []},
+             "reactions": [], "comment_count": 0, "comments_preview": [], "link": None},
             {k: v for k, v in post.items() if k != "id"},
         )
         self.assertEqual([post], self.client.get("/wall").get_json())
@@ -126,9 +126,9 @@ class WallApiTest(unittest.TestCase):
         r = self.post(photo=b"not an image", filename="x.jpg")
         self.assertEqual(415, r.status_code)
         self.assertEqual("error", r.get_json()["status"])
-        gif = BytesIO()
-        Image.new("RGB", (4, 4)).save(gif, "GIF")
-        self.assertEqual(415, self.post(photo=gif.getvalue(), filename="x.gif").status_code)
+        bmp = BytesIO()  # GIFs are fine since T-147; other formats still aren't
+        Image.new("RGB", (4, 4)).save(bmp, "BMP")
+        self.assertEqual(415, self.post(photo=bmp.getvalue(), filename="x.bmp").status_code)
         self.assertEqual([], os.listdir(self.photos))  # nothing left behind
         self.assertEqual([], self.client.get("/wall").get_json())
 

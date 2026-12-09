@@ -38,6 +38,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.coil.gif)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)

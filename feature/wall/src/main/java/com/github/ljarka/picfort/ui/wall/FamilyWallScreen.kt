@@ -8,11 +8,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.content.MediaType
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.content.hasMediaType
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +35,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +45,9 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -66,8 +76,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,9 +88,12 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -108,6 +123,9 @@ import com.github.ljarka.picfort.core.ui.component.SettingsAction
 import com.github.ljarka.picfort.core.ui.component.aboveFloatingTabBar
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val HERO_HEIGHT = 220.dp
 private val HERO_PORTRAIT_HEIGHT = 288.dp
@@ -204,10 +222,31 @@ fun FamilyWallContent(
         }
     }
     var composing by rememberSaveable { mutableStateOf(false) }
+    var showFramePhoto by rememberSaveable { mutableStateOf(false) }
     // Ids, so an open photo shows reactions as they change.
     var openPhotoId by remember { mutableStateOf<Int?>(null) }
     val openPhoto = openPhotoId?.let { id -> state.posts.firstOrNull { it.id == id } }
     var confirmDelete by remember { mutableStateOf<WallPost?>(null) }
+
+    val framePhotoUrl = state.framePhotoUrl
+    if (showFramePhoto && framePhotoUrl != null) {
+        FramePhotoViewer(
+            photoUrl = state.frameFullPhotoUrl ?: framePhotoUrl,
+            onDismiss = { showFramePhoto = false },
+            onOpenMemories = onOpenMemories?.let { open ->
+                {
+                    showFramePhoto = false
+                    open()
+                }
+            },
+            onOpenFrame = onOpenFrame?.let { open ->
+                {
+                    showFramePhoto = false
+                    open()
+                }
+            },
+        )
+    }
 
     state.openPost?.let { post ->
         WallPostWindow(
@@ -324,8 +363,7 @@ fun FamilyWallContent(
                                 now = now,
                                 onOpenEvent = onOpenEvent,
                                 onOpenEvents = onOpenEvents,
-                                onOpenFrame = onOpenFrame,
-                                onOpenMemories = onOpenMemories,
+                                onFramePhotoClick = { showFramePhoto = true },
                                 onPhotoClick = { openPhotoId = it.id },
                                 onToggleReaction = onToggleReaction,
                                 onOpenComments = onOpenComments,
@@ -346,8 +384,7 @@ private fun WallFeed(
     now: Long,
     onOpenEvent: (Long) -> Unit,
     onOpenEvents: () -> Unit,
-    onOpenFrame: (() -> Unit)?,
-    onOpenMemories: (() -> Unit)?,
+    onFramePhotoClick: () -> Unit,
     onPhotoClick: (WallPost) -> Unit,
     onToggleReaction: (WallPost, String) -> Unit,
     onOpenComments: (WallPost) -> Unit,
@@ -377,8 +414,7 @@ private fun WallFeed(
                 FramePhotoCard(
                     photoUrl = framePhotoUrl,
                     backdropUrl = state.frameBackdropUrl,
-                    onClick = onOpenFrame,
-                    onMemories = onOpenMemories,
+                    onClick = onFramePhotoClick,
                 )
             }
         }
@@ -420,8 +456,8 @@ private fun WallFeed(
 }
 
 /**
- * Full-colour photo currently shown on `/frame` (T-091); tapping opens the Frame screen. The
- * "Memories" button in the top-right corner opens Immich memories (T-096).
+ * Full-colour photo currently shown on `/frame` (T-091); tapping opens it full-screen in full
+ * quality with actions for Memories and Frame settings.
  * Portrait photos are framed uncropped over an ambient blurred background so heads/edges aren't
  * cut off by the horizontal hero card.
  */
@@ -430,7 +466,6 @@ private fun FramePhotoCard(
     photoUrl: String,
     backdropUrl: String? = null,
     onClick: (() -> Unit)?,
-    onMemories: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -510,29 +545,16 @@ private fun FramePhotoCard(
                 .align(Alignment.BottomStart)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         )
-        if (onMemories != null) {
-            Surface(
-                onClick = onMemories,
-                shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.5f),
-                contentColor = Color.White,
-                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-            ) {
-                Text(
-                    "Memories",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ComposeSheet(onDismiss: () -> Unit, onSend: (String, Uri?) -> Unit) {
     val context = LocalContext.current
-    var text by rememberSaveable { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val textState = rememberTextFieldState()
+    val text = textState.text.toString()
     var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingCamera by rememberSaveable { mutableStateOf<Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -556,17 +578,30 @@ private fun ComposeSheet(onDismiss: () -> Unit, onSend: (String, Uri?) -> Unit) 
             Text("New post", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
+                state = textState,
                 placeholder = { Text("Write something to the family…") },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
+                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // A GIF or sticker from the keyboard (Gboard) becomes the post's picture: memes (T-147).
+                    .contentReceiver { content ->
+                        if (!content.hasMediaType(MediaType.Image)) return@contentReceiver content
+                        content.consume { item ->
+                            val uri = item.uri ?: return@consume false
+                            scope.launch { keepKeyboardImage(context, uri)?.let { photo = it } }
+                            true
+                        }
+                    },
             )
+            firstUrl(text)?.let { url ->
+                Spacer(Modifier.height(8.dp))
+                PendingLinkChip(url, onRemove = { textState.setTextAndPlaceCursorAtEnd(withoutUrl(text, url)) })
+            }
             photo?.let { uri ->
                 Spacer(Modifier.height(12.dp))
                 Box {
                     AsyncImage(
-                        model = uri,
+                        model = wallImage(uri.toString()),
                         contentDescription = "Attached photo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -610,13 +645,181 @@ private fun ComposeSheet(onDismiss: () -> Unit, onSend: (String, Uri?) -> Unit) 
     }
 }
 
+/** The link that will get a preview, before posting: just its domain; the server fetches the rest (T-147). */
+@Composable
+private fun PendingLinkChip(url: String, onRemove: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 12.dp),
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(
+                linkDomain(url),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "Preview appears after posting",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Default.Close, contentDescription = "Remove link")
+        }
+    }
+}
+
+/**
+ * Copies an image the keyboard sent (its permission lasts only a moment) into `cache/wall/`;
+ * null when it can't be read.
+ */
+private suspend fun keepKeyboardImage(context: android.content.Context, uri: Uri): Uri? = withContext(Dispatchers.IO) {
+    runCatching {
+        val dir = File(context.cacheDir, "wall").apply { mkdirs() }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readUpTo(KEYBOARD_IMAGE_MAX_BYTES + 1) }
+        if (bytes == null || bytes.isEmpty() || bytes.size > KEYBOARD_IMAGE_MAX_BYTES) return@runCatching null
+        val file = File(dir, "${UUID.randomUUID()}.${if (isGif(bytes)) "gif" else "img"}")
+        file.writeBytes(bytes)
+        Uri.fromFile(file)
+    }.getOrNull()
+}
+
+private const val KEYBOARD_IMAGE_MAX_BYTES = 10 * 1024 * 1024
+
+@Composable
+private fun FramePhotoViewer(
+    photoUrl: String,
+    onDismiss: () -> Unit,
+    onOpenMemories: (() -> Unit)?,
+    onOpenFrame: (() -> Unit)?,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        FramePhotoViewerContent(
+            photoUrl = photoUrl,
+            onDismiss = onDismiss,
+            onOpenMemories = onOpenMemories,
+            onOpenFrame = onOpenFrame,
+        )
+    }
+}
+
+@Composable
+internal fun FramePhotoViewerContent(
+    photoUrl: String,
+    onDismiss: () -> Unit = {},
+    onOpenMemories: (() -> Unit)? = null,
+    onOpenFrame: (() -> Unit)? = null,
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                        scale = nextScale
+                        offset = if (nextScale > 1f) offset + pan else Offset.Zero
+                    }
+                }
+                .clickable { if (scale <= 1f) onDismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = "On the frame",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+            }
+            if (onOpenMemories != null || onOpenFrame != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)),
+                            ),
+                        )
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                ) {
+                    if (onOpenMemories != null) {
+                        ViewerActionPill(
+                            icon = ImageVector.vectorResource(R.drawable.ic_image),
+                            label = "Memories",
+                            onClick = onOpenMemories,
+                        )
+                    }
+                    if (onOpenFrame != null) {
+                        ViewerActionPill(
+                            icon = ImageVector.vectorResource(R.drawable.ic_photo_frame),
+                            label = "Frame settings",
+                            onClick = onOpenFrame,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewerActionPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = Color.Black.copy(alpha = 0.55f),
+        contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
 @Composable
 private fun PhotoViewer(post: WallPost, myId: String, onToggleReaction: (String) -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.clickable(onClick = onDismiss)) {
                 AsyncImage(
-                    model = post.photoUrl,
+                    model = wallImage(post.photoUrl),
                     contentDescription = post.text,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),

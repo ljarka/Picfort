@@ -1,6 +1,6 @@
 # T-147 — Family Wall: links, memes (GIFs) and reels
 
-**Status:** ready (after T-146)  
+**Status:** in-progress (code ready, awaiting commit)  
 **Component:** server (`picfort-server/wall.py`) + app (`:feature:wall`)  
 **Origin:** The owner wants richer posts than text plus one photo: links, memes, and Instagram
 reels (2026-12-09). It builds on the new card from T-146.
@@ -52,12 +52,24 @@ reels (2026-12-09). It builds on the new card from T-146.
 - Animation runs only while the card is on screen, which comes for free with the LazyColumn.
   When "Remove animations" is on in the system, show the first frame.
 
+## As built (2026-12-09)
+
+- Server: `wall_links.py` reuses the SSRF-safe fetcher of T-041/T-108 (`wishlist_preview`):
+  public addresses only, re-checked on every redirect (≤3), 4 s per request, 1 MB HTML, 5 MB image.
+  The preview image is re-encoded to a JPEG of ≤1200 px (`link_image`, served by `/wall/photo/`).
+  Instagram's login wall ("Instagram", "Log in") is ignored, so the card says "Reel on Instagram
+  by @handle". `wall.db` v4 adds the `link_*` columns. Same remaining risk as T-108: DNS could
+  answer differently between the check and the fetch.
+- Meta/TikTok pages are asked with the `facebookexternalhit` user agent, others with a mobile one.
+- App: ✕ on the pending link removes the URL from the text. GIFs are recognised by their header,
+  not the MIME type (keyboard content is copied to `cache/wall/` at once, its permission is short).
+
 ## Acceptance criteria
 
-- [ ] Server: pytest for the unfurl with local HTML fixtures (OG, title only, no preview,
+- [x] Server: pytest for the unfurl with local HTML fixtures (OG, title only, no preview,
   Instagram login wall), SSRF (127.0.0.1, 10.x, 169.254.x, a redirect to a private IP),
   timeout, and a GIF stored unchanged.
-- [ ] App: unit test for picking the first URL and for `link_kind` → layout. Paparazzi for the
+- [x] App: unit test for picking the first URL and for `link_kind` → layout. Paparazzi for the
   link card (page, video, no image), a GIF post, and a dark-mode card.
-- [ ] Maestro (test server): post with a link → card with the domain visible.
-- [ ] DoD as in AGENTS.md, including `lintDebug`. `feature/wall/AGENTS.md` and `API.md` updated.
+- [x] Maestro (test server): post with a link → card with the domain visible.
+- [x] DoD as in AGENTS.md, including `lintDebug`. `feature/wall/AGENTS.md` and `API.md` updated.

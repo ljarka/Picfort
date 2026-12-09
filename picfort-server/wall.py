@@ -8,6 +8,9 @@ reset) so the author's phone can notify about it once (`first_reactions`).
 
 Comments (T-146): flat, anyone comments on any post; the comment's author or the post's author
 deletes it. `new_comments` feeds the author's phone notifications (comments by others).
+
+Links (T-147): the first URL of a new post's text is previewed once by `unfurl` (`wall_links`),
+its image stored next to the photos as `link_image`. GIFs are stored unchanged (memes).
 """
 
 import os
@@ -54,7 +57,7 @@ WallError = StoreError
 
 
 class WallStore(SqliteStore):
-    SCHEMA_VERSION = 3
+    SCHEMA_VERSION = 4
     NAME = "wall"
     SCHEMA = """
     CREATE TABLE posts (
@@ -69,7 +72,12 @@ class WallStore(SqliteStore):
       created      TEXT    NOT NULL,
       first_reaction_at    TEXT,
       first_reaction_by    TEXT,
-      first_reaction_emoji TEXT
+      first_reaction_emoji TEXT,
+      link_url   TEXT,
+      link_title TEXT,
+      link_site  TEXT,
+      link_kind  TEXT,
+      link_image TEXT
     );
     """ + REACTIONS_TABLE + ";" + COMMENTS_TABLE + ";" + COMMENTS_INDEX + ";"
     MIGRATIONS = {
@@ -80,10 +88,14 @@ class WallStore(SqliteStore):
             REACTIONS_TABLE,
         ],
         2: [COMMENTS_TABLE, COMMENTS_INDEX],
+        3: [f"ALTER TABLE posts ADD COLUMN {c} TEXT" for c in
+            ("link_url", "link_title", "link_site", "link_kind", "link_image")],
     }
 
-    def __init__(self, db_path: str, photo_dir: str, clock=utc_now):
+    def __init__(self, db_path: str, photo_dir: str, clock=utc_now, unfurl=None):
         self.photo_dir = photo_dir
+        # text -> {"url", "title", "site", "kind", "image": (jpeg, w, h) | None} or None (T-147).
+        self.unfurl = unfurl
         os.makedirs(photo_dir, exist_ok=True)
         super().__init__(db_path, clock=clock)
 
@@ -188,35 +200,51 @@ class WallStore(SqliteStore):
         filename = width = height = None
         if photo:
             ext, width, height = self._inspect_photo(photo)
-            filename = f"{uuid.uuid4().hex}.{ext}"
-            with open(os.path.join(self.photo_dir, filename), "wb") as f:
-                f.write(photo)
+        link = self.unfurl(text) if self.unfurl and text else None
+        written = []
         try:
+            if photo:
+                filename = self._write(photo, ext)
+                written.append(filename)
+            link_image = None
+            if link and link.get("image"):
+                link_image = self._write(link["image"][0], "jpg")
+                written.append(link_image)
             with closing(self.connect()) as conn, conn:
                 cur = conn.execute(
-                    "INSERT INTO posts (author_id, author, text, photo, photo_width, photo_height, created)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (author_id, author, text, filename, width, height, self.clock()),
+                    "INSERT INTO posts (author_id, author, text, photo, photo_width, photo_height, created,"
+                    " link_url, link_title, link_site, link_kind, link_image)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (author_id, author, text, filename, width, height, self.clock(),
+                     link and link["url"], link and link.get("title"), link and link.get("site"),
+                     link and link.get("kind"), link_image),
                 )
                 post_id = cur.lastrowid
         except Exception:
-            if filename:
-                os.remove(os.path.join(self.photo_dir, filename))
+            for name in written:
+                os.remove(os.path.join(self.photo_dir, name))
             raise
         return self.get(post_id)
 
+    def _write(self, data: bytes, ext: str) -> str:
+        name = f"{uuid.uuid4().hex}.{ext}"
+        with open(os.path.join(self.photo_dir, name), "wb") as f:
+            f.write(data)
+        return name
+
     def delete(self, post_id: int) -> bool:
         with closing(self.connect()) as conn, conn:
-            row = conn.execute("SELECT photo FROM posts WHERE id = ?", (post_id,)).fetchone()
+            row = conn.execute("SELECT photo, link_image FROM posts WHERE id = ?", (post_id,)).fetchone()
             if row is None:
                 return False
             conn.execute("DELETE FROM comments WHERE post_id = ?", (post_id,))
             conn.execute("DELETE FROM posts WHERE id = ?", (post_id,))
-        if row["photo"]:
-            try:
-                os.remove(os.path.join(self.photo_dir, row["photo"]))
-            except FileNotFoundError:
-                pass
+        for name in (row["photo"], row["link_image"]):
+            if name:
+                try:
+                    os.remove(os.path.join(self.photo_dir, name))
+                except FileNotFoundError:
+                    pass
         return True
 
     def react(self, post_id: int, user_id: str, user_name: str, emoji) -> dict | None:
@@ -351,7 +379,7 @@ class WallStore(SqliteStore):
 
     @staticmethod
     def _inspect_photo(data: bytes):
-        return inspect_photo(data, error_cls=WallError)
+        return inspect_photo(data, error_cls=WallError, allow_gif=True)
 
     @staticmethod
     def _json(row, reactions=(), comments=None) -> dict:
@@ -369,4 +397,11 @@ class WallStore(SqliteStore):
             "reactions": list(reactions),
             "comment_count": count,
             "comments_preview": preview,
+            "link": {
+                "url": row["link_url"],
+                "title": row["link_title"],
+                "site": row["link_site"],
+                "kind": row["link_kind"] or "page",
+                "image_url": PHOTO_URL_PREFIX + row["link_image"] if row["link_image"] else None,
+            } if row["link_url"] else None,
         }

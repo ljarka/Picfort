@@ -33,6 +33,28 @@ data class WallPostDto(
     val reactions: List<WallReactionDto> = emptyList(),
     @SerialName("comment_count") val commentCount: Int = 0,
     @SerialName("comments_preview") val commentsPreview: List<WallCommentDto> = emptyList(),
+    val link: WallLinkDto? = null,
+)
+
+/** The server's preview of the first link in a post (T-147). */
+@Serializable
+data class WallLinkDto(
+    val url: String,
+    val title: String? = null,
+    val site: String? = null,
+    val kind: String = "page",
+    @SerialName("image_url") val imageUrl: String? = null,
+)
+
+/** A link card on a post (T-147): [isVideo] for reels, TikToks and YouTube (opened in their app). */
+data class WallLink(
+    val url: String,
+    val title: String?,
+    /** Site name, or the domain when the page gave none. */
+    val site: String,
+    val isVideo: Boolean,
+    /** Absolute URL of the server's copy of the preview image, or null. */
+    val imageUrl: String?,
 )
 
 /** A comment under a post (T-146). */
@@ -87,11 +109,17 @@ data class FirstReactionDto(
 @Serializable
 private data class FirstReactionsDto(val items: List<FirstReactionDto> = emptyList())
 
-/** What the frame shows (T-091): [url] for the card, [backdropUrl] a tiny copy for the Wall's background (T-106). */
-data class FramePhoto(val url: String, val backdropUrl: String)
+/**
+ * What the frame shows (T-091): [url] for the card, [fullUrl] full quality for the viewer,
+ * [backdropUrl] a tiny copy for the Wall's background (T-106).
+ */
+data class FramePhoto(val url: String, val backdropUrl: String, val fullUrl: String = url)
 
 /** The server rounds sizes up to 128 px: plenty for a blurred background. */
 private const val BACKDROP_SIDE = 128
+
+/** The server caps `/frame/photo` at 4096 px and never enlarges smaller photos. */
+private const val FULL_PHOTO_SIDE = 4096
 
 @Serializable
 private data class FrameStateDto(val version: Int = 0, val shown: Boolean = false)
@@ -144,6 +172,8 @@ data class WallPost(
     val commentCount: Int = 0,
     /** The newest comments, oldest first: the last 2 from the feed, all once the post was opened. */
     val latestComments: List<WallComment> = emptyList(),
+    /** Preview of the first link in [text] (T-147), or null. */
+    val link: WallLink? = null,
 ) {
     /** Width / height, or null when unknown. */
     val aspectRatio: Float?
@@ -167,6 +197,15 @@ internal fun WallPostDto.toPost(base: HttpUrl) = WallPost(
     reactions = reactions.filter { it.userIds.isNotEmpty() }.map { WallReaction(it.emoji, it.userIds, it.names) },
     commentCount = commentCount,
     latestComments = commentsPreview.map { it.toComment() },
+    link = link?.let {
+        WallLink(
+            url = it.url,
+            title = it.title?.takeIf { t -> t.isNotBlank() },
+            site = it.site?.takeIf { t -> t.isNotBlank() } ?: linkDomain(it.url),
+            isVideo = it.kind == "video",
+            imageUrl = it.imageUrl?.let { u -> base.resolve(u)?.toString() },
+        )
+    },
 )
 
 /** [post] with [myId]'s [emoji] added or removed, for an instant answer before the server's. */
@@ -220,11 +259,15 @@ class WallApi @Inject constructor(
         return json.decodeFromString<List<WallPostDto>>(text).map { it.toPost(base) }
     }
 
-    suspend fun create(text: String?, photoJpeg: ByteArray?): WallPost {
+    /** [photo] is a JPEG, or a GIF sent as it is ([gif]) so it stays animated (T-147). */
+    suspend fun create(text: String?, photo: ByteArray?, gif: Boolean = false): WallPost {
         val base = base()
         val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
             text?.let { addFormDataPart("text", it) }
-            photoJpeg?.let { addFormDataPart("photo", "photo.jpg", it.toRequestBody("image/jpeg".toMediaType())) }
+            photo?.let {
+                val (name, type) = if (gif) "photo.gif" to "image/gif" else "photo.jpg" to "image/jpeg"
+                addFormDataPart("photo", name, it.toRequestBody(type.toMediaType()))
+            }
         }.build()
         val url = base.newBuilder().addPathSegment("wall").build()
         return json.decodeFromString<WallPostDto>(execute(Request.Builder().url(url).post(body).build())).toPost(base)
@@ -324,7 +367,11 @@ class WallApi @Inject constructor(
             .toString()
         // Square bounding box so both landscape and portrait frame photos stay sharp.
         // The backdrop is drawn blurred over the whole Wall: a tiny copy is enough (T-106).
-        return FramePhoto(url = sized(1080, 1080), backdropUrl = sized(BACKDROP_SIDE, BACKDROP_SIDE))
+        return FramePhoto(
+            url = sized(1080, 1080),
+            backdropUrl = sized(BACKDROP_SIDE, BACKDROP_SIDE),
+            fullUrl = sized(FULL_PHOTO_SIDE, FULL_PHOTO_SIDE),
+        )
     }
 
     private fun base(address: String = settings.frameUrl) = server.base(address)

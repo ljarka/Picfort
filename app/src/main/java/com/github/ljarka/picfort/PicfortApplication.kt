@@ -1,10 +1,13 @@
 package com.github.ljarka.picfort
 
 import android.app.Application
+import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.video.VideoFrameDecoder
 import com.github.ljarka.picfort.backup.BackupScheduler
@@ -63,6 +66,12 @@ class PicfortApplication :
                 .components {
                     add(LocalThumbnailFetcherFactory()) // phone photos/videos in the grid
                     add(VideoFrameDecoder.Factory()) // video frames before Android 10
+                    // Animated GIF memes on the Family Wall (T-147).
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        add(AnimatedImageDecoder.Factory())
+                    } else {
+                        add(GifDecoder.Factory())
+                    }
                     add(
                         OkHttpNetworkFetcherFactory(
                             callFactory = { okHttpClient },

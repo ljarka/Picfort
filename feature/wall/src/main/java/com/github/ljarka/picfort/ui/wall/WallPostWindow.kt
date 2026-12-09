@@ -141,14 +141,15 @@ internal fun WallPostDetail(
                     }
                     if (!post.text.isNullOrBlank()) {
                         Text(
-                            post.text,
+                            linkified(post.text),
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.padding(top = 12.dp),
                         )
                     }
+                    post.link?.let { WallLinkCard(it, Modifier.padding(top = 12.dp)) }
                     if (post.photoUrl != null) {
                         AsyncImage(
-                            model = post.photoUrl,
+                            model = wallImage(post.photoUrl),
                             contentDescription = post.text ?: "Photo by ${author.name}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier

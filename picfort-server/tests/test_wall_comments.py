@@ -109,7 +109,12 @@ class WallCommentsMigrationTest(unittest.TestCase):
         photos = os.path.join(self.dir, "photos")
         WallStore(db, photos, clock=Clock()).create(MAMA, "Mama", "old")
         with closing(sqlite3.connect(db)) as conn, conn:
-            conn.executescript("DROP TABLE comments; PRAGMA user_version = 2;")
+            conn.executescript(
+                "DROP TABLE comments;"
+                + "".join(f"ALTER TABLE posts DROP COLUMN {c};" for c in
+                          ("link_url", "link_title", "link_site", "link_kind", "link_image"))
+                + "PRAGMA user_version = 2;"
+            )
         store = WallStore(db, photos, clock=Clock())
         self.assertIsNone(store.migration_error)
         [post] = store.list()

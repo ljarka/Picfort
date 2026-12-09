@@ -1,0 +1,36 @@
+# Family Wall link previews (T-147): a post with a link gets a preview card from the server.
+# Test server only: posts "Link check https://example.com" and deletes it at the end.
+# Needs the test server to reach example.com (internet).
+appId: com.github.ljarka.picfort
+name: Wall links (T-147)
+tags:
+  - wall
+---
+- runScript:
+    file: scripts/test-data.js
+    env:
+      WALL_CLEAN: "Link check https://example.com"
+- runFlow: subflows/open-app.yaml
+- extendedWaitUntil:
+    visible: "Family Wall"
+    timeout: 20000
+- tapOn: "New post"
+- tapOn: "Write something to the family…"
+- inputText: "Link check https://example.com"
+# While writing: the domain, the preview comes after posting
+- extendedWaitUntil:
+    visible: "Preview appears after posting"
+    timeout: 5000
+- assertVisible: "example.com"
+- tapOn: "Post"
+# The server's preview: example.com's title
+- extendedWaitUntil:
+    visible: "Example Domain"
+    timeout: 20000
+# Clean up
+- tapOn: "Post options"
+- tapOn: "Delete"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "Example Domain"
+    timeout: 10000

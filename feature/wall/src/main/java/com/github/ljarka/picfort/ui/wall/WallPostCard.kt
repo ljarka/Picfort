@@ -97,7 +97,7 @@ internal fun WallPostCard(
             PostHeader(post, author, mine, now, onDelete = onDelete, onTogglePin = onTogglePin)
             if (!post.text.isNullOrBlank()) {
                 Text(
-                    post.text,
+                    linkified(post.text),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = CARD_TEXT_LINES,
                     overflow = TextOverflow.Ellipsis,
@@ -106,6 +106,9 @@ internal fun WallPostCard(
                         .clickable(enabled = sent, onClick = onOpenComments)
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
+            }
+            post.link?.let { link ->
+                WallLinkCard(link, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp))
             }
             if (post.photoUrl != null) {
                 Box(
@@ -118,7 +121,7 @@ internal fun WallPostCard(
                         .clickable(onClick = onPhotoClick),
                 ) {
                     AsyncImage(
-                        model = post.photoUrl,
+                        model = wallImage(post.photoUrl),
                         contentDescription = post.text ?: "Photo by ${author.name}",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

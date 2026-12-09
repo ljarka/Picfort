@@ -13,8 +13,11 @@ import com.github.ljarka.picfort.core.ui.avatar.UNKNOWN_MEMBER_COLOR
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.avatar.initials
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Singleton
 class WallRepository @Inject constructor(
@@ -30,9 +33,30 @@ class WallRepository @Inject constructor(
     /** Full-colour photo currently shown on the frame (`/frame/photo`), or null (T-091). */
     suspend fun framePhoto(): FramePhoto? = runCatching { api.framePhoto() }.getOrNull()
 
-    /** [photo] is compressed before upload (longest edge 1920 px, JPEG 85%). */
-    suspend fun create(text: String?, photo: Uri?): WallPost =
-        api.create(text?.trim()?.takeIf { it.isNotEmpty() }, photo?.let { compress(it) })
+    /**
+     * [photo] is compressed before upload (longest edge 1920 px, JPEG 85%), except a GIF, which
+     * goes as it is so the meme stays animated (T-147).
+     */
+    suspend fun create(text: String?, photo: Uri?): WallPost {
+        val gif = photo?.let { readGif(it) }
+        return api.create(
+            text?.trim()?.takeIf { it.isNotEmpty() },
+            gif ?: photo?.let { compress(it) },
+            gif = gif != null,
+        )
+    }
+
+    /** The file's bytes when [uri] is a GIF no larger than the server takes, else null. */
+    private suspend fun readGif(uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val header = resolver.openInputStream(uri)?.use { it.readUpTo(4) } ?: return@withContext null
+        if (!isGif(header)) return@withContext null
+        resolver.openInputStream(uri)?.use { input ->
+            val bytes = input.readUpTo(MAX_GIF_BYTES + 1)
+            if (bytes.size > MAX_GIF_BYTES) throw IOException("The GIF is larger than 10 MB")
+            bytes
+        }
+    }
 
     suspend fun delete(id: Int) = api.delete(id)
 
@@ -56,5 +80,6 @@ class WallRepository @Inject constructor(
     private companion object {
         const val MAX_EDGE = 1920
         const val JPEG_QUALITY = 85
+        const val MAX_GIF_BYTES = 10 * 1024 * 1024
     }
 }

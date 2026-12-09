@@ -147,7 +147,7 @@ class WallScreenshotTest {
         )
     }
 
-    /** The frame's current photo on top, with the "Memories" button (T-091, T-096). */
+    /** The frame's current photo on top (T-091); tapping opens it full-screen. */
     @Test
     fun wall_frame_photo() = snap {
         FamilyWallContent(
@@ -258,6 +258,18 @@ class WallScreenshotTest {
 
     @Test
     fun wall_frame_backdrop_dark() = backdrop(dark = true)
+
+    /** Full-screen frame photo viewer with Memories and Frame settings buttons. */
+    @Test
+    fun wall_frame_photo_viewer() = snap {
+        WithSunsetPhoto {
+            FramePhotoViewerContent(
+                photoUrl = "frame-photo-full",
+                onOpenMemories = {},
+                onOpenFrame = {},
+            )
+        }
+    }
 
     /** The reactions under an opened post (T-084): mine highlighted, counts, who reacted. */
     @Test
@@ -435,6 +447,51 @@ class WallScreenshotTest {
                     post = post,
                     author = members.first { it.id == post.authorId },
                     mine = post.authorId == "mama",
+                    myId = "mama",
+                    now = NOW,
+                    commentAuthor = { c -> members.first { it.id == c.authorId } },
+                    onPhotoClick = {},
+                    onToggleReaction = {},
+                    onOpenComments = {},
+                    onDelete = {},
+                    onTogglePin = {},
+                )
+            }
+        }
+    }
+
+    private fun link(kind: String, image: Boolean, title: String?, site: String) = WallLink(
+        url = "https://www.example.com/$kind",
+        title = title,
+        site = site,
+        isVideo = kind == "video",
+        imageUrl = if (image) "link-image" else null,
+    )
+
+    /** Link previews on cards (T-147): a page with its image, a reel, a link without a preview. */
+    @Test
+    fun wall_link_cards() = linkCards(dark = false)
+
+    @Test
+    fun wall_link_cards_dark() = linkCards(dark = true)
+
+    private fun linkCards(dark: Boolean) = snap(dark) {
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.padding(12.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            listOf(
+                wallPost(31, "babcia", 15, "Na niedzielę https://kuchnia.example.com/pierogi")
+                    .copy(link = link("page", true, "Pierogi ruskie jak u babci", "Kuchnia Babci")),
+                wallPost(32, "ola", 30, "Hahaha https://www.instagram.com/reel/Cx1/")
+                    .copy(link = link("video", true, "Reel on Instagram by @kot.filemon", "Instagram")),
+                wallPost(33, "tata", 60, "Rozkład: https://rozklad.example.com")
+                    .copy(link = link("page", false, null, "rozklad.example.com")),
+            ).forEach { post ->
+                WallPostCard(
+                    post = post,
+                    author = members.first { it.id == post.authorId },
+                    mine = false,
                     myId = "mama",
                     now = NOW,
                     commentAuthor = { c -> members.first { it.id == c.authorId } },

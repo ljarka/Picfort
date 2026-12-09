@@ -17,13 +17,18 @@ from store import StoreError
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 # Pillow format -> file extension. HEIF only opens when pillow-heif is installed.
 PHOTO_FORMATS = {"JPEG": "jpg", "PNG": "png", "HEIF": "heic"}
-PHOTO_NAME_RE = re.compile(r"^[0-9a-f]{32}\.(jpg|png|heic)$")
+PHOTO_NAME_RE = re.compile(r"^[0-9a-f]{32}\.(jpg|png|heic|gif)$")
+# Animated memes on the Family Wall (T-147): stored unchanged so they keep moving.
+GIF_FORMATS = {"GIF": "gif"}
 # EXIF orientations that rotate by 90°, so width and height swap when shown upright.
 ROTATED_ORIENTATIONS = {5, 6, 7, 8}
 
 
-def inspect_photo(data: bytes, error_cls=StoreError):
-    """Return (extension, upright width, upright height); raise error_cls for invalid or oversized photos."""
+def inspect_photo(data: bytes, error_cls=StoreError, allow_gif: bool = False):
+    """Return (extension, upright width, upright height); raise error_cls for invalid or oversized photos.
+    [allow_gif] also accepts GIFs (Family Wall memes, T-147)."""
+    formats = {**PHOTO_FORMATS, **GIF_FORMATS} if allow_gif else PHOTO_FORMATS
+    accepted = "JPEG, PNG, HEIC or GIF" if allow_gif else "JPEG, PNG or HEIC"
     if len(data) > MAX_PHOTO_BYTES:
         raise error_cls("The photo is larger than 10 MB", 413)
     try:
@@ -32,9 +37,9 @@ def inspect_photo(data: bytes, error_cls=StoreError):
             width, height = img.size
             orientation = img.getexif().get(0x0112)
     except (UnidentifiedImageError, OSError):
-        raise error_cls("The photo must be JPEG, PNG or HEIC", 415)
-    if fmt not in PHOTO_FORMATS:
-        raise error_cls("The photo must be JPEG, PNG or HEIC", 415)
+        raise error_cls(f"The photo must be {accepted}", 415)
+    if fmt not in formats:
+        raise error_cls(f"The photo must be {accepted}", 415)
     if orientation in ROTATED_ORIENTATIONS:
         width, height = height, width
-    return PHOTO_FORMATS[fmt], width, height
+    return formats[fmt], width, height

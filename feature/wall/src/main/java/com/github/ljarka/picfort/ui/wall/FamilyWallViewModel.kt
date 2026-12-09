@@ -42,6 +42,8 @@ data class FamilyWallUiState(
     val panel: TodayPanelState? = null,
     /** Current full-colour photo shown on `/frame` (T-091); null when none or unavailable. */
     val framePhotoUrl: String? = null,
+    /** Full-quality URL of the frame's current photo for the enlarged viewer. */
+    val frameFullPhotoUrl: String? = null,
     /** A tiny copy of the frame's photo, drawn blurred behind the whole Wall (T-106). */
     val frameBackdropUrl: String? = null,
     /** The post whose comments are open (T-146), or null. */
@@ -144,6 +146,7 @@ class FamilyWallViewModel @Inject constructor(
                     loadError = null,
                     panel = null,
                     framePhotoUrl = null,
+                    frameFullPhotoUrl = null,
                     frameBackdropUrl = null,
                 )
             }
@@ -203,7 +206,13 @@ class FamilyWallViewModel @Inject constructor(
 
     private suspend fun refreshFramePhoto() {
         val photo = repository.framePhoto()
-        _state.update { it.copy(framePhotoUrl = photo?.url, frameBackdropUrl = photo?.backdropUrl) }
+        _state.update {
+            it.copy(
+                framePhotoUrl = photo?.url,
+                frameFullPhotoUrl = photo?.fullUrl,
+                frameBackdropUrl = photo?.backdropUrl,
+            )
+        }
     }
 
     fun select(memberId: String?) {
