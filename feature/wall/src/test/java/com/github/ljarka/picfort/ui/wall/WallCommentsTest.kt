@@ -58,10 +58,10 @@ class WallCommentsTest {
     }
 
     @Test
-    fun `the card shows the last two and offers the rest`() {
+    fun `the card shows only the latest comment and offers the rest`() {
         val five = post.copy(commentCount = 5, latestComments = listOf(comment(4), comment(5)))
-        assertEquals(listOf(4, 5), five.previewComments().map { it.id })
-        assertEquals("View all 5 comments", moreCommentsText(five, shown = 2))
+        assertEquals(listOf(5), five.previewComments().map { it.id })
+        assertEquals("View all 5 comments", moreCommentsText(five, shown = 1))
         assertNull(moreCommentsText(post.withComments(listOf(comment(1))), shown = 1))
     }
 

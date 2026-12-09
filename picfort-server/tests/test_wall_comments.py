@@ -39,14 +39,14 @@ class WallCommentsApiTest(unittest.TestCase):
         [wall_post] = self.client.get("/wall").get_json()
         self.assertEqual((1, [c]), (wall_post["comment_count"], wall_post["comments_preview"]))
 
-    def test_preview_has_the_last_two_oldest_first(self):
+    def test_preview_has_only_the_latest_comment(self):
         post_id = self.post(text="x").get_json()["id"]
         other = self.post(text="y").get_json()["id"]
         for text in ("a", "b", "c"):
             self.comment(post_id, text)
         posts = {p["id"]: p for p in self.client.get("/wall").get_json()}
         self.assertEqual(3, posts[post_id]["comment_count"])
-        self.assertEqual(["b", "c"], [c["text"] for c in posts[post_id]["comments_preview"]])
+        self.assertEqual(["c"], [c["text"] for c in posts[post_id]["comments_preview"]])
         self.assertEqual((0, []), (posts[other]["comment_count"], posts[other]["comments_preview"]))
 
     def test_text_is_validated_and_post_must_exist(self):

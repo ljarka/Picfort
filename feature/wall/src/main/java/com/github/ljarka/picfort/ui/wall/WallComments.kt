@@ -30,4 +30,4 @@ internal fun WallPost.previewComments(count: Int = CARD_COMMENTS): List<WallComm
 internal fun moreCommentsText(post: WallPost, shown: Int): String? =
     if (post.commentCount > shown) "View all ${post.commentCount} comments" else null
 
-internal const val CARD_COMMENTS = 2
+internal const val CARD_COMMENTS = 1

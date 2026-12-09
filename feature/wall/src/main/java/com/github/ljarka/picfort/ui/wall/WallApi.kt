@@ -170,7 +170,7 @@ data class WallPost(
     val reactions: List<WallReaction> = emptyList(),
     /** All comments on the post (T-146); [latestComments] holds only the last few of them. */
     val commentCount: Int = 0,
-    /** The newest comments, oldest first: the last 2 from the feed, all once the post was opened. */
+    /** The newest comments, oldest first: the latest comment from the feed, all once the post was opened. */
     val latestComments: List<WallComment> = emptyList(),
     /** Preview of the first link in [text] (T-147), or null. */
     val link: WallLink? = null,

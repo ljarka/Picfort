@@ -69,8 +69,8 @@ private val FOOTER_HEIGHT = 40.dp
 
 /**
  * One post on the Family Wall (T-146), after a social post card: author and time with a ⋮ menu
- * for own posts, the text and photo, a light footer with React and Comment, and the last two
- * comments. No separator lines: spacing alone groups it, so the card stays light. Every post, with or without a photo, is one of these in a single feed.
+ * for own posts, the text and photo, a light footer with React and Comment, and the latest
+ * comment (tapping the post opens all of them). No separator lines: spacing alone groups it, so the card stays light. Every post, with or without a photo, is one of these in a single feed.
  */
 @Composable
 internal fun WallPostCard(
@@ -94,7 +94,16 @@ internal fun WallPostCard(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column {
-            PostHeader(post, author, mine, now, onDelete = onDelete, onTogglePin = onTogglePin)
+            PostHeader(
+                post = post,
+                author = author,
+                mine = mine,
+                now = now,
+                onClick = onOpenComments,
+                enabled = sent,
+                onDelete = onDelete,
+                onTogglePin = onTogglePin,
+            )
             if (!post.text.isNullOrBlank()) {
                 Text(
                     linkified(post.text),
@@ -169,13 +178,18 @@ private fun PostHeader(
     author: FamilyMember,
     mine: Boolean,
     now: Long,
+    onClick: () -> Unit,
+    enabled: Boolean,
     onDelete: () -> Unit,
     onTogglePin: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
     ) {
         MemberAvatar(author, size = 40.dp, ring = 1.5.dp)
         Spacer(Modifier.width(12.dp))
