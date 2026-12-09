@@ -301,54 +301,54 @@ class FamilyRepositoryTest {
 
     @Test
     fun `offline cold start keeps saved names and photos, and saveMember updates photo and fields`() = runTest {
-            val backend = FakeFamilyBackend()
-            val offline = FakeOfflineCopy()
-            val people = FakePeopleSource()
-            val dao = FakeUsersDao(immichUsers)
-            val repo = FamilyRepository(backend, people, offline, dao, { "https://photos.example.com" }, { "mama" })
-            val tataUser = repo.users.first().first { it.id == "tata" }
+        val backend = FakeFamilyBackend()
+        val offline = FakeOfflineCopy()
+        val people = FakePeopleSource()
+        val dao = FakeUsersDao(immichUsers)
+        val repo = FamilyRepository(backend, people, offline, dao, { "https://photos.example.com" }, { "mama" })
+        val tataUser = repo.users.first().first { it.id == "tata" }
 
-            // Pick a face from Immich people, rename Tata, and save.
-            repo.saveMember(
-                user = tataUser,
-                displayName = "Tata Piotr",
-                pickedPersonId = "person-tata",
-                clearPhoto = false,
-                showInFamily = true,
-            )
-            assertEquals("person-tata", people.lastThumbPersonId)
-            val updatedTata = repo.users.first().first { it.id == "tata" }
-            assertEquals("Tata Piotr", updatedTata.name)
-            // I see the face from my own Immich; others fall back to the shared photo (T-073).
-            assertEquals("https://photos.example.com/api/people/person-tata/thumbnail", updatedTata.avatarUrl)
-            assertTrue(updatedTata.hasCustomPhoto)
+        // Pick a face from Immich people, rename Tata, and save.
+        repo.saveMember(
+            user = tataUser,
+            displayName = "Tata Piotr",
+            pickedPersonId = "person-tata",
+            clearPhoto = false,
+            showInFamily = true,
+        )
+        assertEquals("person-tata", people.lastThumbPersonId)
+        val updatedTata = repo.users.first().first { it.id == "tata" }
+        assertEquals("Tata Piotr", updatedTata.name)
+        // I see the face from my own Immich; others fall back to the shared photo (T-073).
+        assertEquals("https://photos.example.com/api/people/person-tata/thumbnail", updatedTata.avatarUrl)
+        assertTrue(updatedTata.hasCustomPhoto)
 
-            // Cold start offline with a new repository reading the saved offline copy.
-            val offlineBackend = FakeFamilyBackend().apply {
-                failWith = PicfortServerException.Unreachable("192.168.0.105")
-            }
-            val coldRepo =
-                FamilyRepository(offlineBackend, people, offline, dao, { "https://photos.example.com" }, { "mama" })
-            coldRepo.refresh()
-            val coldMembers = coldRepo.members.first().associateBy { it.id }
-            assertEquals("Tata Piotr", coldMembers.getValue("tata").name)
-            assertEquals("http://192.168.0.105:5000/family/photo/tata.jpg", coldMembers.getValue("tata").avatarUrl)
-
-            // "Use Immich picture" deletes the custom photo and reverts to Immich picture / initials.
-            repo.saveMember(
-                user = updatedTata,
-                displayName = "",
-                pickedPersonId = null,
-                clearPhoto = true,
-                showInFamily = true,
-            )
-            assertEquals(listOf("tata"), backend.deletedPhotos)
-            assertTrue(backend.links.isEmpty())
-            val revertedTata = repo.users.first().first { it.id == "tata" }
-            assertEquals("Piotr Kowalski", revertedTata.name)
-            assertNull(revertedTata.avatarUrl)
-            assertFalse(revertedTata.hasCustomPhoto)
+        // Cold start offline with a new repository reading the saved offline copy.
+        val offlineBackend = FakeFamilyBackend().apply {
+            failWith = PicfortServerException.Unreachable("192.168.0.105")
         }
+        val coldRepo =
+            FamilyRepository(offlineBackend, people, offline, dao, { "https://photos.example.com" }, { "mama" })
+        coldRepo.refresh()
+        val coldMembers = coldRepo.members.first().associateBy { it.id }
+        assertEquals("Tata Piotr", coldMembers.getValue("tata").name)
+        assertEquals("http://192.168.0.105:5000/family/photo/tata.jpg", coldMembers.getValue("tata").avatarUrl)
+
+        // "Use Immich picture" deletes the custom photo and reverts to Immich picture / initials.
+        repo.saveMember(
+            user = updatedTata,
+            displayName = "",
+            pickedPersonId = null,
+            clearPhoto = true,
+            showInFamily = true,
+        )
+        assertEquals(listOf("tata"), backend.deletedPhotos)
+        assertTrue(backend.links.isEmpty())
+        val revertedTata = repo.users.first().first { it.id == "tata" }
+        assertEquals("Piotr Kowalski", revertedTata.name)
+        assertNull(revertedTata.avatarUrl)
+        assertFalse(revertedTata.hasCustomPhoto)
+    }
 
     @Test
     fun `clear shows initials over the Immich picture, profile picture brings it back`(): Unit = runTest {
@@ -596,7 +596,7 @@ class FamilyRepositoryTest {
         mamaRepo.refresh()
         testRepo.refresh()
 
-        fun avatar(repo: FamilyRepository) = runTest { repo.users.first().first { it.id == "tata" }.avatarUrl }
+        suspend fun avatar(repo: FamilyRepository) = repo.users.first().first { it.id == "tata" }.avatarUrl
         assertEquals("https://photos.example.com/api/people/mamas-piotr/thumbnail", avatar(mamaRepo))
         assertEquals("https://photos.example.com/api/people/tatas-piotr/thumbnail", avatar(tataRepo))
         // Without a link: the shared photo, set by the first face and not overwritten by the second.

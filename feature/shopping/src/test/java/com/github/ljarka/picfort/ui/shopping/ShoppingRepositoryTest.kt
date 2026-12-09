@@ -261,7 +261,9 @@ class ShoppingRepositoryTest {
     fun `a failed change is rolled back with a message`() = runTest {
         repo.refresh()
         backend.fail = PicfortServerException.Other("boom")
-        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { repo.messages.first() } }
+        // Subscribed before the change; no withTimeout: under runTest it counts virtual time and fires
+        // at once while the repository works on Dispatchers.Default. runTest's own timeout guards a hang.
+        val message = async(start = CoroutineStart.UNDISPATCHED) { repo.messages.first() }
         repo.toggle(1, list().items.first(), "me").join()
         assertFalse(list().items.first().checked)
         assertEquals("Couldn't save the change: boom", message.await())
