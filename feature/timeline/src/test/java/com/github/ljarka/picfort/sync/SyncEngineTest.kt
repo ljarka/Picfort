@@ -3,7 +3,7 @@
 package com.github.ljarka.picfort.sync
 
 import java.time.Instant
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -109,7 +109,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `a stream is applied, then the latest ack of each type is sent`() = runBlocking {
+    fun `a stream is applied, then the latest ack of each type is sent`() = runTest {
         val recorder = Recorder()
         val api = FakeApi(recorder, lines(USER, ASSET, TRASHED, ARCHIVED, DELETE, COMPLETE))
         val store = FakeStore(recorder)
@@ -132,7 +132,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `large streams are applied and acked batch by batch`() = runBlocking {
+    fun `large streams are applied and acked batch by batch`() = runTest {
         val recorder = Recorder()
         val count = SYNC_BATCH * 2 + 7
         val api = FakeApi(recorder, lines(*Array(count) { assetLine(it) }, COMPLETE))
@@ -158,7 +158,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `nothing is acked when storing fails`() = runBlocking {
+    fun `nothing is acked when storing fails`() = runTest {
         val recorder = Recorder()
         val api = FakeApi(recorder, lines(USER, ASSET, COMPLETE))
         val store = FakeStore(recorder).apply { failNextApply = true }
@@ -173,7 +173,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `a failed ack is an error`() = runBlocking {
+    fun `a failed ack is an error`() = runTest {
         val recorder = Recorder()
         val api = FakeApi(recorder, lines(ASSET, COMPLETE)).apply { failAcks = true }
         try {
@@ -185,7 +185,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `a reset from the server clears the copy, acks the reset and syncs again`() = runBlocking {
+    fun `a reset from the server clears the copy, acks the reset and syncs again`() = runTest {
         val recorder = Recorder()
         val api = FakeApi(recorder, lines(RESET), lines(USER, ASSET, COMPLETE))
         val store = FakeStore(recorder)
@@ -209,7 +209,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `a client-requested reset clears the copy first`() = runBlocking {
+    fun `a client-requested reset clears the copy first`() = runTest {
         val recorder = Recorder()
         val api = FakeApi(recorder, lines(USER, ASSET, COMPLETE))
 
@@ -221,7 +221,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `an empty or someone else's copy is rebuilt from scratch`() = runBlocking {
+    fun `an empty or someone else's copy is rebuilt from scratch`() = runTest {
         for (stored in listOf(null, "https://photos.example.com|session-0")) {
             val recorder = Recorder()
             val api = FakeApi(recorder, lines(USER, ASSET, COMPLETE))
@@ -235,7 +235,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `the same owner gets a delta sync`() = runBlocking {
+    fun `the same owner gets a delta sync`() = runTest {
         val recorder = Recorder()
         val api = FakeApi(recorder, lines(COMPLETE))
 
@@ -246,7 +246,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `unknown and ack-only lines are acked but not stored`() = runBlocking {
+    fun `unknown and ack-only lines are acked but not stored`() = runTest {
         val recorder = Recorder()
         val future = """{"type":"SomethingNewV9","data":{"x":1},"ack":"SomethingNewV9|abc"}"""
         val backfillDone = """{"type":"SyncAckV1","data":{},"ack":"PartnerAssetBackfillV2|id|complete"}"""
@@ -267,7 +267,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `asset exif lines record whether camera make or model is present and file size`() = runBlocking {
+    fun `asset exif lines record whether camera make or model is present and file size`() = runTest {
         val recorder = Recorder()
         val withCamera =
             """{"type":"AssetExifV1","data":{"assetId":"a1","make":"Google","model":"Pixel 9","fileSizeInByte":52428800,"description":" Ola na rowerze ","city":" Kraków ","state":"małopolskie","country":"Polska"},"ack":"AssetExifV1|a1"}"""

@@ -10,7 +10,7 @@ import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
@@ -275,7 +275,7 @@ class FamilyRepositoryTest {
     }
 
     @Test
-    fun `with no Immich users yet, refresh runs the sync that brings them`(): Unit = runBlocking {
+    fun `with no Immich users yet, refresh runs the sync that brings them`(): Unit = runTest {
         val dao = FakeUsersDao(emptyList())
         var syncs = 0
         val repo = FamilyRepository(
@@ -300,8 +300,7 @@ class FamilyRepositoryTest {
     }
 
     @Test
-    fun `offline cold start keeps saved names and photos, and saveMember updates photo and fields`(): Unit =
-        runBlocking {
+    fun `offline cold start keeps saved names and photos, and saveMember updates photo and fields`() = runTest {
             val backend = FakeFamilyBackend()
             val offline = FakeOfflineCopy()
             val people = FakePeopleSource()
@@ -352,7 +351,7 @@ class FamilyRepositoryTest {
         }
 
     @Test
-    fun `clear shows initials over the Immich picture, profile picture brings it back`(): Unit = runBlocking {
+    fun `clear shows initials over the Immich picture, profile picture brings it back`(): Unit = runTest {
         val backend = FakeFamilyBackend()
         val repo = FamilyRepository(
             backend,
@@ -395,7 +394,7 @@ class FamilyRepositoryTest {
     }
 
     @Test
-    fun `old server without family endpoint disables support and falls back to defaults`(): Unit = runBlocking {
+    fun `old server without family endpoint disables support and falls back to defaults`(): Unit = runTest {
         val backend = FakeFamilyBackend().apply {
             failWith = PicfortServerException.Outdated("family profiles")
         }
@@ -489,7 +488,7 @@ class FamilyRepositoryTest {
     }
 
     @Test
-    fun `members flow excludes manual members while allMembers includes all`() = runBlocking {
+    fun `members flow excludes manual members while allMembers includes all`() = runTest {
         val backend = FakeFamilyBackend()
         backend.map["manual1"] = FamilyProfile("manual1", displayName = "Babcia", manual = true)
         val repo = FamilyRepository(
@@ -521,7 +520,7 @@ class FamilyRepositoryTest {
     }
 
     @Test
-    fun `add manual member and delete member updates repository`() = runBlocking {
+    fun `add manual member and delete member updates repository`() = runTest {
         val backend = FakeFamilyBackend()
         val repo = FamilyRepository(
             backend = backend,
@@ -544,7 +543,7 @@ class FamilyRepositoryTest {
     }
 
     @Test
-    fun `manual member gets a face from Immich people, when added and when edited`() = runBlocking {
+    fun `manual member gets a face from Immich people, when added and when edited`() = runTest {
         val backend = FakeFamilyBackend()
         val people = FakePeopleSource()
         val repo = FamilyRepository(
@@ -573,7 +572,7 @@ class FamilyRepositoryTest {
     }
 
     @Test
-    fun `each viewer sees the member's face from their own Immich people`() = runBlocking {
+    fun `each viewer sees the member's face from their own Immich people`() = runTest {
         val server = mutableMapOf<String, FamilyProfile>()
         val people = FakePeopleSource()
         fun viewer(id: String) = FakeFamilyBackend(map = server).let { backend ->
@@ -597,7 +596,7 @@ class FamilyRepositoryTest {
         mamaRepo.refresh()
         testRepo.refresh()
 
-        fun avatar(repo: FamilyRepository) = runBlocking { repo.users.first().first { it.id == "tata" }.avatarUrl }
+        fun avatar(repo: FamilyRepository) = runTest { repo.users.first().first { it.id == "tata" }.avatarUrl }
         assertEquals("https://photos.example.com/api/people/mamas-piotr/thumbnail", avatar(mamaRepo))
         assertEquals("https://photos.example.com/api/people/tatas-piotr/thumbnail", avatar(tataRepo))
         // Without a link: the shared photo, set by the first face and not overwritten by the second.
@@ -608,7 +607,7 @@ class FamilyRepositoryTest {
     }
 
     @Test
-    fun `canAddMembers becomes false on outdated server`() = runBlocking {
+    fun `canAddMembers becomes false on outdated server`() = runTest {
         val backend = FakeFamilyBackend().apply {
             failWith = PicfortServerException.Outdated("family members")
         }
@@ -628,7 +627,7 @@ class FamilyRepositoryTest {
     }
 
     @Test
-    fun `canAddMembers turns on when the server is set up after start`() = runBlocking {
+    fun `canAddMembers turns on when the server is set up after start`() = runTest {
         // Fresh install: the repository is created before setup saves the Picfort server.
         val backend = FakeFamilyBackend(isConfigured = false)
         val repo = FamilyRepository(

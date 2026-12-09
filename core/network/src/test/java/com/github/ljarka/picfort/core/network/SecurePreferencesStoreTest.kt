@@ -10,7 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -42,7 +42,7 @@ class SecurePreferencesStoreTest {
     }
 
     @Test
-    fun recoversFromCorruptOrUndecryptablePreferences() = runBlocking {
+    fun recoversFromCorruptOrUndecryptablePreferences() = runTest {
         val file = File(tempFolder.newFolder(), "secure_test.preferences_pb")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {

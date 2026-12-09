@@ -5,7 +5,7 @@ import java.time.Instant
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -99,7 +99,7 @@ class AlbumSharedLinksTest {
     }
 
     @Test
-    fun `creating and deleting a shared link updates the album stream`() = runBlocking {
+    fun `creating and deleting a shared link updates the album stream`() = runTest {
         var hasLink = false
         val createdRequests = mutableListOf<CreateSharedLinkRequest>()
         val deletedIds = mutableListOf<String>()

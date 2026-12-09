@@ -9,7 +9,7 @@ import com.github.ljarka.picfort.assets.SessionUnlockRequest
 import com.github.ljarka.picfort.assets.deleteRemoteAssetsIgnoringGone
 import com.github.ljarka.picfort.core.database.LargeRemoteAsset
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,7 +82,7 @@ class CleanupLargeFilesTest {
     }
 
     @Test
-    fun `deleteRecordsWithFallback falls back to one-by-one delete on 404 and 405`() = runBlocking {
+    fun `deleteRecordsWithFallback falls back to one-by-one delete on 404 and 405`() = runTest {
         for (code in listOf(404, 405)) {
             val deletedOneByOne = mutableListOf<String>()
             deleteRecordsWithFallback(
@@ -95,7 +95,7 @@ class CleanupLargeFilesTest {
     }
 
     @Test
-    fun `deleteRecordsWithFallback rethrows non-404 non-405 errors`() = runBlocking {
+    fun `deleteRecordsWithFallback rethrows non-404 non-405 errors`() = runTest {
         try {
             deleteRecordsWithFallback(
                 assetIds = listOf("a1"),
@@ -109,7 +109,7 @@ class CleanupLargeFilesTest {
     }
 
     @Test
-    fun `deleteRemoteAssetsIgnoringGone skips already-deleted assets and trashes the rest`() = runBlocking {
+    fun `deleteRemoteAssetsIgnoringGone skips already-deleted assets and trashes the rest`() = runTest {
         val existing = mutableSetOf("a2")
         val service = object : AssetsService {
             override suspend fun getAssetInfo(id: String): AssetInfo {

@@ -3,7 +3,7 @@ package com.github.ljarka.picfort.collections
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,7 +49,7 @@ class DeleteAlbumTest {
     }
 
     @Test
-    fun `deleting tells the albums list`() = runBlocking {
+    fun `deleting tells the albums list`() = runTest {
         val told = async(start = CoroutineStart.UNDISPATCHED) { repository.deletedAlbums.first() }
         repository.deleteAlbum("a")
         assertEquals(listOf("a"), deleted)
@@ -57,7 +57,7 @@ class DeleteAlbumTest {
     }
 
     @Test
-    fun `a refusal says why`() = runBlocking {
+    fun `a refusal says why`() = runTest {
         refuse = 403
         try {
             repository.deleteAlbum("a")
@@ -69,7 +69,7 @@ class DeleteAlbumTest {
     }
 
     @Test
-    fun `removing assets from an album sends their ids and counts successes`() = runBlocking {
+    fun `removing assets from an album sends their ids and counts successes`() = runTest {
         val count = repository.removeFromAlbum("album-1", listOf("p1", "p2"))
         assertEquals(2, count)
         assertEquals(listOf("album-1" to listOf("p1", "p2")), removed)

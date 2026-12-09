@@ -13,4 +13,5 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.kotlin.serialization.json)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

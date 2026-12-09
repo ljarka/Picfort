@@ -5,7 +5,7 @@ import com.github.ljarka.picfort.core.model.EventsSegment
 import com.github.ljarka.picfort.core.model.FamilyEvent
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import java.time.LocalDate
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,7 +70,7 @@ class EventsRepositoryTest {
     private val repository = EventsRepository(backend) { today }
 
     @Test
-    fun eventEndingTodayIsUpcomingAndMovesToPastAfterMidnight() = runBlocking {
+    fun eventEndingTodayIsUpcomingAndMovesToPastAfterMidnight() = runTest {
         val endsToday = backend.add(today.minusDays(2), today)
         val oneDayTomorrow = backend.add(today.plusDays(1))
 
@@ -89,7 +89,7 @@ class EventsRepositoryTest {
     }
 
     @Test
-    fun seriesOccurrenceEndingDoesNotMoveTheSeriesToPast() = runBlocking {
+    fun seriesOccurrenceEndingDoesNotMoveTheSeriesToPast() = runTest {
         // Weekly, the server shows the occurrence of today; it never ends.
         val weekly = FamilyEvent(
             backend.nextId++,
@@ -122,7 +122,7 @@ class EventsRepositoryTest {
     }
 
     @Test
-    fun pastLoadsMoreInPages() = runBlocking {
+    fun pastLoadsMoreInPages() = runTest {
         repeat(120) { backend.add(today.minusDays(it + 1L)) }
         repository.setSegment(EventsSegment.PAST)
 
@@ -139,7 +139,7 @@ class EventsRepositoryTest {
     }
 
     @Test
-    fun saveAndDeleteReloadTheList() = runBlocking {
+    fun saveAndDeleteReloadTheList() = runTest {
         repository.refreshActive()
         val created = repository.create(EventDraft("Trip", today.plusDays(3)))
         assertEquals(listOf(created.id), repository.upcoming.value.map { it.id })
@@ -153,7 +153,7 @@ class EventsRepositoryTest {
     }
 
     @Test
-    fun offlineKeepsLoadedEventsAndReportsTheError() = runBlocking {
+    fun offlineKeepsLoadedEventsAndReportsTheError() = runTest {
         backend.add(today.plusDays(2))
         repository.refreshActive()
         backend.down = true
@@ -165,7 +165,7 @@ class EventsRepositoryTest {
     }
 
     @Test
-    fun eventDeletedElsewhereIsGone() = runBlocking {
+    fun eventDeletedElsewhereIsGone() = runTest {
         val e = backend.add(today.plusDays(2))
         repository.refreshActive()
         backend.events.clear()

@@ -1,6 +1,6 @@
 package com.github.ljarka.picfort.ui.schooljournal
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -66,10 +66,10 @@ class SchoolJournalSyncTest {
     private val c = Connection("http://192.168.1.10:5100/".toHttpUrl(), "k")
     private val before = JournalStatus(lastSync = SyncRun(startedAt = "2026-11-17T11:00:00Z", status = "ok"))
 
-    private fun sync() = runBlocking { syncNow(api, c, before) { slept += it } }
+    private suspend fun sync() = syncNow(api, c, before) { slept += it }
 
     @Test
-    fun startedThenRunningThenDone() {
+    fun startedThenRunningThenDone() = runTest {
         statuses = ArrayDeque(
             listOf(
                 Triple("2026-11-17T11:00:00Z", "ok", 0), // the previous run, not started yet
@@ -85,7 +85,7 @@ class SchoolJournalSyncTest {
     }
 
     @Test
-    fun alreadyRunningIsWaitedFor() {
+    fun alreadyRunningIsWaitedFor() = runTest {
         syncAnswer = Triple(409, "SYNC_IN_PROGRESS", null)
         statuses =
             ArrayDeque(listOf(Triple("2026-11-17T12:29:00Z", "running", 0), Triple("2026-11-17T12:29:00Z", "ok", 0)))
@@ -95,13 +95,13 @@ class SchoolJournalSyncTest {
     }
 
     @Test
-    fun aFailedRunIsDoneButSaysSo() {
+    fun aFailedRunIsDoneButSaysSo() = runTest {
         statuses = ArrayDeque(listOf(Triple("2026-11-17T12:30:00Z", "error", 0)))
         assertEquals("The check of the e-journal failed", sync().message())
     }
 
     @Test
-    fun tooSoonTellsWhenToTryAgain() {
+    fun tooSoonTellsWhenToTryAgain() = runTest {
         syncAnswer = Triple(429, "SYNC_TOO_SOON", "240")
         val outcome = sync()
         assertTrue(outcome is SyncOutcome.TooSoon)
@@ -110,7 +110,7 @@ class SchoolJournalSyncTest {
     }
 
     @Test
-    fun authFailedLeavesItToTheBanner() {
+    fun authFailedLeavesItToTheBanner() = runTest {
         syncAnswer = Triple(409, "AUTH_FAILED", null)
         val outcome = sync()
         assertEquals(SyncOutcome.AuthFailed, outcome)
@@ -118,7 +118,7 @@ class SchoolJournalSyncTest {
     }
 
     @Test
-    fun givesUpAfterTwoMinutes() {
+    fun givesUpAfterTwoMinutes() = runTest {
         statuses = ArrayDeque(listOf(Triple("2026-11-17T12:30:00Z", "running", 0)))
         assertEquals(SyncOutcome.TimedOut, sync())
         assertEquals(SYNC_MAX_WAIT_MILLIS, slept)
@@ -126,7 +126,7 @@ class SchoolJournalSyncTest {
     }
 
     @Test
-    fun aWrongKeyFails() {
+    fun aWrongKeyFails() = runTest {
         syncAnswer = Triple(401, "UNAUTHORIZED", null)
         val outcome = sync()
         assertTrue(outcome is SyncOutcome.Failed && outcome.error is SchoolJournalError.WrongKey)

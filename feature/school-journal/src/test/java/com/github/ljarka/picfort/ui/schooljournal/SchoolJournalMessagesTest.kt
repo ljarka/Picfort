@@ -1,7 +1,7 @@
 package com.github.ljarka.picfort.ui.schooljournal
 
 import java.time.Instant
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -103,11 +103,11 @@ class SchoolJournalMessagesTest {
     ) =
         """{"id":"$id","childId":"$child","type":"$type","sender":"S","subject":"$id","sentAt":"$sent","deletedAt":${if (deleted) "\"2026-11-17T12:00:00Z\"" else "null"}}"""
 
-    private fun unread(state: ReadState, child: String? = null, includeDeleted: Boolean = false) =
-        runBlocking { loadUnread(api, c, state, child, includeDeleted) }
+    private suspend fun unread(state: ReadState, child: String? = null, includeDeleted: Boolean = false) =
+        loadUnread(api, c, state, child, includeDeleted)
 
     @Test
-    fun unreadIsEverythingAfterTheWatermarkNotReadNewestFirst() {
+    fun unreadIsEverythingAfterTheWatermarkNotReadNewestFirst() = runTest {
         pages = mapOf(
             "" to (listOf(json("m2", "2026-11-17T11:00:00Z"), json("m3", "2026-11-17T11:30:00Z")) to "p2"),
             "p2" to (listOf(json("m4", "2026-11-17T10:30:00Z")) to null),
@@ -119,7 +119,7 @@ class SchoolJournalMessagesTest {
     }
 
     @Test
-    fun unreadCanBeLimitedToOneKind() {
+    fun unreadCanBeLimitedToOneKind() = runTest {
         pages = mapOf(
             "" to (
                 listOf(
@@ -130,15 +130,11 @@ class SchoolJournalMessagesTest {
         )
         assertEquals(
             listOf("a_3"),
-            runBlocking {
-                loadUnread(api, c, start, null, kind = MessageKind.ANNOUNCEMENT)
-            }.items.map { it.id },
+            loadUnread(api, c, start, null, kind = MessageKind.ANNOUNCEMENT).items.map { it.id },
         )
         assertEquals(
             listOf("m2"),
-            runBlocking {
-                loadUnread(api, c, start, null, kind = MessageKind.MESSAGE)
-            }.items.map { it.id },
+            loadUnread(api, c, start, null, kind = MessageKind.MESSAGE).items.map { it.id },
         )
         assertEquals(listOf("a_3", "m2"), unread(start).items.map { it.id })
     }
@@ -157,14 +153,14 @@ class SchoolJournalMessagesTest {
     }
 
     @Test
-    fun pagingStopsAtTheLimit() {
+    fun pagingStopsAtTheLimit() = runTest {
         pages = (0 until 20).associate { i -> (if (i == 0) "" else "p$i") to (emptyList<String>() to "p${i + 1}") }
         unread(start)
         assertEquals(UNREAD_MAX_PAGES, requests.size)
     }
 
     @Test
-    fun messagesMarkedUnreadOnPurposeAreFetchedOneByOne() {
+    fun messagesMarkedUnreadOnPurposeAreFetchedOneByOne() = runTest {
         single = mapOf("m1" to json("m1", "2026-11-17T09:00:00Z"))
         val state = start.markUnread(old).markUnread(MessageSummary(id = "m0", sentAt = "2026-11-16T09:00:00Z"))
         val result = unread(state)
@@ -173,7 +169,7 @@ class SchoolJournalMessagesTest {
     }
 
     @Test
-    fun childAndRemovedFilters() {
+    fun childAndRemovedFilters() = runTest {
         pages = mapOf("" to (listOf(json("m5", "2026-11-17T11:00:00Z", deleted = true)) to null))
         single = mapOf("m1" to json("m1", "2026-11-17T09:00:00Z", child = "102"))
         val state = start.markUnread(old)

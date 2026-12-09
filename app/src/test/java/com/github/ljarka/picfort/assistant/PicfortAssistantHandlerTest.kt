@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -107,7 +107,7 @@ class PicfortAssistantHandlerTest {
     }
 
     @Test
-    fun unconfiguredServerReturnsClearMessage() = runBlocking {
+    fun unconfiguredServerReturnsClearMessage() = runTest {
         val handler = makeHandler(configured = false)
         assertEquals(PicfortAssistantHandler.SERVER_NOT_CONFIGURED, handler.getChildSchoolFinishTime("Feliks", null))
         assertTrue(handler.getUpcomingEvents().isEmpty())
@@ -115,7 +115,7 @@ class PicfortAssistantHandlerTest {
     }
 
     @Test
-    fun schoolFinishTimeAndTimetableDelegate() = runBlocking {
+    fun schoolFinishTimeAndTimetableDelegate() = runTest {
         val handler = makeHandler()
         assertEquals("Feliks finishes at 13:40 on 2026-11-16.", handler.getChildSchoolFinishTime("Feliks", null))
         val (summary, entries) = handler.getChildTimetable("Feliks", "2026-11-16")
@@ -124,7 +124,7 @@ class PicfortAssistantHandlerTest {
     }
 
     @Test
-    fun upcomingEventsAndBirthdaysFilterByWindowAndMember() = runBlocking {
+    fun upcomingEventsAndBirthdaysFilterByWindowAndMember() = runTest {
         val handler = makeHandler()
         val today = LocalDate.of(2026, 11, 16)
 
@@ -143,7 +143,7 @@ class PicfortAssistantHandlerTest {
     }
 
     @Test
-    fun shoppingAndWallAndMembersWork() = runBlocking {
+    fun shoppingAndWallAndMembersWork() = runTest {
         val handler = makeHandler()
         val lists = handler.getShoppingLists()
         assertEquals(1, lists.size)

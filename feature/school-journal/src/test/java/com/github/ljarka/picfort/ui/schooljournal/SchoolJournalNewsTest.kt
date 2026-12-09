@@ -1,7 +1,7 @@
 package com.github.ljarka.picfort.ui.schooljournal
 
 import java.time.Instant
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -51,11 +51,11 @@ class SchoolJournalNewsTest {
     private fun message(id: String, sent: String, deleted: Boolean = false) =
         """{"id":"$id","childId":"101","sentAt":"$sent","deletedAt":${if (deleted) "\"2026-11-17T12:00:00Z\"" else "null"}}"""
 
-    private fun news(state: ReadState, lastEventId: Long) =
-        runBlocking { checkNews(api, c, state, JournalStatus(lastEventId = lastEventId)) }
+    private suspend fun news(state: ReadState, lastEventId: Long) =
+        checkNews(api, c, state, JournalStatus(lastEventId = lastEventId))
 
     @Test
-    fun nothingNew() {
+    fun nothingNew() = runTest {
         assertEquals(JournalNews(), news(start, lastEventId = 340))
         assertTrue(
             "no change request when lastEventId says nothing happened",
@@ -68,13 +68,13 @@ class SchoolJournalNewsTest {
     }
 
     @Test
-    fun aNewMessageOnly() {
+    fun aNewMessageOnly() = runTest {
         messages = listOf(message("m9", "2026-11-17T11:00:00Z"))
         assertEquals(JournalNews(unreadMessages = true), news(start, lastEventId = 340))
     }
 
     @Test
-    fun aNewGradeOnly() {
+    fun aNewGradeOnly() = runTest {
         gradeEvents = listOf(341)
         assertEquals(JournalNews(unseenGrades = true), news(start, lastEventId = 341))
         assertEquals("340", requests.last().url.queryParameter("after"))
@@ -82,32 +82,32 @@ class SchoolJournalNewsTest {
     }
 
     @Test
-    fun aNewMessageEventThatIsNotAGradeDoesNotLightGrades() {
+    fun aNewMessageEventThatIsNotAGradeDoesNotLightGrades() = runTest {
         gradeEvents = emptyList() // the server filters by type=grade: only a message changed
         assertEquals(JournalNews(), news(start, lastEventId = 345))
     }
 
     @Test
-    fun both() {
+    fun both() = runTest {
         messages = listOf(message("m9", "2026-11-17T11:00:00Z"))
         gradeEvents = listOf(341)
         assertTrue(news(start, lastEventId = 341).let { it.unreadMessages && it.unseenGrades })
     }
 
     @Test
-    fun readOrRemovedMessagesDontCount() {
+    fun readOrRemovedMessagesDontCount() = runTest {
         messages = listOf(message("m9", "2026-11-17T11:00:00Z"), message("m10", "2026-11-17T11:30:00Z", deleted = true))
         assertFalse(news(start.copy(readIds = setOf("m9")), lastEventId = 340).unreadMessages)
     }
 
     @Test
-    fun aMessageMarkedUnreadOnPurposeCountsWithoutAsking() {
+    fun aMessageMarkedUnreadOnPurposeCountsWithoutAsking() = runTest {
         assertTrue(news(start.copy(unreadIds = setOf("m1")), lastEventId = 340).unreadMessages)
         assertTrue("short-circuit: no messages request", requests.none { it.url.encodedPath == "/api/v1/messages" })
     }
 
     @Test
-    fun eachImmichUserHasTheirOwnDot() {
+    fun eachImmichUserHasTheirOwnDot() = runTest {
         messages = listOf(message("m9", "2026-11-17T11:00:00Z"))
         val parentA = start.copy(readIds = setOf("m9")) // A opened it on their phone
         val parentB = start
@@ -116,7 +116,7 @@ class SchoolJournalNewsTest {
     }
 
     @Test
-    fun seenGradesNeverMoveBackwards() {
+    fun seenGradesNeverMoveBackwards() = runTest {
         gradeEvents = listOf(341, 342)
         val seen = start.seenGradesUpTo(342)
         assertEquals(342L, seen.gradesSeenCursor)
@@ -125,7 +125,7 @@ class SchoolJournalNewsTest {
     }
 
     @Test
-    fun aFreshStartHasNoHistory() {
+    fun aFreshStartHasNoHistory() = runTest {
         gradeEvents = (1L..340L).toList()
         messages = emptyList() // nothing sent after the watermark
         assertEquals(JournalNews(), news(start, lastEventId = 340))

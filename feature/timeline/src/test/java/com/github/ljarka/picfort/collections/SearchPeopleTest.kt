@@ -1,6 +1,6 @@
 package com.github.ljarka.picfort.collections
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -29,25 +29,25 @@ class SearchPeopleTest {
     private val repository = CollectionsRepository({ service }, { error("unused") })
 
     @Test
-    fun `people are the named, visible ones in Immich's order, from every page`() = runBlocking {
+    fun `people are the named, visible ones in Immich's order, from every page`() = runTest {
         assertEquals(listOf(SearchPerson("p1", "Ola"), SearchPerson("p2", "Kuba")), repository.people())
     }
 
     @Test
-    fun `text alone is a smart search without people`() = runBlocking {
+    fun `text alone is a smart search without people`() = runTest {
         repository.search(" beach ", page = 1)
         assertEquals(listOf(SmartSearchRequest("beach", 1, 100, personIds = null)), smart)
     }
 
     @Test
-    fun `text with people is a smart search with them`() = runBlocking {
+    fun `text with people is a smart search with them`() = runTest {
         repository.search("beach", page = 2, personIds = setOf("p1", "p2"))
         assertEquals(listOf(SmartSearchRequest("beach", 2, 100, personIds = listOf("p1", "p2"))), smart)
         assertEquals(emptyList<MetadataSearchRequest>(), metadata)
     }
 
     @Test
-    fun `people alone are a metadata search, newest first`() = runBlocking {
+    fun `people alone are a metadata search, newest first`() = runTest {
         val page = repository.search("", page = 1, personIds = setOf("p1", "p2"))
         assertEquals(listOf(MetadataSearchRequest(listOf("p1", "p2"), 1, 100, "desc")), metadata)
         assertEquals(listOf("m1"), page.assets.map { it.id })
@@ -55,7 +55,7 @@ class SearchPeopleTest {
     }
 
     @Test
-    fun `media type goes with text, people, or alone (T-071)`() = runBlocking {
+    fun `media type goes with text, people, or alone (T-071)`() = runTest {
         repository.search("beach", page = 1, media = MediaFilter.Videos)
         assertEquals(listOf(SmartSearchRequest("beach", 1, 100, personIds = null, type = "VIDEO")), smart)
         repository.search("", page = 1, personIds = setOf("p1"), media = MediaFilter.Photos)

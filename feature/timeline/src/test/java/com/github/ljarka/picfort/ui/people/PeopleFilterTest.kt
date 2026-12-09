@@ -15,7 +15,7 @@ import com.github.ljarka.picfort.collections.SearchAssetsPage
 import com.github.ljarka.picfort.collections.SearchResponse
 import com.github.ljarka.picfort.collections.SmartSearchRequest
 import com.github.ljarka.picfort.core.model.FamilyMember
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -41,7 +41,7 @@ class PeopleFilterTest {
     }
 
     @Test
-    fun `photos of a person come from a metadata search, newest first, paged`() = runBlocking {
+    fun `photos of a person come from a metadata search, newest first, paged`() = runTest {
         val requests = mutableListOf<MetadataSearchRequest>()
         val service = object : FakeCollectionsService() {
             override suspend fun metadataSearch(body: MetadataSearchRequest): SearchResponse {

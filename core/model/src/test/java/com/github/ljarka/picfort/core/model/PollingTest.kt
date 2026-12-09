@@ -1,7 +1,7 @@
 package com.github.ljarka.picfort.core.model
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test
@@ -44,14 +44,12 @@ class PollingTest {
     }
 
     @Test
-    fun pollEveryRunsUntilCancelledByCaller() {
+    fun pollEveryRunsUntilCancelledByCaller() = runTest {
         var runs = 0
         try {
-            runBlocking {
-                pollEvery(intervalMillis = 1L) {
-                    runs += 1
-                    if (runs == 3) throw CancellationException("done")
-                }
+            pollEvery(intervalMillis = 1L) {
+                runs += 1
+                if (runs == 3) throw CancellationException("done")
             }
             fail("Expected cancellation")
         } catch (_: CancellationException) {
@@ -61,16 +59,12 @@ class PollingTest {
     }
 
     @Test
-    fun pollEveryRequiresPositiveIntervals() {
-        assertIllegalArgument {
-            runBlocking { pollEvery(intervalMillis = 0L) {} }
-        }
-        assertIllegalArgument {
-            runBlocking { pollEvery(intervalMillis = 10L, minDelayMillis = 0L) {} }
-        }
+    fun pollEveryRequiresPositiveIntervals() = runTest {
+        assertIllegalArgument { pollEvery(intervalMillis = 0L) {} }
+        assertIllegalArgument { pollEvery(intervalMillis = 10L, minDelayMillis = 0L) {} }
     }
 
-    private fun assertIllegalArgument(block: () -> Unit) {
+    private suspend fun assertIllegalArgument(block: suspend () -> Unit) {
         try {
             block()
             fail("Expected IllegalArgumentException")

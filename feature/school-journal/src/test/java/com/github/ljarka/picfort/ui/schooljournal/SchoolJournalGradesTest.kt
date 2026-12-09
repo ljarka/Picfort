@@ -1,6 +1,6 @@
 package com.github.ljarka.picfort.ui.schooljournal
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -117,7 +117,7 @@ class SchoolJournalGradesTest {
     private val c = Connection("http://192.168.1.10:5100/".toHttpUrl(), "k")
 
     @Test
-    fun newIdsFollowTheFeedAcrossPagesAndSkipRemovals() {
+    fun newIdsFollowTheFeedAcrossPagesAndSkipRemovals() = runTest {
         events = listOf(
             Triple(5L, "g_old", "created"),
             Triple(11L, "g_a", "created"),
@@ -125,16 +125,16 @@ class SchoolJournalGradesTest {
             Triple(13L, "g_c", "deleted"),
             Triple(14L, "g_d", "created"),
         )
-        val ids = runBlocking { loadNewGradeIds(api, c, after = 10) }
+        val ids = loadNewGradeIds(api, c, after = 10)
         assertEquals(setOf("g_a", "g_b", "g_d"), ids)
         assertEquals(listOf("10", "12", "14").take(requests.size), requests.map { it.url.queryParameter("after") })
         assertEquals("grade", requests.first().url.queryParameter("type"))
     }
 
     @Test
-    fun nothingAfterTheCursorMeansNoNewGrades() {
+    fun nothingAfterTheCursorMeansNoNewGrades() = runTest {
         events = listOf(Triple(5L, "g_old", "created"))
-        assertEquals(emptySet<String>(), runBlocking { loadNewGradeIds(api, c, after = 10) })
+        assertEquals(emptySet<String>(), loadNewGradeIds(api, c, after = 10))
         assertEquals(1, requests.size)
     }
 }

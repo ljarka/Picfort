@@ -2,7 +2,7 @@ package com.github.ljarka.picfort.ui.shopping
 
 import com.github.ljarka.picfort.core.model.WishlistItem
 import com.github.ljarka.picfort.core.model.WishlistPreview
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
@@ -89,14 +89,14 @@ class WishlistRepositoryTest {
     }
 
     @Test
-    fun `refresh sorts unbought items before bought items`() = runBlocking {
+    fun `refresh sorts unbought items before bought items`() = runTest {
         val repo = WishlistRepository(FakeWishlistBackend())
         repo.refresh()
         assertEquals(listOf(2L, 1L), repo.items.value.map { it.id })
     }
 
     @Test
-    fun `setBought moves item to bought section and delete removes it`() = runBlocking {
+    fun `setBought moves item to bought section and delete removes it`() = runTest {
         val repo = WishlistRepository(FakeWishlistBackend())
         repo.refresh()
         val created = repo.create(url = "https://c.example", title = "Book", eventId = 5)
@@ -114,7 +114,7 @@ class WishlistRepositoryTest {
     }
 
     @Test
-    fun `uploadPhoto replaces the image and keepImage leaves it alone on update`() = runBlocking {
+    fun `uploadPhoto replaces the image and keepImage leaves it alone on update`() = runTest {
         val backend = FakeWishlistBackend()
         val repo = WishlistRepository(backend)
         repo.refresh()

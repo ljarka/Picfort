@@ -2,7 +2,7 @@ package com.github.ljarka.picfort.ui.schooljournal
 
 import java.nio.file.Files
 import java.time.Instant
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
@@ -228,7 +228,7 @@ class SchoolJournalNotificationsTest {
     private val c = Connection("http://192.168.1.10:5100/".toHttpUrl(), "k")
 
     @Test
-    fun startsAtLastEventIdWithoutNotifyingAndSavesCursorOnlyAfterSuccess() = runBlocking {
+    fun startsAtLastEventIdWithoutNotifyingAndSavesCursorOnlyAfterSuccess() = runTest {
         val dir = Files.createTempDirectory("journal-notify").toFile()
         var currentUser = "parent-a"
         val states = ReadStateStore(dir = { dir }, userId = { currentUser })

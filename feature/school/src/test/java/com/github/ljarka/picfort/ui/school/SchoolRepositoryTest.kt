@@ -3,7 +3,7 @@ package com.github.ljarka.picfort.ui.school
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import java.time.DayOfWeek
 import java.time.LocalTime
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -99,7 +99,7 @@ class SchoolRepositoryTest {
         EntryDraft(EntryKind.LESSON, day, title, start = LocalTime.of(8, 0), end = LocalTime.of(8, 45))
 
     @Test
-    fun loadsSavesTheCopyAndFallsBackToItOffline() = runBlocking {
+    fun loadsSavesTheCopyAndFallsBackToItOffline() = runTest {
         backend.addChild("Staś", "blue", null)
         backend.addChild("Ola", "pink", null)
         assertNull(repository.refresh())
@@ -118,7 +118,7 @@ class SchoolRepositoryTest {
     }
 
     @Test
-    fun offlineAtStartShowsTheCopyAfterARestart() = runBlocking {
+    fun offlineAtStartShowsTheCopyAfterARestart() = runTest {
         copy.save("1:Ola")
         backend.down = true
         val fresh = SchoolRepository(backend, copy)
@@ -129,7 +129,7 @@ class SchoolRepositoryTest {
     }
 
     @Test
-    fun changesReplaceTheChildAndEntriesReload() = runBlocking {
+    fun changesReplaceTheChildAndEntriesReload() = runTest {
         val ola = repository.addChild(" Ola ", "pink")
         assertEquals("Ola", repository.children.value.single().name)
         repository.setPeriods(ola.id, fillBells(LocalTime.of(8, 0), 45, 10, 2))
@@ -141,7 +141,7 @@ class SchoolRepositoryTest {
     }
 
     @Test
-    fun aChangeReachesTheOfflineCopy() = runBlocking {
+    fun aChangeReachesTheOfflineCopy() = runTest {
         repository.addChild("Ola", "pink")
         repository.addChild("Staś", "blue") // answered with the child, then reloaded: the copy has both
         backend.down = true
@@ -151,7 +151,7 @@ class SchoolRepositoryTest {
     }
 
     @Test
-    fun somethingDeletedElsewhereReloadsQuietly() = runBlocking {
+    fun somethingDeletedElsewhereReloadsQuietly() = runTest {
         val ola = repository.addChild("Ola", "pink")
         repository.addChild("Staś", "blue")
         backend.children.remove(ola.id) // another phone deleted Ola
@@ -160,7 +160,7 @@ class SchoolRepositoryTest {
     }
 
     @Test(expected = PicfortServerException.Unreachable::class)
-    fun otherErrorsReachTheCaller(): Unit = runBlocking {
+    fun otherErrorsReachTheCaller(): Unit = runTest {
         val ola = repository.addChild("Ola", "pink")
         backend.down = true
         repository.setPeriods(ola.id, emptyList())

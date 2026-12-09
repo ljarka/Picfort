@@ -2,7 +2,7 @@ package com.github.ljarka.picfort.ui.schooljournal
 
 import com.github.ljarka.picfort.core.network.CleartextPolicyInterceptor
 import java.io.IOException
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -40,7 +40,7 @@ class SchoolJournalApiTest {
         reply = { ok(it, """{"error":{"code":"$errorCode","message":"server text"}}""", code, headers) }
     }
 
-    private inline fun <reified E : SchoolJournalError> assertFails(block: () -> Unit): E {
+    private suspend inline fun <reified E : SchoolJournalError> assertFails(block: suspend () -> Unit): E {
         try {
             block()
         } catch (e: SchoolJournalError) {
@@ -52,7 +52,7 @@ class SchoolJournalApiTest {
     }
 
     @Test
-    fun sendsKeyAndPathsUnderTheBaseAddress() = runBlocking<Unit> {
+    fun sendsKeyAndPathsUnderTheBaseAddress() = runTest {
         reply = { ok(it, """{"items":[],"nextCursor":null}""") }
         api.messages(c, child = "101", since = "2026-11-01T00:00:00Z", limit = 50, cursor = "abc")
         val r = requests.single()
@@ -66,14 +66,14 @@ class SchoolJournalApiTest {
     }
 
     @Test
-    fun keepsASubPathOfAReverseProxy() = runBlocking<Unit> {
+    fun keepsASubPathOfAReverseProxy() = runTest {
         reply = { ok(it, """{"children":[]}""") }
         api.children(Connection("https://example.com/school/".toHttpUrl(), "k"))
         assertEquals("/school/api/v1/children", requests.single().url.encodedPath)
     }
 
     @Test
-    fun changesUseAfterAndType() = runBlocking<Unit> {
+    fun changesUseAfterAndType() = runTest {
         reply = { ok(it, """{"items":[],"nextCursor":7,"hasMore":false}""") }
         val page = api.changes(c, after = 7, type = "grade", limit = 1)
         val url = requests.single().url
@@ -85,7 +85,7 @@ class SchoolJournalApiTest {
     }
 
     @Test
-    fun syncIsAPostWithTheKey() = runBlocking<Unit> {
+    fun syncIsAPostWithTheKey() = runTest {
         reply = { ok(it, """{"status":"started"}""", code = 202) }
         assertEquals("started", api.sync(c).status)
         assertEquals("POST", requests.single().method)
@@ -93,19 +93,19 @@ class SchoolJournalApiTest {
     }
 
     @Test
-    fun healthNeedsNoKeyAndChecksTheAnswer() = runBlocking<Unit> {
+    fun healthNeedsNoKeyAndChecksTheAnswer() = runTest {
         reply = { ok(it, """{"status":"ok"}""") }
         api.health(c.base)
         assertNull(requests.single().header("X-School-Key"))
 
         reply = { ok(it, "<html>router</html>") }
-        assertFails<SchoolJournalError.NotSchoolServer> { runBlocking { api.health(c.base) } }
+        assertFails<SchoolJournalError.NotSchoolServer> { api.health(c.base) }
         reply = { ok(it, "not found", code = 404) }
-        assertFails<SchoolJournalError.NotSchoolServer> { runBlocking { api.health(c.base) } }
+        assertFails<SchoolJournalError.NotSchoolServer> { api.health(c.base) }
     }
 
     @Test
-    fun mapsEveryErrorCode() {
+    fun mapsEveryErrorCode() = runTest {
         val cases: List<Triple<Int, String, (SchoolJournalError) -> Boolean>> = listOf(
             Triple(401, "UNAUTHORIZED", { it is SchoolJournalError.WrongKey }),
             Triple(400, "BAD_REQUEST", { it is SchoolJournalError.BadRequest }),
@@ -120,7 +120,7 @@ class SchoolJournalApiTest {
         cases.forEach { (http, code, check) ->
             error(http, code)
             try {
-                runBlocking { api.status(c) }
+                api.status(c)
                 fail("$code should fail")
             } catch (e: SchoolJournalError) {
                 assertTrue("$code → $e", check(e))
@@ -129,37 +129,37 @@ class SchoolJournalApiTest {
     }
 
     @Test
-    fun retryAfterComesWithTooManyRequests() {
+    fun retryAfterComesWithTooManyRequests() = runTest {
         error(429, "TOO_MANY_WRONG_KEYS", mapOf("Retry-After" to "600"))
-        val wrong = assertFails<SchoolJournalError.TooManyWrongKeys> { runBlocking { api.status(c) } }
+        val wrong = assertFails<SchoolJournalError.TooManyWrongKeys> { api.status(c) }
         assertEquals(600L, wrong.retryAfterSeconds)
         assertEquals("Too many wrong keys. Try again in 10 min", wrong.userMessage())
 
         error(429, "SYNC_TOO_SOON", mapOf("Retry-After" to "61"))
-        val soon = assertFails<SchoolJournalError.SyncTooSoon> { runBlocking { api.sync(c) } }
+        val soon = assertFails<SchoolJournalError.SyncTooSoon> { api.sync(c) }
         assertEquals("Checked recently. Try again in 2 min", soon.userMessage())
     }
 
     @Test
-    fun anUnreadableBodyIsAnErrorNotACrash() {
+    fun anUnreadableBodyIsAnErrorNotACrash() = runTest {
         reply = { ok(it, "garbage") }
-        assertFails<SchoolJournalError.Other> { runBlocking { api.status(c) } }
+        assertFails<SchoolJournalError.Other> { api.status(c) }
         reply = { ok(it, "", code = 502) }
-        assertFails<SchoolJournalError.Other> { runBlocking { api.status(c) } }
+        assertFails<SchoolJournalError.Other> { api.status(c) }
     }
 
     @Test
-    fun noAnswerIsUnreachable() {
+    fun noAnswerIsUnreachable() = runTest {
         reply = { throw IOException("connection refused") }
-        val e = assertFails<SchoolJournalError.Unreachable> { runBlocking { api.status(c) } }
+        val e = assertFails<SchoolJournalError.Unreachable> { api.status(c) }
         assertEquals("192.168.1.10", e.host)
     }
 
     @Test
-    fun plainHttpOutsideTheHomeNetworkIsRefused() {
+    fun plainHttpOutsideTheHomeNetworkIsRefused() = runTest {
         val real = SchoolJournalApi(OkHttpClient.Builder().addInterceptor(CleartextPolicyInterceptor()).build())
         assertFails<SchoolJournalError.CleartextNotAllowed> {
-            runBlocking { real.status(Connection("http://school.example.com/".toHttpUrl(), "k")) }
+            real.status(Connection("http://school.example.com/".toHttpUrl(), "k"))
         }
     }
 

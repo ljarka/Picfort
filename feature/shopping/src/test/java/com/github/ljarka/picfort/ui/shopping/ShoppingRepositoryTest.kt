@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -207,14 +207,14 @@ class ShoppingRepositoryTest {
     private fun list() = repo.lists.value.getValue(1)
 
     @Test
-    fun `refresh loads the lists and keeps an offline copy`() = runBlocking {
+    fun `refresh loads the lists and keeps an offline copy`() = runTest {
         assertNull(repo.refresh())
         assertEquals(listOf("Biedronka"), repo.active().map { it.title })
         assertEquals("raw:1", copy.saved?.second)
     }
 
     @Test
-    fun `offline the copy is shown read-only, and online again clears it`() = runBlocking {
+    fun `offline the copy is shown read-only, and online again clears it`() = runTest {
         repo.refresh()
         backend.down = true
         val fresh = ShoppingRepository(backend, copy, CoroutineScope(SupervisorJob() + Dispatchers.Default))
@@ -228,7 +228,7 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun `add shows the item at once, then with the server's id`() = runBlocking {
+    fun `add shows the item at once, then with the server's id`() = runTest {
         repo.refresh()
         backend.gate = CompletableDeferred()
         val job = repo.addItem(1, "eggs")
@@ -242,7 +242,7 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun `changes to an unsaved item wait for it and use its real id`() = runBlocking {
+    fun `changes to an unsaved item wait for it and use its real id`() = runTest {
         repo.refresh()
         backend.gate = CompletableDeferred()
         repo.addItem(1, "eggs")
@@ -258,7 +258,7 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun `a failed change is rolled back with a message`() = runBlocking {
+    fun `a failed change is rolled back with a message`() = runTest {
         repo.refresh()
         backend.fail = PicfortServerException.Other("boom")
         val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { repo.messages.first() } }
@@ -268,7 +268,7 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun `offline a failed change restores the list as it was`() = runBlocking {
+    fun `offline a failed change restores the list as it was`() = runTest {
         repo.refresh()
         backend.fail = PicfortServerException.Unreachable("server")
         backend.down = true
@@ -277,7 +277,7 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun `the offline copy follows polls and saved changes of an open list`() = runBlocking {
+    fun `the offline copy follows polls and saved changes of an open list`() = runTest {
         repo.refresh()
         // Someone else checks bread; the poll of the open list brings it.
         backend.lists[1] = backend.lists.getValue(1).let { l ->
@@ -306,7 +306,7 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun `an item deleted by someone else disappears quietly`() = runBlocking {
+    fun `an item deleted by someone else disappears quietly`() = runTest {
         repo.refresh()
         val milk = list().items.first()
         backend.lists[1] =
@@ -316,7 +316,7 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun `polls are skipped while changes are in flight and use the revision otherwise`() = runBlocking {
+    fun `polls are skipped while changes are in flight and use the revision otherwise`() = runTest {
         repo.refresh()
         backend.gate = CompletableDeferred()
         val job = repo.edit(1, list().items.first(), "oat milk")
@@ -333,7 +333,7 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun `delete, undo, uncheck all, delete checked`() = runBlocking {
+    fun `delete, undo, uncheck all, delete checked`() = runTest {
         repo.refresh()
         val milk = list().items.first()
         repo.delete(1, milk).join()
@@ -349,7 +349,7 @@ class ShoppingRepositoryTest {
     }
 
     @Test
-    fun `archive moves a list out of the active ones`() = runBlocking {
+    fun `archive moves a list out of the active ones`() = runTest {
         repo.refresh()
         repo.archive(1, true).join()
         assertTrue(repo.active().isEmpty())

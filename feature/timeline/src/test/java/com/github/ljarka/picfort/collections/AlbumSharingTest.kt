@@ -4,7 +4,7 @@ import com.github.ljarka.picfort.core.database.UserEntity
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,7 +63,7 @@ class AlbumSharingTest {
     }
 
     @Test
-    fun `sharing, role change, and user removal emit updated album`() = runBlocking {
+    fun `sharing, role change, and user removal emit updated album`() = runTest {
         var current = album("a", ownerId = "me", shared = false)
         val service = object : FakeCollectionsService() {
             override suspend fun album(albumId: String): AlbumDto = current
