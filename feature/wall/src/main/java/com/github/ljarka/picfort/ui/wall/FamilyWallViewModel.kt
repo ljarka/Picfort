@@ -44,22 +44,42 @@ data class FamilyWallUiState(
     val framePhotoUrl: String? = null,
     /** A tiny copy of the frame's photo, drawn blurred behind the whole Wall (T-106). */
     val frameBackdropUrl: String? = null,
+    /** The post whose comments are open (T-146), or null. */
+    val openPostId: Int? = null,
+    /** True while the open post's comments are being loaded. */
+    val commentsLoading: Boolean = false,
 ) {
-    private val visible: List<WallPost>
+    /** All posts in one feed of cards (T-146): pinned first, then newest. */
+    val feed: List<WallPost>
         get() = posts.filter { it.authorId !in hiddenAuthorIds }
             .let { all -> if (selectedMemberId == null) all else all.filter { it.authorId == selectedMemberId } }
+            .ordered()
 
-    /** Text posts for the carousel: pinned first, then newest. */
-    val messages: List<WallPost> get() = visible.filter { it.photoUrl == null }.ordered()
+    val openPost: WallPost? get() = openPostId?.let { id -> posts.firstOrNull { it.id == id } }
 
-    /** Photo posts for the grid: pinned first, then newest. */
-    val photos: List<WallPost> get() = visible.filter { it.photoUrl != null }.ordered()
+    /** The member who wrote [comment], or a stand-in like [authorOf]. */
+    fun authorOf(comment: WallComment): FamilyMember = members.firstOrNull { it.id == comment.authorId }
+        ?: FamilyMember(comment.authorId, comment.authorName, avatarUrl = null, color = UNKNOWN_MEMBER_COLOR)
+
+    /** The comment's author or the post's author may delete a sent comment (as the server allows). */
+    fun canDelete(comment: WallComment, post: WallPost) = comment.id > 0 && myId.isNotEmpty() &&
+        (comment.authorId == myId || post.authorId == myId)
 
     /** The member who wrote [post], or a stand-in for authors who aren't Immich users. */
     fun authorOf(post: WallPost): FamilyMember = members.firstOrNull { it.id == post.authorId }
         ?: FamilyMember(post.authorId, post.authorName, avatarUrl = null, color = UNKNOWN_MEMBER_COLOR)
 
     fun isMine(post: WallPost) = post.authorId == myId && post.id > 0
+}
+
+private fun List<WallPost>.updated(id: Int, change: (WallPost) -> WallPost) = map {
+    if (it.id ==
+        id
+    ) {
+        change(it)
+    } else {
+        it
+    }
 }
 
 private fun List<WallPost>.ordered() =
@@ -75,7 +95,7 @@ class FamilyWallViewModel @Inject constructor(
     private val _state = MutableStateFlow(FamilyWallUiState(myId = repository.myId))
     val state: StateFlow<FamilyWallUiState> = _state.asStateFlow()
 
-    /** Ids for optimistic posts; negative so they never clash with the server's. */
+    /** Ids for optimistic posts and comments; negative so they never clash with the server's. */
     private var nextTempId = -1
 
     init {
@@ -140,9 +160,23 @@ class FamilyWallViewModel @Inject constructor(
         viewModelScope.launch { family.refresh() }
         try {
             val posts = repository.posts()
+            val open = _state.value.openPost
+            val reloadComments =
+                open != null && posts.firstOrNull { it.id == open.id }?.commentCount != open.commentCount
             _state.update { s ->
-                s.copy(posts = posts + s.posts.filter { it.id < 0 }, isLoading = false, loadError = null)
+                // The open post keeps all its loaded comments, not just the feed's last two.
+                val merged = posts.map { fresh ->
+                    val open = s.openPost
+                    if (open != null && fresh.id == open.id && fresh.commentCount == open.commentCount) {
+                        fresh.copy(latestComments = open.latestComments)
+                    } else {
+                        fresh
+                    }
+                }
+                s.copy(posts = merged + s.posts.filter { it.id < 0 }, isLoading = false, loadError = null)
             }
+            // Someone else commented (or deleted) while the post is open: show their change too.
+            if (reloadComments && open != null) loadComments(open.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) { // e.g. unexpected JSON or an unreadable photo, not only server errors
@@ -289,6 +323,90 @@ class FamilyWallViewModel @Inject constructor(
                     s.copy(
                         posts = s.posts.map { if (it.id == post.id) current else it },
                         message = "Couldn't react: ${e.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    /** Opens [post]'s comments (T-146) and loads all of them. */
+    fun openComments(post: WallPost) = openComments(post.id)
+
+    /** Also for a post not loaded yet (a tapped notification): the sheet shows once it is. */
+    fun openComments(postId: Int) {
+        if (postId < 0) return
+        _state.update { it.copy(openPostId = postId, commentsLoading = true) }
+        viewModelScope.launch { loadComments(postId) }
+    }
+
+    private suspend fun loadComments(postId: Int) {
+        try {
+            val comments = repository.comments(postId)
+            _state.update { s ->
+                // Comments being sent stay until the server answers for them.
+                val sending = s.posts.firstOrNull { it.id == postId }?.latestComments.orEmpty().filter { it.id < 0 }
+                s.copy(
+                    posts = s.posts.updated(postId) { it.withComments(comments + sending) },
+                    commentsLoading = false,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(commentsLoading = false, message = "Couldn't load comments: ${e.message}") }
+        }
+    }
+
+    fun closeComments() {
+        _state.update { it.copy(openPostId = null, commentsLoading = false) }
+    }
+
+    /** Shows my comment at once, then the server's copy; takes it back with a message when that fails. */
+    fun addComment(post: WallPost, text: String) {
+        val trimmed = text.trim()
+        if (post.id < 0 || trimmed.isEmpty()) return
+        val myId = repository.myId
+        val temp = WallComment(
+            id = nextTempId--,
+            postId = post.id,
+            authorId = myId,
+            authorName = _state.value.members.firstOrNull { it.id == myId }?.name.orEmpty(),
+            text = trimmed,
+            created = Instant.now(),
+        )
+        _state.update { s -> s.copy(posts = s.posts.updated(post.id) { it.withComment(temp) }) }
+        viewModelScope.launch {
+            try {
+                val sent = repository.addComment(post.id, trimmed)
+                _state.update { s ->
+                    s.copy(posts = s.posts.updated(post.id) { it.withCommentReplaced(temp.id, sent) })
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { s ->
+                    s.copy(
+                        posts = s.posts.updated(post.id) { it.withoutComment(temp.id) },
+                        message = "Couldn't comment: ${e.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteComment(comment: WallComment) {
+        val before = _state.value.posts.firstOrNull { it.id == comment.postId } ?: return
+        _state.update { s -> s.copy(posts = s.posts.updated(comment.postId) { it.withoutComment(comment.id) }) }
+        viewModelScope.launch {
+            try {
+                repository.deleteComment(comment)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { s ->
+                    s.copy(
+                        posts = s.posts.updated(comment.postId) { before },
+                        message = "Couldn't delete the comment: ${e.message}",
                     )
                 }
             }

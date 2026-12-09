@@ -28,6 +28,10 @@ the author is the Immich user of that token.
     PUT    /wall/<id>/reactions -> the post, with the caller's {"emoji"} added (T-084; anyone, any post)
     DELETE /wall/<id>/reactions?emoji=<emoji> -> the post, without the caller's emoji
     GET    /wall/first-reactions?since=<ISO> -> the caller's posts whose first reaction came after since
+    GET    /wall/<id>/comments  -> all comments on the post, oldest first (T-146)
+    POST   /wall/<id>/comments  -> 201 the caller's new comment {"text"} (anyone, any post)
+    DELETE /wall/<id>/comments/<cid> -> 204 (the comment's or the post's author)
+    GET    /wall/new-comments?since=<ISO> -> comments by others on the caller's posts after since
 
 Shopping lists (see shopping.py, T-018), same token auth; everyone can edit every list.
     GET    /lists[?archived=1]               -> active (or archived) lists with all items
@@ -967,6 +971,34 @@ def register_wall(app: Flask, wall: WallStore):
     @app.route("/wall/first-reactions", methods=["GET"])
     def first_reactions():
         return jsonify(items=wall.first_reactions(g.user.id, request.args.get("since")))
+
+    @app.route("/wall/<int:post_id>/comments", methods=["GET"])
+    def list_comments(post_id):
+        comments = wall.comments(post_id)
+        return jsonify(items=comments) if comments is not None else error("Post not found", 404)
+
+    @app.route("/wall/<int:post_id>/comments", methods=["POST"])
+    def add_comment(post_id):
+        try:
+            comment = wall.add_comment(post_id, g.user.id, g.user.name, json_body().get("text"))
+        except WallError as e:
+            return error(str(e), e.status)
+        return (jsonify(comment), 201) if comment else error("Post not found", 404)
+
+    @app.route("/wall/<int:post_id>/comments/<int:comment_id>", methods=["DELETE"])
+    def delete_comment(post_id, comment_id):
+        try:
+            wall.delete_comment(post_id, comment_id, g.user.id)
+        except WallError as e:
+            return error(str(e), e.status)
+        return "", 204
+
+    @app.route("/wall/new-comments", methods=["GET"])
+    def new_comments():
+        try:
+            return jsonify(items=wall.new_comments(g.user.id, request.args.get("since")))
+        except WallError as e:
+            return error(str(e), e.status)
 
     @app.route("/wall/photo/<filename>")
     def wall_photo(filename):

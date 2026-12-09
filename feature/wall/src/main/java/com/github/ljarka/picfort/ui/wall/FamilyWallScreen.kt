@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -109,19 +109,18 @@ import com.github.ljarka.picfort.core.ui.component.aboveFloatingTabBar
 import java.io.File
 import java.util.UUID
 
-private val CARD_WIDTH = 200.dp
-
-/** Room for the header, two lines of text and the reactions line (T-084). */
-private val CARD_HEIGHT = 124.dp
 private val HERO_HEIGHT = 220.dp
 private val HERO_PORTRAIT_HEIGHT = 288.dp
 private const val FRAME_BLUR_DECODE_PX = 64
 private val FRAME_BLUR_RADIUS = 24.dp
-private val GRID_GUTTER = 12.dp
-private val SPACING = 4.dp
+private val FEED_GUTTER = 12.dp
+private val CARD_SPACING = 12.dp
 
 @Composable
 fun FamilyWallScreen(
+    /** A post to open with its comments, from a tapped notification (T-146); [onPostOpened] clears it. */
+    openPostId: Int? = null,
+    onPostOpened: () -> Unit = {},
     onSettingsClick: () -> Unit,
     onEditMember: (String) -> Unit = {},
     onOpenFamily: () -> Unit = {},
@@ -139,6 +138,12 @@ fun FamilyWallScreen(
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.keepFresh() }
     }
+    LaunchedEffect(openPostId) {
+        openPostId?.let {
+            viewModel.openComments(it)
+            onPostOpened()
+        }
+    }
     FamilyWallContent(
         state = state,
         onSettingsClick = onSettingsClick,
@@ -154,6 +159,10 @@ fun FamilyWallScreen(
         onDelete = viewModel::delete,
         onTogglePin = viewModel::togglePin,
         onToggleReaction = viewModel::toggleReaction,
+        onOpenComments = viewModel::openComments,
+        onCloseComments = viewModel::closeComments,
+        onAddComment = viewModel::addComment,
+        onDeleteComment = viewModel::deleteComment,
         onSetUpServer = onSetUpServer,
         onMessageShown = viewModel::messageShown,
         topBarActions = topBarActions,
@@ -177,6 +186,10 @@ fun FamilyWallContent(
     onDelete: (WallPost) -> Unit = {},
     onTogglePin: (WallPost) -> Unit = {},
     onToggleReaction: (WallPost, String) -> Unit = { _, _ -> },
+    onOpenComments: (WallPost) -> Unit = {},
+    onCloseComments: () -> Unit = {},
+    onAddComment: (WallPost, String) -> Unit = { _, _ -> },
+    onDeleteComment: (WallComment) -> Unit = {},
     onSetUpServer: () -> Unit = {},
     onMessageShown: () -> Unit = {},
     /** Fixed "now" for screenshot tests. */
@@ -191,33 +204,21 @@ fun FamilyWallContent(
         }
     }
     var composing by rememberSaveable { mutableStateOf(false) }
-    // Ids, so an open post shows reactions as they change.
-    var openMessageId by remember { mutableStateOf<Int?>(null) }
+    // Ids, so an open photo shows reactions as they change.
     var openPhotoId by remember { mutableStateOf<Int?>(null) }
-    val openMessage = openMessageId?.let { id -> state.posts.firstOrNull { it.id == id } }
     val openPhoto = openPhotoId?.let { id -> state.posts.firstOrNull { it.id == id } }
     var confirmDelete by remember { mutableStateOf<WallPost?>(null) }
 
-    openMessage?.let { post ->
-        val author = state.authorOf(post)
-        AlertDialog(
-            onDismissRequest = { openMessageId = null },
-            icon = { MemberAvatar(author, size = 40.dp) },
-            title = { Text(author.name) },
-            text = {
-                Column {
-                    Text(post.text.orEmpty())
-                    if (post.id > 0) {
-                        ReactionBar(
-                            post = post,
-                            myId = state.myId,
-                            onToggle = { onToggleReaction(post, it) },
-                            modifier = Modifier.padding(top = 16.dp),
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { openMessageId = null }) { Text("Close") } },
+    state.openPost?.let { post ->
+        WallPostWindow(
+            post = post,
+            state = state,
+            now = now,
+            onToggleReaction = { onToggleReaction(post, it) },
+            onSend = { onAddComment(post, it) },
+            onDeleteComment = onDeleteComment,
+            onPhotoClick = { openPhotoId = post.id },
+            onDismiss = onCloseComments,
         )
     }
     openPhoto?.let { post ->
@@ -318,15 +319,16 @@ fun FamilyWallContent(
                             )
                         }
                         PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
-                            WallGrid(
+                            WallFeed(
                                 state = state,
                                 now = now,
                                 onOpenEvent = onOpenEvent,
                                 onOpenEvents = onOpenEvents,
                                 onOpenFrame = onOpenFrame,
                                 onOpenMemories = onOpenMemories,
-                                onMessageClick = { openMessageId = it.id },
                                 onPhotoClick = { openPhotoId = it.id },
+                                onToggleReaction = onToggleReaction,
+                                onOpenComments = onOpenComments,
                                 onDelete = { confirmDelete = it },
                                 onTogglePin = onTogglePin,
                             )
@@ -339,68 +341,49 @@ fun FamilyWallContent(
 }
 
 @Composable
-private fun WallGrid(
+private fun WallFeed(
     state: FamilyWallUiState,
     now: Long,
     onOpenEvent: (Long) -> Unit,
     onOpenEvents: () -> Unit,
     onOpenFrame: (() -> Unit)?,
     onOpenMemories: (() -> Unit)?,
-    onMessageClick: (WallPost) -> Unit,
     onPhotoClick: (WallPost) -> Unit,
+    onToggleReaction: (WallPost, String) -> Unit,
+    onOpenComments: (WallPost) -> Unit,
     onDelete: (WallPost) -> Unit,
     onTogglePin: (WallPost) -> Unit,
 ) {
-    val messages = state.messages
-    val photos = state.photos
-    // One scrolling container (T-002): the carousel and the hero photo are full-line items.
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(2),
+    val feed = state.feed
+    // One scrolling list of cards (T-146): today panel, the frame's photo, then every post.
+    LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = GRID_GUTTER, end = GRID_GUTTER, top = 8.dp, bottom = 88.dp),
-        verticalItemSpacing = SPACING,
-        horizontalArrangement = Arrangement.spacedBy(SPACING),
+        contentPadding = PaddingValues(start = FEED_GUTTER, end = FEED_GUTTER, top = 8.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(CARD_SPACING),
     ) {
         state.panel?.let { panel ->
-            item(key = "today", span = StaggeredGridItemSpan.FullLine) {
+            item(key = "today") {
                 TodayPanel(
                     panel = panel,
                     onEventClick = onOpenEvent,
                     onMoreClick = onOpenEvents,
-                    modifier = Modifier.padding(bottom = 12.dp),
                     memberNames = remember(state.members) { state.members.associate { it.id to it.name } },
                 )
             }
         }
         val framePhotoUrl = state.framePhotoUrl
         if (framePhotoUrl != null && state.selectedMemberId == null) {
-            item(key = "frame-photo", span = StaggeredGridItemSpan.FullLine) {
+            item(key = "frame-photo") {
                 FramePhotoCard(
                     photoUrl = framePhotoUrl,
                     backdropUrl = state.frameBackdropUrl,
                     onClick = onOpenFrame,
                     onMemories = onOpenMemories,
-                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
         }
-        if (messages.isNotEmpty()) {
-            item(key = "messages", span = StaggeredGridItemSpan.FullLine) {
-                MessageCarousel(
-                    messages = messages,
-                    state = state,
-                    now = now,
-                    onClick = onMessageClick,
-                    onDelete = onDelete,
-                    onTogglePin = onTogglePin,
-                    modifier = Modifier
-                        .bleed(GRID_GUTTER)
-                        .padding(bottom = 12.dp),
-                )
-            }
-        }
-        if (messages.isEmpty() && photos.isEmpty()) {
-            item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
+        if (feed.isEmpty()) {
+            item(key = "empty") {
                 Text(
                     if (state.selectedMemberId == null) {
                         "No posts yet. Write the first one!"
@@ -418,16 +401,17 @@ private fun WallGrid(
                 )
             }
         }
-        itemsIndexed(
-            photos,
-            key = { _, post -> post.id },
-            span = { index, _ -> if (index == 0) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane },
-        ) { index, post ->
-            PhotoTile(
+        items(feed, key = { it.id }) { post ->
+            WallPostCard(
                 post = post,
-                hero = index == 0,
+                author = state.authorOf(post),
                 mine = state.isMine(post),
-                onClick = { onPhotoClick(post) },
+                myId = state.myId,
+                now = now,
+                commentAuthor = state::authorOf,
+                onPhotoClick = { onPhotoClick(post) },
+                onToggleReaction = { onToggleReaction(post, it) },
+                onOpenComments = { onOpenComments(post) },
                 onDelete = { onDelete(post) },
                 onTogglePin = { onTogglePin(post) },
             )
@@ -542,209 +526,6 @@ private fun FramePhotoCard(
             }
         }
     }
-}
-
-/** Lets a full-line item draw edge to edge through the grid's side padding. */
-private fun Modifier.bleed(horizontal: Dp) = layout { measurable, constraints ->
-    val extra = (horizontal * 2).roundToPx()
-    val width = constraints.maxWidth + extra
-    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
-}
-
-@Composable
-private fun MessageCarousel(
-    messages: List<WallPost>,
-    state: FamilyWallUiState,
-    now: Long,
-    onClick: (WallPost) -> Unit,
-    onDelete: (WallPost) -> Unit,
-    onTogglePin: (WallPost) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyRow(
-        modifier = modifier,
-        contentPadding = PaddingValues(start = 16.dp, end = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(messages, key = { it.id }) { post ->
-            MessageCard(
-                post = post,
-                author = state.authorOf(post),
-                mine = state.isMine(post),
-                now = now,
-                onClick = { onClick(post) },
-                onDelete = { onDelete(post) },
-                onTogglePin = { onTogglePin(post) },
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun MessageCard(
-    post: WallPost,
-    author: FamilyMember,
-    mine: Boolean,
-    now: Long,
-    onClick: () -> Unit,
-    onDelete: () -> Unit,
-    onTogglePin: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        Column(
-            Modifier
-                .size(CARD_WIDTH, CARD_HEIGHT)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .background(author.color.copy(alpha = 0.15f))
-                .combinedClickable(onClick = onClick, onLongClick = { if (mine) menu = true })
-                .padding(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MemberAvatar(author, size = 32.dp, ring = 1.5.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    author.name,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (post.pinned) {
-                    Icon(
-                        ImageVector.vectorResource(R.drawable.ic_push_pin),
-                        contentDescription = "Pinned",
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    relativeTime(post, now),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                post.text.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            ReactionSummary(post.reactions, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        PostMenu(menu, post.pinned, onDismiss = { menu = false }, onDelete = onDelete, onTogglePin = onTogglePin)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PhotoTile(
-    post: WallPost,
-    hero: Boolean,
-    mine: Boolean,
-    onClick: () -> Unit,
-    onDelete: () -> Unit,
-    onTogglePin: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .then(if (hero) Modifier.height(HERO_HEIGHT) else Modifier.aspectRatio(post.aspectRatio ?: 1f))
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(onClick = onClick, onLongClick = { if (mine) menu = true }),
-    ) {
-        AsyncImage(
-            model = post.photoUrl,
-            contentDescription = post.text,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (!post.text.isNullOrBlank()) {
-            Text(
-                post.text,
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
-                    .padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 8.dp),
-            )
-        }
-        if (post.pinned) {
-            Icon(
-                ImageVector.vectorResource(R.drawable.ic_push_pin),
-                contentDescription = "Pinned",
-                tint = Color.White,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.35f), CircleShape)
-                    .padding(4.dp)
-                    .size(14.dp),
-            )
-        }
-        if (post.reactions.isNotEmpty()) {
-            ReactionSummary(
-                post.reactions,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-        }
-        if (post.id < 0) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), color = Color.White)
-        }
-        PostMenu(menu, post.pinned, onDismiss = { menu = false }, onDelete = onDelete, onTogglePin = onTogglePin)
-    }
-}
-
-@Composable
-private fun PostMenu(
-    expanded: Boolean,
-    pinned: Boolean,
-    onDismiss: () -> Unit,
-    onDelete: () -> Unit,
-    onTogglePin: () -> Unit,
-) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = { Text(if (pinned) "Unpin" else "Pin") },
-            leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_push_pin), null) },
-            onClick = {
-                onDismiss()
-                onTogglePin()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-            onClick = {
-                onDismiss()
-                onDelete()
-            },
-        )
-    }
-}
-
-private fun relativeTime(post: WallPost, now: Long): String = when {
-    post.id < 0 -> "Sending…"
-    now - post.created.toEpochMilli() < DateUtils.MINUTE_IN_MILLIS -> "Just now"
-    else -> DateUtils.getRelativeTimeSpanString(post.created.toEpochMilli(), now, DateUtils.MINUTE_IN_MILLIS).toString()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

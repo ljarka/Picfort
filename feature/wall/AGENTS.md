@@ -1,27 +1,31 @@
 # feature:wall — AGENTS.md
 
-Family wall vertical slice: posts stream, today panel (events/trips/birthdays), photo posting, reactions, filtering.
+Family wall vertical slice: one feed of post cards, today panel (events/trips/birthdays), photo posting, reactions, comments, filtering.
 
 ## Scope & Files
 
 | File | Purpose |
 |---|---|
-| `ui/wall/FamilyWallScreen.kt` | UI: `FamilyWallScreen`, `FamilyWallContent`, `FramePhotoCard` (`/frame/photo`, T-091; portrait photos framed uncropped over ambient blur; "Memories" button top-right, T-096), `PhotoBackdrop` from `:core:ui` (T-106), post cards (reaction line), message dialog & photo viewer (reaction bar), compose sheet |
+| `ui/wall/FamilyWallScreen.kt` | UI: `FamilyWallScreen`, `FamilyWallContent`, `WallFeed` (one `LazyColumn`: today panel, frame card, post cards; T-146), `FramePhotoCard` (`/frame/photo`, T-091; "Memories" button, T-096), `PhotoBackdrop` (T-106), photo viewer (reaction bar), compose sheet |
+| `ui/wall/WallPostCard.kt` | `WallPostCard` (T-146): header + ⋮ (pin/delete own), text, inset photo, quiet React/Comment pills, last 2 comments; no divider lines; `CommentLine`, `PostMenu`, `relativeTime` |
+| `ui/wall/WallPostWindow.kt` | `WallPostWindow`: full-screen comments window (Dialog, top bar Back), `WallPostDetail` (post, `ReactionBar`, all comments, long-press delete, field above the keyboard) |
+| `ui/wall/WallComments.kt` | Pure helpers: `withComments`/`withComment`/`withCommentReplaced`/`withoutComment` (optimistic), card preview |
 | `ui/wall/WallReactions.kt` | `ReactionBar` (six emojis, counts, mine highlighted, who reacted), `ReactionSummary` (T-084) |
-| `ui/wall/WallReactionNotifications.kt` | `WallReactionNotifyWorker` (15 min) + `WallReactionNotifyScheduler`, cursor per Immich user, "Tata reacted ❤️" (ADR 0018) |
+| `ui/wall/WallReactionNotifications.kt` | `WallReactionNotifyWorker` (15 min) + scheduler, cursors per Immich user: "Tata reacted ❤️" (ADR 0018) and comments, one per post (`comments:` cursor, tag `wall-comments`, T-146); taps carry `EXTRA_OPEN_WALL_POST_ID` |
 | `ui/wall/TodayPanel.kt` | Today overview panel at the top of the wall (events, ongoing trips, next big event) |
-| `ui/wall/FamilyWallViewModel.kt` | ViewModel: wall stream, polling, new post creation, pin, `toggleReaction` (instant, then the server's answer) |
+| `ui/wall/FamilyWallViewModel.kt` | ViewModel: wall stream, polling, new post, pin, `toggleReaction`, `openComments`/`addComment`/`deleteComment` (instant, then the server's answer; open post reloads comments when the count changes) |
 | `ui/wall/WallRepository.kt` | Repository: server fetch & polling, optimistic updates |
 | `ui/wall/WallAssistantImpl.kt` | `WallAssistantProvider` for Gemini AppFunctions (T-074) |
-| `ui/wall/WallApi.kt` | Server HTTP client: `/wall`, `/wall/{id}` (delete, pin), `/wall/{id}/reactions` (PUT/DELETE), `/wall/first-reactions`; `WALL_REACTIONS` |
-| `test/…/WallScreenshotTest.kt` | Paparazzi snapshots: wall feed (with reactions), frame card with "Memories", reaction bar, dark mode, filtered, today panels |
+| `ui/wall/WallApi.kt` | Server HTTP client: `/wall`, `/wall/{id}` (delete, pin), `/wall/{id}/reactions` (PUT/DELETE), `/wall/first-reactions`, `/wall/{id}/comments` (GET/POST/DELETE), `/wall/new-comments`; `WALL_REACTIONS` |
+| `test/…/WallScreenshotTest.kt` | Paparazzi: wall feed, post cards (0/1/5 comments), comments window (light, dark, empty, loading), frame card, reaction bar, filtered, today panels |
 
 ## Public Contract / Navigation Entry Points
 
-- `FamilyWallScreen(onSettingsClick, onEditMember, onOpenFamily, onOpenEvent, onOpenEvents, onOpenFrame, onOpenMemories, onSetUpServer, topBarActions)`;
+- `FamilyWallScreen(openPostId, onPostOpened, onSettingsClick, onEditMember, onOpenFamily, onOpenEvent, onOpenEvents, onOpenFrame, onOpenMemories, onSetUpServer, topBarActions)`;
   `onOpenMemories` (T-096): the "Memories" button on the frame card, routed by `:app` to `MemoriesScreen`;
   `topBarActions`: icons from `:app` before Settings (the school journal's, ADR 0017), unknown here;
-  `onOpenFamily` is the "+" circle at the end of the avatar row (opens Family settings).
+  `onOpenFamily` is the "+" circle at the end of the avatar row (opens Family settings);
+  `openPostId` (T-146): `:app` passes a tapped notification's post, the Wall opens its comments.
 - `WallReactionNotifyScheduler.start()`: called once from `PicfortApplication.onCreate`.
 
 ## Dependencies & Boundaries
@@ -41,4 +45,5 @@ Family wall vertical slice: posts stream, today panel (events/trips/birthdays), 
 ./gradlew :feature:wall:verifyPaparazziDebug
 ./gradlew :feature:wall:recordPaparazziDebug # on intentional UI changes
 ./scripts/maestro-smoke.sh maestro/wall-reactions.yaml   # device, test server: react, count, take back
+./scripts/maestro-smoke.sh maestro/wall-comments.yaml    # device, test server: comment, card shows it, delete
 ```

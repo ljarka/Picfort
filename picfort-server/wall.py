@@ -5,6 +5,9 @@ Schema changes use `SqliteStore` migrations (ADR 0016) so wall posts survive upd
 Reactions (T-084): anyone reacts to any post with one of `REACTIONS`, once per emoji. The first
 reaction by someone other than the author is remembered on the post (`first_reaction_*`, never
 reset) so the author's phone can notify about it once (`first_reactions`).
+
+Comments (T-146): flat, anyone comments on any post; the comment's author or the post's author
+deletes it. `new_comments` feeds the author's phone notifications (comments by others).
 """
 
 import os
@@ -20,6 +23,9 @@ PHOTO_URL_PREFIX = "/wall/photo/"
 # Slack-like quick reactions; the app shows them in this order.
 REACTIONS = ("\u2764\ufe0f", "\U0001f44d", "\U0001f602", "\U0001f62e", "\U0001f622", "\U0001f389")
 FIRST_REACTIONS_LIMIT = 50
+MAX_COMMENT_LENGTH = 1000
+COMMENTS_PREVIEW = 2
+NEW_COMMENTS_LIMIT = 50
 
 REACTIONS_TABLE = """
 CREATE TABLE reactions (
@@ -32,11 +38,23 @@ CREATE TABLE reactions (
 )
 """
 
+COMMENTS_TABLE = """
+CREATE TABLE comments (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id   INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  author_id TEXT    NOT NULL,
+  author    TEXT    NOT NULL,
+  text      TEXT    NOT NULL,
+  created   TEXT    NOT NULL
+)
+"""
+COMMENTS_INDEX = "CREATE INDEX comments_post ON comments(post_id, created)"
+
 WallError = StoreError
 
 
 class WallStore(SqliteStore):
-    SCHEMA_VERSION = 2
+    SCHEMA_VERSION = 3
     NAME = "wall"
     SCHEMA = """
     CREATE TABLE posts (
@@ -53,7 +71,7 @@ class WallStore(SqliteStore):
       first_reaction_by    TEXT,
       first_reaction_emoji TEXT
     );
-    """ + REACTIONS_TABLE + ";"
+    """ + REACTIONS_TABLE + ";" + COMMENTS_TABLE + ";" + COMMENTS_INDEX + ";"
     MIGRATIONS = {
         1: [
             "ALTER TABLE posts ADD COLUMN first_reaction_at TEXT",
@@ -61,6 +79,7 @@ class WallStore(SqliteStore):
             "ALTER TABLE posts ADD COLUMN first_reaction_emoji TEXT",
             REACTIONS_TABLE,
         ],
+        2: [COMMENTS_TABLE, COMMENTS_INDEX],
     }
 
     def __init__(self, db_path: str, photo_dir: str, clock=utc_now):
@@ -76,8 +95,10 @@ class WallStore(SqliteStore):
             rows = conn.execute(
                 "SELECT * FROM posts ORDER BY pinned DESC, created DESC, id DESC LIMIT ?", (limit,)
             ).fetchall()
-            reactions = self._reactions(conn, [r["id"] for r in rows])
-        return [self._json(r, reactions.get(r["id"], [])) for r in rows]
+            ids = [r["id"] for r in rows]
+            reactions = self._reactions(conn, ids)
+            comments = self._comment_summaries(conn, ids)
+        return [self._json(r, reactions.get(r["id"], []), comments.get(r["id"])) for r in rows]
 
     def get(self, post_id: int):
         with closing(self.connect()) as conn:
@@ -85,7 +106,8 @@ class WallStore(SqliteStore):
             if row is None:
                 return None
             reactions = self._reactions(conn, [post_id])
-        return self._json(row, reactions.get(post_id, []))
+            comments = self._comment_summaries(conn, [post_id])
+        return self._json(row, reactions.get(post_id, []), comments.get(post_id))
 
     def first_reactions(self, author_id: str, since: str) -> list:
         """The caller's posts whose first reaction (by someone else) came after `since`, oldest first."""
@@ -105,6 +127,41 @@ class WallStore(SqliteStore):
                 "at": r["first_reaction_at"],
                 "by": r["first_reaction_by"],
                 "emoji": r["first_reaction_emoji"],
+            }
+            for r in rows
+        ]
+
+    def comments(self, post_id: int):
+        """All comments on a post, oldest first; None when the post doesn't exist."""
+        with closing(self.connect()) as conn:
+            if conn.execute("SELECT 1 FROM posts WHERE id = ?", (post_id,)).fetchone() is None:
+                return None
+            rows = conn.execute(
+                "SELECT * FROM comments WHERE post_id = ? ORDER BY created, id", (post_id,)
+            ).fetchall()
+        return [self._comment_json(r) for r in rows]
+
+    def new_comments(self, author_id: str, since: str) -> list:
+        """Comments by others on the caller's posts made after `since`, oldest first."""
+        if not isinstance(since, str) or not since.strip():
+            raise WallError("since is required (ISO time, e.g. 2026-11-18T12:00:00Z)", 400)
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                "SELECT c.id, c.post_id, c.author, c.text, c.created, p.text AS post_text, p.photo"
+                " FROM comments c JOIN posts p ON p.id = c.post_id"
+                " WHERE p.author_id = ? AND c.author_id != ? AND c.created > ?"
+                " ORDER BY c.created, c.id LIMIT ?",
+                (author_id, author_id, since.strip(), NEW_COMMENTS_LIMIT),
+            ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "post_id": r["post_id"],
+                "post_text": r["post_text"],
+                "has_photo": r["photo"] is not None,
+                "by": r["author"],
+                "text": r["text"],
+                "at": r["created"],
             }
             for r in rows
         ]
@@ -153,6 +210,7 @@ class WallStore(SqliteStore):
             row = conn.execute("SELECT photo FROM posts WHERE id = ?", (post_id,)).fetchone()
             if row is None:
                 return False
+            conn.execute("DELETE FROM comments WHERE post_id = ?", (post_id,))
             conn.execute("DELETE FROM posts WHERE id = ?", (post_id,))
         if row["photo"]:
             try:
@@ -191,6 +249,37 @@ class WallStore(SqliteStore):
                 "DELETE FROM reactions WHERE post_id = ? AND user_id = ? AND emoji = ?", (post_id, user_id, emoji)
             )
         return self.get(post_id)
+
+    def add_comment(self, post_id: int, author_id: str, author: str, text) -> dict | None:
+        """The new comment; None when the post doesn't exist."""
+        text = text.strip() if isinstance(text, str) else ""
+        if not text:
+            raise WallError("text is required", 400)
+        if len(text) > MAX_COMMENT_LENGTH:
+            raise WallError(f"A comment is at most {MAX_COMMENT_LENGTH} characters", 400)
+        with closing(self.connect()) as conn, conn:
+            if conn.execute("SELECT 1 FROM posts WHERE id = ?", (post_id,)).fetchone() is None:
+                return None
+            cur = conn.execute(
+                "INSERT INTO comments (post_id, author_id, author, text, created) VALUES (?, ?, ?, ?, ?)",
+                (post_id, author_id, author, text, self.clock()),
+            )
+            row = conn.execute("SELECT * FROM comments WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return self._comment_json(row)
+
+    def delete_comment(self, post_id: int, comment_id: int, user_id: str):
+        """Deletes it if the caller wrote the comment or the post. Raises 404/403 otherwise."""
+        with closing(self.connect()) as conn, conn:
+            row = conn.execute(
+                "SELECT c.author_id, p.author_id AS post_author FROM comments c"
+                " JOIN posts p ON p.id = c.post_id WHERE c.id = ? AND c.post_id = ?",
+                (comment_id, post_id),
+            ).fetchone()
+            if row is None:
+                raise WallError("Comment not found", 404)
+            if user_id not in (row["author_id"], row["post_author"]):
+                raise WallError("Only the comment's or the post's author can delete it", 403)
+            conn.execute("DELETE FROM comments WHERE id = ?", (comment_id,))
 
     def toggle_pin(self, post_id: int):
         with closing(self.connect()) as conn, conn:
@@ -231,12 +320,42 @@ class WallStore(SqliteStore):
             for post_id, by_emoji in grouped.items()
         }
 
+    @classmethod
+    def _comment_summaries(cls, conn, post_ids: list) -> dict:
+        """{post id: (count, last `COMMENTS_PREVIEW` comments oldest first)} for posts with comments."""
+        if not post_ids:
+            return {}
+        marks = ",".join("?" * len(post_ids))
+        rows = conn.execute(
+            f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY created DESC, id DESC) AS rn,"
+            f" COUNT(*) OVER (PARTITION BY post_id) AS total FROM comments WHERE post_id IN ({marks}))"
+            " WHERE rn <= ? ORDER BY post_id, created, id",
+            [*post_ids, COMMENTS_PREVIEW],
+        ).fetchall()
+        out: dict = {}
+        for r in rows:
+            entry = out.setdefault(r["post_id"], (r["total"], []))
+            entry[1].append(cls._comment_json(r))
+        return out
+
+    @staticmethod
+    def _comment_json(row) -> dict:
+        return {
+            "id": row["id"],
+            "post_id": row["post_id"],
+            "author_id": row["author_id"],
+            "author": row["author"],
+            "text": row["text"],
+            "created": row["created"],
+        }
+
     @staticmethod
     def _inspect_photo(data: bytes):
         return inspect_photo(data, error_cls=WallError)
 
     @staticmethod
-    def _json(row, reactions=()) -> dict:
+    def _json(row, reactions=(), comments=None) -> dict:
+        count, preview = comments or (0, [])
         return {
             "id": row["id"],
             "author_id": row["author_id"],
@@ -248,4 +367,6 @@ class WallStore(SqliteStore):
             "pinned": bool(row["pinned"]),
             "created": row["created"],
             "reactions": list(reactions),
+            "comment_count": count,
+            "comments_preview": preview,
         }

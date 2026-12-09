@@ -46,6 +46,8 @@ class WallScreenshotTest {
         photo: Pair<Int, Int>? = null,
         pinned: Boolean = false,
         reactions: List<WallReaction> = emptyList(),
+        comments: List<WallComment> = emptyList(),
+        commentCount: Int = comments.size,
     ) = WallPost(
         id = id,
         authorId = author,
@@ -57,6 +59,25 @@ class WallScreenshotTest {
         pinned = pinned,
         created = Instant.ofEpochMilli(NOW - minutesAgo * 60_000),
         reactions = reactions,
+        commentCount = commentCount,
+        latestComments = comments,
+    )
+
+    private fun said(id: Int, author: String, minutesAgo: Long, text: String) = WallComment(
+        id = id,
+        postId = 0,
+        authorId = author,
+        authorName = members.first { it.id == author }.name,
+        text = text,
+        created = Instant.ofEpochMilli(NOW - minutesAgo * 60_000),
+    )
+
+    private val tomatoComments = listOf(
+        said(11, "babcia", 20, "Jakie piękne! Przywieziecie w niedzielę?"),
+        said(12, "tata", 15, "Pierwsze w tym roku 🍅"),
+        said(13, "ola", 12, "Mogę jednego?"),
+        said(14, "mama", 10, "Jasne, zostawiłam ci trzy na parapecie"),
+        said(15, "babcia", 5, "To ja poproszę jutro na sałatkę, dziękuję kochani ❤️"),
     )
 
     private fun reacted(emoji: Int, vararg who: String) =
@@ -69,11 +90,21 @@ class WallScreenshotTest {
             25,
             "Pierwsze pomidory z ogródka! 🍅",
             reactions = listOf(reacted(0, "tata", "ola"), reacted(1, "babcia")),
+            comments = tomatoComments.takeLast(2),
+            commentCount = tomatoComments.size,
         ),
         wallPost(2, "tata", 90, "Kto odbiera Olę z treningu w czwartek?", pinned = true),
         wallPost(3, "babcia", 300, "Dziękuję za odwiedziny, było cudownie ❤️"),
         wallPost(4, "ola", 600, "Mam piątkę z matmy!!!"),
-        wallPost(5, "mama", 40, "Wycieczka w Tatry", photo = 1920 to 1280, reactions = listOf(reacted(0, "babcia"))),
+        wallPost(
+            5,
+            "mama",
+            40,
+            "Wycieczka w Tatry",
+            photo = 1920 to 1280,
+            reactions = listOf(reacted(0, "babcia")),
+            comments = listOf(said(21, "ola", 30, "Następnym razem idę z wami!")),
+        ),
         wallPost(6, "tata", 120, null, photo = 1080 to 1440),
         wallPost(7, "ola", 200, "Burek", photo = 1440 to 1440),
         wallPost(8, "babcia", 500, null, photo = 1440 to 1080),
@@ -356,6 +387,65 @@ class WallScreenshotTest {
     @Test
     fun wall_no_server() = snap {
         FamilyWallContent(FamilyWallUiState(configured = false, isLoading = false), now = NOW)
+    }
+
+    /** A post opened from its card (T-146): reactions, all comments, the field to write one. */
+    private fun detail(dark: Boolean, post: WallPost, loading: Boolean = false) = snap(dark) {
+        androidx.compose.material3.Surface {
+            WallPostDetail(
+                post = post,
+                state = FamilyWallUiState(
+                    members = members,
+                    posts = listOf(post),
+                    myId = "mama",
+                    isLoading = false,
+                    openPostId = post.id,
+                    commentsLoading = loading,
+                ),
+                now = NOW,
+                onToggleReaction = {},
+                onSend = {},
+                onDeleteComment = {},
+                onPhotoClick = {},
+            )
+        }
+    }
+
+    @Test
+    fun wall_post_detail() = detail(dark = false, post = wallPosts.first().withComments(tomatoComments))
+
+    @Test
+    fun wall_post_detail_dark() = detail(dark = true, post = wallPosts.first().withComments(tomatoComments))
+
+    @Test
+    fun wall_post_detail_no_comments() = detail(dark = false, post = wallPosts[1])
+
+    @Test
+    fun wall_post_detail_loading() = detail(dark = false, post = wallPosts[2], loading = true)
+
+    /** Cards on their own (T-146): no comments, one comment, five (the last two and "View all"). */
+    @Test
+    fun wall_post_cards() = snap {
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.padding(12.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            listOf(wallPosts[3], wallPosts[4].copy(text = null), wallPosts[0]).forEach { post ->
+                WallPostCard(
+                    post = post,
+                    author = members.first { it.id == post.authorId },
+                    mine = post.authorId == "mama",
+                    myId = "mama",
+                    now = NOW,
+                    commentAuthor = { c -> members.first { it.id == c.authorId } },
+                    onPhotoClick = {},
+                    onToggleReaction = {},
+                    onOpenComments = {},
+                    onDelete = {},
+                    onTogglePin = {},
+                )
+            }
+        }
     }
 
     private companion object {

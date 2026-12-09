@@ -44,6 +44,12 @@ class WallRepository @Inject constructor(
         return api.react(post.id, emoji, add = !mine)
     }
 
+    suspend fun comments(postId: Int): List<WallComment> = api.comments(postId)
+
+    suspend fun addComment(postId: Int, text: String): WallComment = api.addComment(postId, text.trim())
+
+    suspend fun deleteComment(comment: WallComment) = api.deleteComment(comment.postId, comment.id)
+
     private suspend fun compress(uri: Uri): ByteArray =
         compressImageUri(context, uri, maxEdge = MAX_EDGE, jpegQuality = JPEG_QUALITY)
 

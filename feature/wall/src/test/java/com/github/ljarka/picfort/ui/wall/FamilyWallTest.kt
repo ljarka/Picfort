@@ -39,7 +39,7 @@ class FamilyWallTest {
     }
 
     @Test
-    fun `text and photo posts are split, pinned first, then newest`() {
+    fun `one feed of all posts, pinned first, then newest`() {
         val state = FamilyWallUiState(
             posts = listOf(
                 post(1, "mama", 1),
@@ -50,18 +50,16 @@ class FamilyWallTest {
                 post(6, "tata", 0, pinned = true),
             ),
         )
-        assertEquals(listOf(6, 3, 2, 1), state.messages.map { it.id })
-        assertEquals(listOf(5, 4), state.photos.map { it.id })
+        assertEquals(listOf(6, 5, 4, 3, 2, 1), state.feed.map { it.id })
     }
 
     @Test
-    fun `selecting a member filters both`() {
+    fun `selecting a member filters the feed`() {
         val state = FamilyWallUiState(
             posts = listOf(post(1, "mama", 1), post(2, "tata", 2), post(3, "mama", 3, photo = true)),
             selectedMemberId = "mama",
         )
-        assertEquals(listOf(1), state.messages.map { it.id })
-        assertEquals(listOf(3), state.photos.map { it.id })
+        assertEquals(listOf(3, 1), state.feed.map { it.id })
     }
 
     @Test
@@ -90,9 +88,8 @@ class FamilyWallTest {
             posts = listOf(post(1, "mama", 1), post(2, "tester", 2), post(3, "tester", 3, photo = true)),
             hiddenAuthorIds = setOf("tester"),
         )
-        assertEquals(listOf(1), state.messages.map { it.id })
-        assertTrue(state.photos.isEmpty())
-        assertTrue(state.copy(selectedMemberId = "tester").messages.isEmpty())
+        assertEquals(listOf(1), state.feed.map { it.id })
+        assertTrue(state.copy(selectedMemberId = "tester").feed.isEmpty())
     }
 
     @Test

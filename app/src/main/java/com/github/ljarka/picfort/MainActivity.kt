@@ -77,6 +77,7 @@ import com.github.ljarka.picfort.ui.timeline.AlbumRoute
 import com.github.ljarka.picfort.ui.timeline.ImageDetailsRoute
 import com.github.ljarka.picfort.ui.timeline.TimelineScreen
 import com.github.ljarka.picfort.ui.timeline.TimelineSettingsScreen
+import com.github.ljarka.picfort.ui.wall.EXTRA_OPEN_WALL_POST_ID
 import com.github.ljarka.picfort.ui.wall.FamilyWallScreen
 import com.github.ljarka.picfort.videos.VideosScreen
 import dagger.hilt.android.AndroidEntryPoint
@@ -104,7 +105,11 @@ class MainActivity : ComponentActivity() {
     /** A school-journal screen to open from a tapped notification (T-082, ADR 0017). */
     private val openSchoolJournal = MutableStateFlow<String?>(null)
 
+    /** A wall post whose comments to open from a tapped notification (T-146). */
+    private val openWallPostId = MutableStateFlow<Int?>(null)
+
     private fun takeEventFrom(intent: Intent?) {
+        intent?.getIntExtra(EXTRA_OPEN_WALL_POST_ID, -1)?.takeIf { it > 0 }?.let { openWallPostId.value = it }
         intent?.getLongExtra(EXTRA_OPEN_EVENT_ID, -1L)?.takeIf { it > 0 }?.let { openEventId.value = it }
         intent?.getLongExtra(EXTRA_OPEN_SHOPPING_LIST_ID, -1L)?.takeIf { it > 0 }?.let {
             openShoppingListId.value = it
@@ -159,6 +164,16 @@ class MainActivity : ComponentActivity() {
                 if (currentTab != null) {
                     openEventId.value = null
                     navController.navigate(Screen.EventDetail(id))
+                }
+            }
+            val pendingWallPost by openWallPostId.collectAsStateWithLifecycle()
+            LaunchedEffect(pendingWallPost, currentTab) {
+                // To the Wall first; FamilyWallScreen then opens the post and calls back to clear it.
+                if (pendingWallPost != null && currentTab != null && currentTab != Tab.WALL) {
+                    navController.navigate(TabGraph.Wall) {
+                        popUpTo(Screen.FamilyWall)
+                        launchSingleTop = true
+                    }
                 }
             }
             val pendingList by openShoppingListId.collectAsStateWithLifecycle()
@@ -229,6 +244,8 @@ class MainActivity : ComponentActivity() {
                                         composable<Screen.FamilyWall> {
                                             TabRoot {
                                                 FamilyWallScreen(
+                                                    openPostId = pendingWallPost,
+                                                    onPostOpened = { openWallPostId.value = null },
                                                     onSettingsClick = openSettings,
                                                     onEditMember = { userId ->
                                                         navController.navigate(Screen.FamilySettings(userId))

@@ -1,0 +1,57 @@
+# Family Wall comments (T-146): comment on a post, see it on the card, delete it.
+# Test server only: posts "Comments check" and deletes it at the end.
+appId: com.github.ljarka.picfort
+name: Wall comments (T-146)
+tags:
+  - wall
+---
+- runScript:
+    file: scripts/test-data.js
+    env:
+      WALL_CLEAN: "Comments check"
+- runFlow: subflows/open-app.yaml
+- extendedWaitUntil:
+    visible: "Family Wall"
+    timeout: 20000
+- tapOn: "New post"
+- tapOn: "Write something to the family…"
+- inputText: "Comments check"
+- tapOn: "Post"
+- extendedWaitUntil:
+    visible: "Comments check"
+    timeout: 15000
+# Open the comments window from the card's footer: none yet
+- tapOn: "Comment"
+- extendedWaitUntil:
+    visible: "No comments yet. Be the first!"
+    timeout: 10000
+- tapOn: "Write a comment…"
+- inputText: "Pierwszy komentarz"
+- tapOn: "Send comment"
+- extendedWaitUntil:
+    visible: ".*Pierwszy komentarz.*"
+    timeout: 10000
+- assertVisible: "Comments (1)"
+# Back on the wall, the card shows the comment and its count
+- hideKeyboard
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: ".*Pierwszy komentarz.*"
+    timeout: 10000
+- assertVisible: "1 comment"
+# Delete it from the sheet (my own comment)
+- tapOn: "1 comment"
+- longPressOn: ".*Pierwszy komentarz.*"
+- tapOn: "Delete comment"
+- extendedWaitUntil:
+    visible: "No comments yet. Be the first!"
+    timeout: 10000
+- tapOn: "Back"
+- assertVisible: "Comment"
+# Clean up
+- tapOn: "Post options"
+- tapOn: "Delete"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "Comments check"
+    timeout: 10000

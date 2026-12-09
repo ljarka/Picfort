@@ -37,8 +37,38 @@ private const val PREFS = "wall_reactions"
 /** Notification ids of wall reactions, away from backup, event reminders and the school journal. */
 private const val NOTIFICATION_BASE = 300_000
 
-/** A notification for the first reaction on one of my posts (T-084). */
+/** Extra on the launch intent: the wall post whose comments to open (T-146), read by `:app`. */
+const val EXTRA_OPEN_WALL_POST_ID = "com.github.ljarka.picfort.OPEN_WALL_POST_ID"
+
+private const val COMMENTS_CHANNEL_ID = "wall_comments"
+
+/** Comment notifications are tagged, so their ids (post ids) never clash with other notifications. */
+private const val COMMENTS_TAG = "wall-comments"
+private const val COMMENT_PREVIEW_CHARS = 80
+
+/** A notification for the first reaction on one of my posts (T-084), or for new comments on it (T-146). */
 data class ReactionNotification(val postId: Int, val title: String, val text: String)
+
+/**
+ * One notification per post (T-146): "Tata commented on Pierwsze pomidory" / "„Piękne!”", or for
+ * several comments "3 new comments on …" with who wrote them and the newest text.
+ */
+internal fun planCommentNotifications(items: List<NewCommentDto>): List<ReactionNotification> =
+    items.groupBy { it.postId }.map { (postId, comments) ->
+        val first = comments.first()
+        val about = first.postText?.trim()?.takeIf { it.isNotEmpty() }?.let { "„${it.shorten(40)}”" }
+            ?: if (first.hasPhoto) "your photo" else "your post"
+        val last = comments.last()
+        val quote = "„${last.text.trim().shorten(COMMENT_PREVIEW_CHARS)}”"
+        if (comments.size == 1) {
+            ReactionNotification(postId, "${last.by.ifBlank { "Someone" }} commented on $about", quote)
+        } else {
+            val who = comments.map { it.by.ifBlank { "Someone" } }.distinct().joinToString(", ")
+            ReactionNotification(postId, "${comments.size} new comments on $about", "$who · ${last.by}: $quote")
+        }
+    }
+
+private fun String.shorten(max: Int) = if (length <= max) this else take(max - 1).trimEnd() + "…"
 
 /** "Tata reacted ❤️" / the post's text, or "your photo" for a photo without text. */
 internal fun planReactionNotifications(items: List<FirstReactionDto>): List<ReactionNotification> =
@@ -91,23 +121,60 @@ internal suspend fun checkFirstReactions(
     return planReactionNotifications(items)
 }
 
+/** Like [checkFirstReactions], for comments by others on my posts (T-146), with its own cursor. */
+internal suspend fun checkNewComments(
+    api: WallApi,
+    cursor: WallReactionCursor,
+    userId: String,
+    now: Instant = Instant.now(),
+): List<ReactionNotification> {
+    val key = "comments:$userId"
+    val since = cursor.since(key)
+    if (since == null) {
+        cursor.save(key, isoSeconds(now))
+        return emptyList()
+    }
+    val items = api.newComments(since)
+    if (items.isEmpty()) return emptyList()
+    cursor.save(key, items.maxOf { it.at })
+    return planCommentNotifications(items)
+}
+
 fun canPostWallNotifications(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-internal fun showReactionNotifications(context: Context, items: List<ReactionNotification>) {
+internal fun showReactionNotifications(context: Context, items: List<ReactionNotification>) =
+    show(context, items, CHANNEL_ID, "Family Wall reactions", "The first reaction to each of your Family Wall posts") {
+        null to NOTIFICATION_BASE + (it.postId and 0x00FF_FFFF)
+    }
+
+internal fun showCommentNotifications(context: Context, items: List<ReactionNotification>) =
+    show(context, items, COMMENTS_CHANNEL_ID, "Family Wall comments", "Comments on your Family Wall posts") {
+        COMMENTS_TAG to it.postId
+    }
+
+private fun show(
+    context: Context,
+    items: List<ReactionNotification>,
+    channelId: String,
+    channelName: String,
+    channelDescription: String,
+    tagAndId: (ReactionNotification) -> Pair<String?, Int>,
+) {
     if (items.isEmpty() || !canPostWallNotifications(context)) return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+    if (manager.getNotificationChannel(channelId) == null) {
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Family Wall reactions", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "The first reaction to each of your Family Wall posts"
+            NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = channelDescription
             },
         )
     }
     items.forEach { item ->
-        val id = NOTIFICATION_BASE + (item.postId and 0x00FF_FFFF)
+        val (tag, id) = tagAndId(item)
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_WALL_POST_ID, item.postId)
         }?.let {
             PendingIntent.getActivity(
                 context,
@@ -116,15 +183,15 @@ internal fun showReactionNotifications(context: Context, items: List<ReactionNot
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_favorite)
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(if (channelId == CHANNEL_ID) R.drawable.ic_favorite else R.drawable.ic_chat_bubble)
             .setContentTitle(item.title)
             .setContentText(item.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(item.text))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        manager.notify(id, notification)
+        manager.notify(tag, id, notification)
     }
 }
 
@@ -155,6 +222,13 @@ class WallReactionNotifyWorker @AssistedInject constructor(
         if (!api.isConfigured || userId.isBlank()) return Result.success()
         return try {
             showReactionNotifications(applicationContext, checkFirstReactions(api, cursor, userId))
+            try {
+                showCommentNotifications(applicationContext, checkNewComments(api, cursor, userId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { // a server without comments yet must not stop reaction notifications
+                Log.w("WallReactions", "Comment check failed: ${e.message}")
+            }
             Result.success()
         } catch (e: CancellationException) {
             throw e

@@ -31,7 +31,38 @@ data class WallPostDto(
     val pinned: Boolean = false,
     val created: String,
     val reactions: List<WallReactionDto> = emptyList(),
+    @SerialName("comment_count") val commentCount: Int = 0,
+    @SerialName("comments_preview") val commentsPreview: List<WallCommentDto> = emptyList(),
 )
+
+/** A comment under a post (T-146). */
+@Serializable
+data class WallCommentDto(
+    val id: Int,
+    @SerialName("post_id") val postId: Int,
+    @SerialName("author_id") val authorId: String,
+    val author: String,
+    val text: String,
+    val created: String,
+)
+
+@Serializable
+private data class WallCommentsDto(val items: List<WallCommentDto> = emptyList())
+
+/** A comment by someone else on one of my posts (T-146), for a notification. */
+@Serializable
+data class NewCommentDto(
+    val id: Int,
+    @SerialName("post_id") val postId: Int,
+    @SerialName("post_text") val postText: String? = null,
+    @SerialName("has_photo") val hasPhoto: Boolean = false,
+    val by: String,
+    val text: String,
+    val at: String,
+)
+
+@Serializable
+private data class NewCommentsDto(val items: List<NewCommentDto> = emptyList())
 
 /** One emoji on a post with everyone who chose it (T-084). */
 @Serializable
@@ -75,6 +106,26 @@ data class WallReaction(val emoji: String, val userIds: List<String>, val names:
     fun isMine(myId: String) = myId in userIds
 }
 
+data class WallComment(
+    /** Negative while it is being sent. */
+    val id: Int,
+    val postId: Int,
+    val authorId: String,
+    /** Name at the time of writing, for authors who aren't Immich users (any more). */
+    val authorName: String,
+    val text: String,
+    val created: Instant,
+)
+
+internal fun WallCommentDto.toComment() = WallComment(
+    id = id,
+    postId = postId,
+    authorId = authorId,
+    authorName = author,
+    text = text,
+    created = runCatching { Instant.parse(created) }.getOrDefault(Instant.EPOCH),
+)
+
 data class WallPost(
     val id: Int,
     val authorId: String,
@@ -89,6 +140,10 @@ data class WallPost(
     val created: Instant,
     /** Emojis with people, in [WALL_REACTIONS] order; none until someone reacts (T-084). */
     val reactions: List<WallReaction> = emptyList(),
+    /** All comments on the post (T-146); [latestComments] holds only the last few of them. */
+    val commentCount: Int = 0,
+    /** The newest comments, oldest first: the last 2 from the feed, all once the post was opened. */
+    val latestComments: List<WallComment> = emptyList(),
 ) {
     /** Width / height, or null when unknown. */
     val aspectRatio: Float?
@@ -110,6 +165,8 @@ internal fun WallPostDto.toPost(base: HttpUrl) = WallPost(
     pinned = pinned,
     created = runCatching { Instant.parse(created) }.getOrDefault(Instant.EPOCH),
     reactions = reactions.filter { it.userIds.isNotEmpty() }.map { WallReaction(it.emoji, it.userIds, it.names) },
+    commentCount = commentCount,
+    latestComments = commentsPreview.map { it.toComment() },
 )
 
 /** [post] with [myId]'s [emoji] added or removed, for an instant answer before the server's. */
@@ -212,6 +269,38 @@ class WallApi @Inject constructor(
         }.body
         return json.decodeFromString<FirstReactionsDto>(text).items
     }
+
+    /** All comments on post [postId], oldest first (T-146). */
+    suspend fun comments(postId: Int): List<WallComment> {
+        val url = commentsUrl(postId).build()
+        return json.decodeFromString<WallCommentsDto>(execute(Request.Builder().url(url).build())).items
+            .map { it.toComment() }
+    }
+
+    suspend fun addComment(postId: Int, text: String): WallComment {
+        val body = buildJsonObject { put("text", text) }.toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url(commentsUrl(postId).build()).post(body).build()
+        return json.decodeFromString<WallCommentDto>(execute(request)).toComment()
+    }
+
+    suspend fun deleteComment(postId: Int, commentId: Int) {
+        val url = commentsUrl(postId).addPathSegment("$commentId").build()
+        execute(Request.Builder().url(url).delete().build())
+    }
+
+    /** Comments by others on my posts after [since] (ISO time), oldest first (T-146). */
+    suspend fun newComments(since: String): List<NewCommentDto> {
+        val url = base().newBuilder().addPathSegment("wall").addPathSegment("new-comments")
+            .addQueryParameter("since", since)
+            .build()
+        val text = server.execute(Request.Builder().url(url).build()) {
+            PicfortServerException.Outdated("wall comments")
+        }.body
+        return json.decodeFromString<NewCommentsDto>(text).items
+    }
+
+    private fun commentsUrl(postId: Int) =
+        base().newBuilder().addPathSegment("wall").addPathSegment("$postId").addPathSegment("comments")
 
     /**
      * Full-colour URL of what the frame currently shows (`/frame/photo`, T-091), versioned so

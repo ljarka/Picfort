@@ -1,4 +1,5 @@
-# Family Wall reactions (T-084): react to a post, see the count on the card, take it back.
+# Family Wall reactions (T-084, card footer since T-146): react to a post from its card, see the
+# count, take it back.
 # Test server only: posts "Reactions check" and deletes it at the end.
 appId: com.github.ljarka.picfort
 name: Wall reactions (T-084)
@@ -21,29 +22,25 @@ tags:
 - extendedWaitUntil:
     visible: "Reactions check"
     timeout: 15000
-# Open it: every quick reaction is there, none chosen yet
-- tapOn: "Reactions check"
+# The card's React button opens every quick reaction, none chosen yet
+- tapOn: "React"
 - extendedWaitUntil:
     visible: "React ❤️"
     timeout: 5000
 - assertVisible: "React 🎉"
 - tapOn: "React ❤️"
-- extendedWaitUntil:
-    visible: "❤️, 1"
-    timeout: 10000
-- tapOn: "Close"
 # The card shows it
-- assertVisible: ".*❤️ 1.*"
+- extendedWaitUntil:
+    visible: ".*❤️ 1.*"
+    timeout: 10000
 # Take it back
-- tapOn: "Reactions check"
+- tapOn: ".*❤️ 1.*"
 - tapOn: "❤️, 1"
 - extendedWaitUntil:
-    visible: "React ❤️"
+    notVisible: ".*❤️ 1.*"
     timeout: 10000
-- tapOn: "Close"
-- assertNotVisible: ".*❤️ 1.*"
 # Clean up
-- longPressOn: "Reactions check"
+- tapOn: "Post options"
 - tapOn: "Delete"
 - tapOn: "Delete"
 - extendedWaitUntil:

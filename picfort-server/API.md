@@ -19,6 +19,10 @@ All family endpoints require `Authorization: Bearer <Immich access token>` (veri
 | `DELETE /wall/<id>` | `204`; also deletes the photo. Own posts only (`403`), `404` if no such post. |
 | `PUT /wall/<id>/pin` | Toggles `pinned` and returns the post. Own posts only (`403`). |
 | `POST /wall/<id>/reactions`, `DELETE /wall/<id>/reactions/<emoji>` | Add or remove the caller's emoji reaction on a post. |
+| `GET /wall/<id>/comments` | `{"items": [...]}` all comments on the post, oldest first (T-146); `404` if no such post |
+| `POST /wall/<id>/comments` | The caller's comment `{"text"}` (1–1000 characters, any post). `201` with the comment; `400` empty or too long |
+| `DELETE /wall/<id>/comments/<cid>` | `204`. The comment's author or the post's author only (`403`); `404` if no such comment on that post |
+| `GET /wall/new-comments?since=<ISO>` | `{"items": [{"id","post_id","post_text","has_photo","by","text","at"}]}`: comments by others on the caller's posts after `since`, for notifications |
 | `GET /wall/photo/<file>` | The photo attached to a post (`photo_url` in the post) |
 | `GET /photo-insights/status`, `GET /photo-insights/labels` | Photo AI status/counts and compact asset labels (`[id, category, sensitive]`) for the caller; labels carry an `ETag` (304 on `If-None-Match`) |
 | `GET /photo-insights/cleanup`, `POST /photo-insights/<id>/dismiss`, `DELETE /photo-insights/<id>`, `POST /photo-insights/delete-batch` (`{"asset_ids": [...]}`, max 500) | Cleanup candidates (owner-only); `?filter=all\|low_quality\|documents\|sensitive\|corrupted` (`sensitive`: photos the AI marked `is_sensitive`, any quality, until kept; `low_quality` and `all` also include unreadable corrupted videos/photos tagged `ai/cleanup/low-quality`, T-142) |
@@ -31,7 +35,7 @@ All family endpoints require `Authorization: Bearer <Immich access token>` (veri
 | `POST /video-insights/<id>/retry` | Forgets the caller's own video's result or failures so the next cycle analyzes it again; `404` otherwise |
 | `GET /wishlist`, `POST /wishlist`, `PATCH /wishlist/<id>`, `DELETE /wishlist/<id>`, `POST /wishlist/preview` | Shared family wishlist items, reservations and link metadata preview |
 
-A post looks like `{"id","author_id","author","text","photo_url","photo_width","photo_height","pinned","created"}`. `photo_width`/`photo_height` are the upright size, so the app can lay out photos before they load. Stored in `wall.db`.
+A post looks like `{"id","author_id","author","text","photo_url","photo_width","photo_height","pinned","created","reactions","comment_count","comments_preview"}`; `comments_preview` holds the last 2 comments, oldest first, each `{"id","post_id","author_id","author","text","created"}`. `photo_width`/`photo_height` are the upright size, so the app can lay out photos before they load. Stored in `wall.db`.
 
 ## Shopping lists
 
