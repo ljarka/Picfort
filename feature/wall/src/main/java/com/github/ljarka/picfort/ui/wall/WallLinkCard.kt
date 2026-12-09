@@ -69,7 +69,13 @@ internal fun WallLinkCard(link: WallLink, modifier: Modifier = Modifier) {
             Box(
                 Modifier
                     .width(VIDEO_THUMB_WIDTH)
-                    .then(if (link.isVideo) Modifier.aspectRatio(VIDEO_IMAGE_RATIO) else Modifier.height(72.dp))
+                    .then(
+                        if (link.isVideo && link.imageUrl != null) {
+                            Modifier.aspectRatio(VIDEO_IMAGE_RATIO)
+                        } else {
+                            Modifier.height(72.dp)
+                        },
+                    )
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
@@ -80,7 +86,7 @@ internal fun WallLinkCard(link: WallLink, modifier: Modifier = Modifier) {
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                } else {
+                } else if (!link.isVideo) {
                     Text(
                         link.site.take(1).uppercase(),
                         style = MaterialTheme.typography.headlineSmall,
@@ -124,7 +130,7 @@ private fun LinkText(link: WallLink, modifier: Modifier) {
         Text(
             link.title ?: link.site,
             style = MaterialTheme.typography.titleSmall,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
     }

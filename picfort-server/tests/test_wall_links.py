@@ -93,6 +93,34 @@ class UnfurlTest(unittest.TestCase):
         no_handle = wall_links.unfurl("https://instagram.com/reel/Cx1/", page=failing)
         self.assertEqual("Reel on Instagram", no_handle["title"])
 
+    def test_instagram_share_link_and_login_redirect_next(self):
+        self.assertEqual("video", wall_links.link_kind("https://www.instagram.com/share/reel/BA123/"))
+        self.assertEqual("video", wall_links.link_kind("https://www.instagram.com/share/BA123/"))
+        share_fail = wall_links.unfurl("https://www.instagram.com/share/reel/BA123/", page=failing)
+        self.assertEqual(("Reel on Instagram", "Instagram", "video"),
+                         (share_fail["title"], share_fail["site"], share_fail["kind"]))
+
+        def login_redirect(url):
+            res = wall_links.preview_from_html(INSTAGRAM_LOGIN, url)
+            res["final_url"] = "https://www.instagram.com/accounts/login/?next=%2Fola.k%2Freel%2FCx1%2F"
+            return res
+
+        redirected = wall_links.unfurl("https://www.instagram.com/share/BA123/", page=login_redirect,
+                                       image=lambda u: self.fail("logo"))
+        self.assertEqual(("Reel on Instagram by @ola.k", "Instagram", "video", None),
+                         (redirected["title"], redirected["site"], redirected["kind"], redirected["image"]))
+
+    def test_instagram_uses_description_and_real_thumbnail_when_title_is_generic(self):
+        html = """<html><head>
+        <meta property="og:title" content="Instagram">
+        <meta property="og:description" content="5K likes - kuchnia_babci: Przepis na pączki">
+        <meta property="og:image" content="https://scontent.cdninstagram.com/v/thumb.jpg">
+        </head></html>"""
+        preview = wall_links.unfurl("https://www.instagram.com/reel/Cx1/", page=page_from(html),
+                                    image=lambda u: jpeg(600, 1000))
+        self.assertEqual("5K likes - kuchnia_babci: Przepis na pączki", preview["title"])
+        self.assertIsNotNone(preview["image"])
+
     def test_no_url_no_preview(self):
         self.assertIsNone(wall_links.unfurl("Obiad o 14", page=self.fail))
 
