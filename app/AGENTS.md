@@ -30,6 +30,8 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 - A tapped event reminder (T-039) carries `EXTRA_OPEN_EVENT_ID`; `MainActivity` opens `Screen.EventDetail`
   once a tab is shown (onCreate / onNewIntent). Settings embeds `EventReminderSettings` (with a Picfort server).
   A tapped shopping reminder (T-040) carries `EXTRA_OPEN_SHOPPING_LIST_ID` and opens `Screen.ShoppingList` the same way.
+  A tapped Wall comment/reaction notification (T-146) carries `EXTRA_OPEN_WALL_POST_ID`: `MainActivity` switches
+  to the Wall tab and passes it as `FamilyWallScreen(openPostId)`, which opens the post's comments.
 - School journal (ADR 0017, removable): `Screen.SchoolJournal`, `Screen.SchoolJournalMessage`, the
   `topBarActions` icon on Wall and School, `schoolJournalNotifyScheduler.start()` in `PicfortApplication`
   and `EXTRA_OPEN_SCHOOL_JOURNAL` in `MainActivity` are the only `:app` lines for it; keep them together so removal stays a short list.
