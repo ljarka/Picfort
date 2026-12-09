@@ -93,8 +93,15 @@ class SettingsViewModel @Inject constructor(
 
     val serverUrl: String get() = serverUrlStore.serverUrl
 
-    /** The Picfort server (frame + Family Wall), or "" when not set. */
-    val picfortServer: String get() = frameSettingsStore.frameUrl
+    private val _picfortServer = MutableStateFlow(frameSettingsStore.frameUrl)
+
+    /** The Picfort server address, or "" when not set. */
+    val picfortServer: StateFlow<String> = _picfortServer.asStateFlow()
+
+    fun refreshPicfortServer() {
+        _picfortServer.value = frameSettingsStore.frameUrl
+        viewModelScope.launch { familyRepository.refresh() }
+    }
 
     /** What the running backup is uploading now and what's next (T-063). */
     val queue: StateFlow<BackupQueueState> = backupQueue.state

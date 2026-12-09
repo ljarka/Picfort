@@ -433,9 +433,11 @@ class MainActivity : ComponentActivity() {
                                     }
                                     composable<Screen.Settings> {
                                         val picfortServer = hiltViewModel<ServerStatusViewModel>()
+                                        LifecycleEventEffect(Lifecycle.Event.ON_START) { picfortServer.recheck() }
                                         SettingsScreen(
                                             onBack = { navController.popBackStack() },
                                             onFrameClick = { navController.navigate(Screen.Frame) },
+                                            onPicfortServerChanged = picfortServer::recheck,
                                             onFamilyClick = { navController.navigate(Screen.FamilySettings()) },
                                             onTrashClick = { navController.navigate(Screen.Trash) },
                                             onCleanupClick = if (picfortServer.configured) {

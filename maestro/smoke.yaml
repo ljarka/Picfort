@@ -63,8 +63,8 @@ name: Smoke — login and all tabs
 - assertVisible: "Add person"
 - back
 - scrollUntilVisible:
-    element: "Picture frame, slideshow and the Family Wall"
-- tapOn: "Picture frame, slideshow and the Family Wall"
+    element: "Frame settings"
+- tapOn: "Frame settings"
 - assertVisible: "Picture frame"
 - back
 - back

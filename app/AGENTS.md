@@ -8,7 +8,7 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 |---|---|
 | `MainActivity.kt` | Android activity, root `NavHost`, tab bar coordination, shared element transitions |
 | `AppNavigation.kt` | Navigation contracts and tab graph mapping (`Screen`, `TabGraph`, `Tab.graph`, `Tab.root`) |
-| `PicfortApplication.kt` | Application class, Hilt AndroidApp entry, Coil image loader init, installs `CrashRecorder` first, starts crash upload / backup / reminders / journal / wall-reaction schedulers |
+| `PicfortApplication.kt` | Application class, Hilt AndroidApp entry, Coil image loader init (incl. GIF decoders, T-147), installs `CrashRecorder` first, starts crash upload / backup / reminders / journal / wall-reaction schedulers |
 | `crash/*` | `CrashRecorder` (uncaught exceptions + Android 11+ `ApplicationExitInfo` ANR/native, no messages), `CrashUploader`, `CrashUploadWorker` / `CrashUploadScheduler` (`POST /crashes`, T-116, ADR 0021) |
 | `network/*` | OkHttp/Retrofit; `AuthInterceptor` (token for Immich and its home address), `PicfortAuthInterceptor` (token for `PICFORT_FAMILY_PATHS` = the server's `AUTH_PREFIXES`), `DebugLoggingInterceptor` (no bodies for uploads/downloads), `UploadTimeoutInterceptor` (5 min for `POST /api/assets` on a slow uplink, T-006) |
 | `AppModule.kt` | Top-level Hilt module: binds cross-feature bridges (e.g. `ImmichUsersSync`) |
@@ -16,7 +16,7 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 | `ui/shell/AppShell.kt` | Floating navigation bar (`TabBar`), `TabRoot`; `Tab.accent` (Wall coral, Shopping mint, Events amber, School sky, Photos periwinkle), applied in `MainActivity` via `AccentTheme` |
 | `ui/init/*` | `InitScreen` (signed in → app) and the one-page setup (T-058): `SetupScreen`/`SetupContent`, `SetupViewModel` (Immich ping → login → `PicfortServerCheck`), `picfortSuggestion` (same host :5000); messages from `SetupHints` (T-086); a server that answers with a problem is saved and shown with its fix, "Try again" / "Continue anyway" (`picfortSavedWithProblem`) |
 | `ui/login/*` | `LoginService` (`/api/auth/login`, via `Provider`: Retrofit reads the base URL when built) |
-| `ui/settings/*` | App settings, server info, backup status (`countInImmich` with the timeline's match, `BackupQueueRow`, Stop; T-063); `AppearanceSettingsStore` ("Colors from wallpaper", off by default → brand palette) |
+| `ui/settings/*` | App settings, separate Picfort server address (`FrameSettingsDialog`) & Picture frame rows, backup status (`countInImmich` with the timeline's match, `BackupQueueRow`, Stop; T-063); `AppearanceSettingsStore` ("Colors from wallpaper", off by default → brand palette) |
 | `backup/*` | Android WorkManager periodic background photo backup; `BackupQueue` (what uploads now/next, T-063), `BackupScheduler.stop()`; `BackupRoute` (home-network address, 413 → waits for home, T-064); reads originals via `setRequireOriginal` (needs `ACCESS_MEDIA_LOCATION`, T-067); runs as a `dataSync` foreground service with Stop on its notification (`BackupStopReceiver`), and "Back up now" leaves a summary notification (`backupFinishedTitle`, T-006) |
 | `backup/share/*` | Share → "Upload to Picfort" (T-119): `ShareUploadActivity` (no UI) copies shared photos/videos to the cache (`SharedFiles`), `ShareUploadWorker` + `ShareUploader` upload them like the backup (checksum check, home address), notification with the result |
 

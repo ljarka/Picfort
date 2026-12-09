@@ -55,18 +55,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.ljarka.picfort.R
 import com.github.ljarka.picfort.backup.BackupQueueState
 import com.github.ljarka.picfort.backup.BackupStatus
 import com.github.ljarka.picfort.local.RequestMediaPermission
 import com.github.ljarka.picfort.ui.events.reminders.EventReminderSettings
+import com.github.ljarka.picfort.ui.frame.FrameSettingsDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onFrameClick: () -> Unit,
+    onPicfortServerChanged: () -> Unit = {},
     onFamilyClick: () -> Unit = {},
     onTrashClick: (() -> Unit)? = null,
     onCleanupClick: (() -> Unit)? = null,
@@ -77,16 +81,29 @@ fun SettingsScreen(
     val backup by viewModel.backup.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
+    val picfortServer by viewModel.picfortServer.collectAsStateWithLifecycle()
     val showFamily by viewModel.showFamily.collectAsStateWithLifecycle()
     val wallpaperColors by viewModel.wallpaperColors.collectAsStateWithLifecycle()
 
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.refreshPicfortServer() }
+
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     var showFoldersDialog by remember { mutableStateOf(false) }
+    var showPicfortServerDialog by remember { mutableStateOf(false) }
     if (showFoldersDialog) {
         BackupFolderDialog(
             state = folders,
             onToggle = viewModel::toggleFolder,
             onDismiss = { showFoldersDialog = false },
+        )
+    }
+    if (showPicfortServerDialog) {
+        FrameSettingsDialog(
+            onDismiss = { showPicfortServerDialog = false },
+            onSaved = {
+                viewModel.refreshPicfortServer()
+                onPicfortServerChanged()
+            },
         )
     }
 
@@ -107,11 +124,12 @@ fun SettingsScreen(
         status = status,
         queue = queue,
         serverUrl = viewModel.serverUrl,
-        picfortServer = viewModel.picfortServer,
+        picfortServer = picfortServer,
         showFamily = showFamily,
         wallpaperColors = wallpaperColors,
         onWallpaperColors = viewModel::setWallpaperColors,
         onBack = onBack,
+        onPicfortServerClick = { showPicfortServerDialog = true },
         onFrameClick = onFrameClick,
         onFamilyClick = onFamilyClick,
         onTrashClick = onTrashClick,
@@ -129,7 +147,7 @@ fun SettingsScreen(
             viewModel.loadFolders()
             showFoldersDialog = true
         },
-        eventReminders = if (viewModel.picfortServer.isNotEmpty()) {
+        eventReminders = if (picfortServer.isNotEmpty()) {
             { EventReminderSettings() }
         } else {
             null
@@ -152,6 +170,7 @@ fun SettingsContent(
     wallpaperColors: Boolean? = null,
     onWallpaperColors: (Boolean) -> Unit = {},
     onBack: () -> Unit = {},
+    onPicfortServerClick: () -> Unit = {},
     onFrameClick: () -> Unit = {},
     onFamilyClick: () -> Unit = {},
     onTrashClick: (() -> Unit)? = null,
@@ -310,9 +329,23 @@ fun SettingsContent(
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionTitle("Picfort server")
             ListItem(
+                modifier = Modifier.clickable(onClick = onPicfortServerClick),
+                headlineContent = { Text("Server address") },
+                supportingContent = {
+                    Text(
+                        picfortServer.ifEmpty {
+                            "Not set: Family Wall, shopping, events, school and frame"
+                        },
+                    )
+                },
+            )
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SectionTitle("Picture frame")
+            ListItem(
                 modifier = Modifier.clickable(onClick = onFrameClick),
-                headlineContent = { Text(picfortServer.ifEmpty { "Not set" }) },
-                supportingContent = { Text("Picture frame, slideshow and the Family Wall") },
+                headlineContent = { Text("Frame settings") },
+                supportingContent = { Text("Slideshow, quiet hours and browser frame") },
             )
 
             if (eventReminders != null) {
