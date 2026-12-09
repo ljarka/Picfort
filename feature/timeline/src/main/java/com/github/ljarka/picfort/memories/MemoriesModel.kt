@@ -67,6 +67,13 @@ fun withoutSensitive(memories: List<MemoryDto>, sensitive: Set<String>): List<Me
 }
 
 /**
+ * Memories are generated overnight and the screen's ViewModel outlives a visit (navigation back
+ * stack, tab switches): re-fetch on a new day, or at most once a minute otherwise (T-145).
+ */
+internal fun memoriesNeedRefresh(lastRunAt: Long, lastDay: LocalDate?, nowMs: Long, today: LocalDate): Boolean =
+    lastDay != today || nowMs - lastRunAt > 60_000
+
+/**
  * Immich memories into the screen's sections, newest day first: "Today" (the most recent year
  * first), then "Saved", then "Earlier". Memories without photos are left out. [locale] formats
  * the dates (read in the ViewModel, not in a composable).

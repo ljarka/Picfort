@@ -37,8 +37,19 @@ class MemoriesViewModel @Inject constructor(
     private val _state = MutableStateFlow(MemoriesUi())
     val state: StateFlow<MemoriesUi> = _state.asStateFlow()
 
+    private var lastRefreshAt = 0L
+    private var lastRefreshDay: LocalDate? = null
+
     init {
         refresh()
+    }
+
+    /**
+     * The app came back to the foreground, or the screen is shown again: Immich generates memories
+     * overnight, so a state fetched yesterday must not stay on screen (T-145).
+     */
+    fun onForeground() {
+        if (memoriesNeedRefresh(lastRefreshAt, lastRefreshDay, System.currentTimeMillis(), LocalDate.now())) refresh()
     }
 
     fun thumbnail(assetId: String, isVideo: Boolean): String =
@@ -47,6 +58,8 @@ class MemoriesViewModel @Inject constructor(
     fun preview(assetId: String, isVideo: Boolean): String = urlProvider.getPreview(assetId, AssetType.REMOTE, isVideo)
 
     fun refresh() {
+        lastRefreshAt = System.currentTimeMillis()
+        lastRefreshDay = LocalDate.now()
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             try {

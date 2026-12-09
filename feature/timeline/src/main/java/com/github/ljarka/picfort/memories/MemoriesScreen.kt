@@ -44,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.github.ljarka.picfort.collections.GridAsset
@@ -55,6 +57,8 @@ private val PLACEHOLDER = Color.LightGray.copy(alpha = 0.3f)
 fun MemoriesScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: Int, source: String) -> Unit) {
     val viewModel: MemoriesViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Back from the background or another tab: pick up memories generated overnight (T-145).
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
     MemoriesContent(
         state = state,
         thumbnail = viewModel::thumbnail,
