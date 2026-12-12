@@ -299,7 +299,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-144](tasks/T-144-share-and-lock-from-timeline.md) | Share in the full-screen viewer (incl. Search) & "Lock" in the timeline selection sheet — moves to Locked Folder and deletes phone copies (like Clean up) | `done` |
 | [T-145](tasks/T-145-memories-refresh-on-new-day.md) | Memories re-fetch on ON_START / new day (≤1/min) — overnight-generated memories no longer need a manual Refresh | `in-progress` |
 | [T-146](tasks/T-146-wall-post-card-comments.md) | Family Wall: one feed of light post cards (React/Comment pills, last 2 comments), flat comments in a full-screen window, comment notifications | `done` |
-| [T-147](tasks/T-147-wall-links-memes-reels.md) | Family Wall: link previews (server unfurl, SSRF-safe), GIF memes (keyboard stickers), reels as link cards opening the app | `in-progress` |
+| [T-147](tasks/T-147-wall-links-memes-reels.md) | Family Wall: link previews (server unfurl, SSRF-safe), GIF memes (keyboard stickers), reels as link cards opening the app | `done` |
 
 ---
 

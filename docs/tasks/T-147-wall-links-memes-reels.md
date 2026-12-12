@@ -1,6 +1,6 @@
 # T-147 — Family Wall: links, memes (GIFs) and reels
 
-**Status:** in-progress (code ready, awaiting commit)  
+**Status:** done (9b3a466, fix d881638)  
 **Component:** server (`picfort-server/wall.py`) + app (`:feature:wall`)  
 **Origin:** The owner wants richer posts than text plus one photo: links, memes, and Instagram
 reels (2026-12-09). It builds on the new card from T-146.
