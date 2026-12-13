@@ -113,6 +113,6 @@ A signed-in phone shows a QR code `picfort://join?server=<Picfort URL>&code=<cod
 
 | Endpoint | Result |
 |---|---|
-| `POST /invites` | Immich token (+ API key). `{immich_url, servers?: {<id>: {url, key}}}` (≤ 10 servers; never read by the server) → `201 {"code","expires_at","ttl_seconds"}`. Replaces the caller's open invite. |
+| `POST /invites` | Immich token (+ API key). `{immich_url, immich_home_url?, servers?: {<id>: {url, key}}}` (≤ 10 servers; never read by the server) → `201 {"code","expires_at","ttl_seconds"}`. Replaces the caller's open invite. |
 | `DELETE /invites` | `204`: the caller's open invite no longer works. |
-| `POST /join` | **Open** (no API key, no token). `{"code"}` → `{"immich_url","api_key","servers"}` (`api_key` is `PICFORT_API_KEY`, `""` without), once. `404` unknown, used or expired; `429` (with `Retry-After`) after 10 wrong codes from one address in 15 minutes. |
+| `POST /join` | **Open** (no API key, no token). `{"code"}` → `{"immich_url","immich_home_url","api_key","servers"}` (`api_key` is `PICFORT_API_KEY`, `""` without), once. `404` unknown, used or expired; `429` (with `Retry-After`) after 10 wrong codes from one address in 15 minutes. |

@@ -2,6 +2,7 @@ package com.github.ljarka.picfort.ui.init
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.ljarka.picfort.backup.BackupSettingsStore
 import com.github.ljarka.picfort.core.model.JoinServerConfig
 import com.github.ljarka.picfort.core.model.JoinableServer
 import com.github.ljarka.picfort.core.network.AccessTokenStore
@@ -59,7 +60,11 @@ data class JoinServerChoice(
 )
 
 /** The family invite this phone is joining with (T-148): the addresses come from it. */
-data class JoinInvite(val picfortServer: String, val servers: List<JoinServerChoice> = emptyList())
+data class JoinInvite(
+    val picfortServer: String,
+    val servers: List<JoinServerChoice> = emptyList(),
+    val immichHomeUrl: String = "",
+)
 
 /**
  * Everything needed to start (T-058): Immich address and login, and the optional Picfort server,
@@ -113,6 +118,7 @@ fun picfortSuggestion(immichAddress: String): String? {
 @HiltViewModel
 class SetupViewModel @Inject constructor(
     private val serverUrlStore: ServerUrlStore,
+    private val backupSettingsStore: BackupSettingsStore,
     private val accessTokenStore: AccessTokenStore,
     private val frameSettingsStore: FrameSettingsStore,
     /** Built only once the Immich address is saved: Retrofit takes its base URL from the store. */
@@ -221,6 +227,7 @@ class SetupViewModel @Inject constructor(
         if (!s.canConnect) return
         viewModelScope.launch {
             if (!s.signedIn && !signIn(s)) return@launch
+            _state.value.invite?.immichHomeUrl?.takeIf { it.isNotBlank() }?.let { backupSettingsStore.homeUrl = it }
             val picfort = _state.value.picfortAddress
             if (!_state.value.askPicfort || picfort.isBlank()) {
                 if (_state.value.askPicfort) picfortServer.markPrompted()
@@ -356,6 +363,6 @@ internal fun joinedState(s: SetupUi, link: JoinLink, joined: JoinedFamily, known
         picfortApiKey = joined.apiKey,
         picfortError = null,
         askPicfort = true,
-        invite = JoinInvite(link.server, servers),
+        invite = JoinInvite(link.server, servers, if (s.signedIn) "" else joined.immichHomeUrl),
     )
 }

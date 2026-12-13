@@ -22,7 +22,7 @@ Joining the family from a QR code (see invites.py, T-148, ADR 0026).
     POST   /invites             -> 201 {"code", "expires_at", "ttl_seconds"}: a one-time invite (15 min)
                                    for {immich_url, servers: {id: {url, key}}}; Immich token needed
     DELETE /invites             -> 204, the caller's open invite withdrawn
-    POST   /join {"code"}       -> {"immich_url", "api_key", "servers"}, once; open (no key, no token).
+    POST   /join {"code"}       -> {"immich_url", "immich_home_url", "api_key", "servers"}, once; open (no key, no token).
                                    404 unknown/used/expired, 429 after 10 wrong codes in 15 min
 
 Family Wall (see wall.py). Every call needs `Authorization: Bearer <Immich token>` (auth.py);
@@ -587,7 +587,12 @@ def register_invites(app: Flask, invites: InviteStore, api_key: str):
         except TooManyWrongCodes as e:
             return error(str(e), 429, retry_after=e.retry_after)
         log.info("Invite redeemed from %s", client_address())
-        return jsonify(immich_url=payload["immich_url"], api_key=api_key, servers=payload["servers"])
+        return jsonify(
+            immich_url=payload["immich_url"],
+            immich_home_url=payload["immich_home_url"],
+            api_key=api_key,
+            servers=payload["servers"],
+        )
 
 
 def json_body() -> dict:

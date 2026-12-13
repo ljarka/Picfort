@@ -2,12 +2,14 @@ package com.github.ljarka.picfort.ui.settings.servers
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.ljarka.picfort.backup.BackupSettingsStore
 import com.github.ljarka.picfort.core.model.JoinableServer
 import com.github.ljarka.picfort.core.network.AccessTokenStore
 import com.github.ljarka.picfort.core.network.AppScope
 import com.github.ljarka.picfort.core.network.FrameSettingsStore
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import com.github.ljarka.picfort.core.network.ServerUrlStore
+import com.github.ljarka.picfort.network.normalizeServerUrl
 import com.github.ljarka.picfort.ui.frame.ConnectionTest
 import com.github.ljarka.picfort.ui.frame.PicfortServerCheck
 import com.github.ljarka.picfort.ui.join.JoinClient
@@ -52,6 +54,7 @@ data class ServersUi(
 @HiltViewModel
 class ServersViewModel @Inject constructor(
     private val serverUrlStore: ServerUrlStore,
+    private val backupSettings: BackupSettingsStore,
     private val tokens: AccessTokenStore,
     private val frameSettings: FrameSettingsStore,
     private val picfortCheck: PicfortServerCheck,
@@ -110,7 +113,8 @@ class ServersViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val servers = joinableServers.mapNotNull { server -> server.current()?.let { server.id to it } }.toMap()
-                val created = joinClient.createInvite(serverUrlStore.serverUrl, servers)
+                val homeUrl = normalizeServerUrl(backupSettings.homeUrl)?.toString()?.trimEnd('/').orEmpty()
+                val created = joinClient.createInvite(serverUrlStore.serverUrl, servers, homeUrl)
                 val link = JoinLink(frameSettings.frameUrl, created.code).toString()
                 val qr = InviteQr(link, System.currentTimeMillis() + created.ttlSeconds * 1000L)
                 _state.update { it.copy(invite = qr, inviteBusy = false) }

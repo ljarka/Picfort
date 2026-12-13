@@ -49,7 +49,7 @@ class InvitesApiTest(unittest.TestCase):
         self.assertGreaterEqual(len(created["code"]), 32)
         joined = self.join(created["code"])
         self.assertEqual(200, joined.status_code)
-        self.assertEqual({"immich_url": "https://photos.example.com", "api_key": "",
+        self.assertEqual({"immich_url": "https://photos.example.com", "immich_home_url": "", "api_key": "",
                           "servers": BODY["servers"]}, joined.get_json())
         self.assertEqual(404, self.join(created["code"]).status_code)
 
@@ -77,7 +77,15 @@ class InvitesApiTest(unittest.TestCase):
         self.assertEqual(401, self.invite(token="wrong").status_code)
         self.assertEqual(400, self.invite(body={"immich_url": "ftp://x"}).status_code)
         self.assertEqual(400, self.invite(body={"immich_url": "https://x", "servers": {"s": {"url": "x"}}}).status_code)
+        self.assertEqual(400, self.invite(body={"immich_url": "https://x", "immich_home_url": "ftp://x"}).status_code)
         self.assertEqual(201, self.invite(body={"immich_url": "https://x"}).status_code)
+        self.assertEqual(201, self.invite(body={"immich_url": "https://x", "immich_home_url": ""}).status_code)
+
+    def test_invite_passes_home_network_address(self):
+        code = self.invite(body={**BODY, "immich_home_url": "http://192.168.0.10:2283"}).get_json()["code"]
+        joined = self.join(code)
+        self.assertEqual(200, joined.status_code)
+        self.assertEqual("http://192.168.0.10:2283", joined.get_json()["immich_home_url"])
 
     def test_join_is_open_and_hands_out_the_api_key(self):
         self.client = self.make_client(api_key="secret")

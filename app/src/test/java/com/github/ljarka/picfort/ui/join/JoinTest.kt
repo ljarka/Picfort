@@ -45,6 +45,7 @@ class JoinTest {
     fun `a redeemed invite fills the addresses and offers only known servers`() {
         val joined = JoinedFamily(
             immichUrl = "https://photos.example.com",
+            immichHomeUrl = "http://192.168.0.10:2283",
             apiKey = "key",
             servers = mapOf(
                 "school" to InviteServerDto("https://school.example.com", "s-key"),
@@ -54,6 +55,7 @@ class JoinTest {
         val link = JoinLink("https://picfort.example.com", "code")
         val s = joinedState(SetupUi(joinError = "old", askPicfort = false), link, joined, setOf(school))
         assertEquals("https://photos.example.com", s.immichAddress)
+        assertEquals("http://192.168.0.10:2283", s.invite?.immichHomeUrl)
         assertEquals("https://picfort.example.com", s.picfortAddress)
         assertEquals("key", s.picfortApiKey)
         assertTrue(s.askPicfort)
@@ -66,7 +68,10 @@ class JoinTest {
 
     @Test
     fun `signed in already keeps the immich address`() {
-        val joined = JoinedFamily(immichUrl = "https://other.example.com")
+        val joined = JoinedFamily(
+            immichUrl = "https://other.example.com",
+            immichHomeUrl = "http://192.168.0.10:2283",
+        )
         val s = joinedState(
             SetupUi(immichAddress = "https://photos.example.com", signedIn = true),
             JoinLink("https://picfort.example.com", "code"),
@@ -74,5 +79,6 @@ class JoinTest {
             emptySet(),
         )
         assertEquals("https://photos.example.com", s.immichAddress)
+        assertEquals("", s.invite?.immichHomeUrl)
     }
 }

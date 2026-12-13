@@ -339,6 +339,9 @@ private fun InviteCard(state: SetupUi, invite: JoinInvite, onToggleServer: (Stri
             }
             Spacer(Modifier.height(12.dp))
             InviteRow("Immich", immichTarget(state.immichAddress).orEmpty())
+            if (invite.immichHomeUrl.isNotBlank()) {
+                InviteRow("Home network address", invite.immichHomeUrl)
+            }
             InviteRow("Picfort server", invite.picfortServer)
             invite.servers.forEach { server ->
                 Row(

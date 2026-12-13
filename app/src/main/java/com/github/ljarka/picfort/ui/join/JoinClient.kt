@@ -18,6 +18,7 @@ data class InviteServerDto(val url: String, val key: String = "")
 @Serializable
 private data class CreateInviteBody(
     @SerialName("immich_url") val immichUrl: String,
+    @SerialName("immich_home_url") val immichHomeUrl: String = "",
     val servers: Map<String, InviteServerDto>,
 )
 
@@ -31,6 +32,7 @@ private data class JoinBody(val code: String)
 @Serializable
 data class JoinedFamily(
     @SerialName("immich_url") val immichUrl: String,
+    @SerialName("immich_home_url") val immichHomeUrl: String = "",
     @SerialName("api_key") val apiKey: String = "",
     val servers: Map<String, InviteServerDto> = emptyMap(),
 )
@@ -40,8 +42,16 @@ class JoinClient @Inject constructor(private val server: PicfortServerClient, pr
     private val jsonType = "application/json".toMediaType()
 
     /** A new invite for the saved Picfort server with what this phone knows. */
-    suspend fun createInvite(immichUrl: String, servers: Map<String, JoinServerConfig>): CreatedInvite {
-        val body = CreateInviteBody(immichUrl, servers.mapValues { (_, s) -> InviteServerDto(s.url, s.key) })
+    suspend fun createInvite(
+        immichUrl: String,
+        servers: Map<String, JoinServerConfig>,
+        immichHomeUrl: String = "",
+    ): CreatedInvite {
+        val body = CreateInviteBody(
+            immichUrl = immichUrl,
+            immichHomeUrl = immichHomeUrl,
+            servers = servers.mapValues { (_, s) -> InviteServerDto(s.url, s.key) },
+        )
         val request = Request.Builder()
             .url(server.base().newBuilder().addPathSegment("invites").build())
             .post(json.encodeToString(CreateInviteBody.serializer(), body).toRequestBody(jsonType))

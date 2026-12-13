@@ -53,7 +53,7 @@ def _http_url(value, name: str) -> str:
 
 
 def validate_payload(body: dict) -> dict:
-    """`{immich_url, servers: {id: {url, key}}}` as sent by the inviting phone."""
+    """`{immich_url, immich_home_url?, servers: {id: {url, key}}}` as sent by the inviting phone."""
     servers = body.get("servers") or {}
     if not isinstance(servers, dict) or len(servers) > MAX_SERVERS:
         raise StoreError(f"`servers` must be an object with at most {MAX_SERVERS} entries")
@@ -65,7 +65,13 @@ def validate_payload(body: dict) -> dict:
             "url": _http_url(server.get("url"), f"servers.{server_id}.url"),
             "key": _text(server.get("key"), f"servers.{server_id}.key", required=False),
         }
-    return {"immich_url": _http_url(body.get("immich_url"), "immich_url"), "servers": clean}
+    raw_home = _text(body.get("immich_home_url"), "immich_home_url", required=False)
+    home_url = _http_url(raw_home, "immich_home_url") if raw_home else ""
+    return {
+        "immich_url": _http_url(body.get("immich_url"), "immich_url"),
+        "immich_home_url": home_url,
+        "servers": clean,
+    }
 
 
 class InviteStore:
