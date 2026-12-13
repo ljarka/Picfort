@@ -30,3 +30,4 @@ Each file in this directory documents one major technical decision.
 | [0023](0023-video-descriptions-only-in-immich.md) | Video descriptions live only in Immich; `video_ai.db` keeps transcripts (amends 0022) |
 | [0024](0024-one-ollama-slot.md) | One Ollama slot: photo AI and video AI staggered starts + shared batch lock |
 | [0025](0025-video-faces-immich-ml.md) | Video faces: LLM presence gate, Immich ML embeddings matched to Immich people, `ai/person/*` tags |
+| [0026](0026-join-invites.md) | Joining the family: one-time invite codes from the Picfort server in a `picfort://join` QR, open `/join`, `JoinableServer` |

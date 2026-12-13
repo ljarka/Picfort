@@ -62,7 +62,7 @@ class AuthInterceptor @Inject constructor(
 
 /** Family features on the Picfort server; the same list as the server's AUTH_PREFIXES (T-018). */
 val PICFORT_FAMILY_PATHS = listOf(
-    "wall", "lists", "receipts", "spending", "wishlist", "events", "school", "family", "crashes",
+    "invites", "wall", "lists", "receipts", "spending", "wishlist", "events", "school", "family", "crashes",
 )
 
 /**

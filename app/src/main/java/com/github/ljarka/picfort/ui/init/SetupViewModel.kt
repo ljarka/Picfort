@@ -2,9 +2,12 @@ package com.github.ljarka.picfort.ui.init
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.ljarka.picfort.core.model.JoinServerConfig
+import com.github.ljarka.picfort.core.model.JoinableServer
 import com.github.ljarka.picfort.core.network.AccessTokenStore
 import com.github.ljarka.picfort.core.network.CleartextNotAllowedException
 import com.github.ljarka.picfort.core.network.FrameSettingsStore
+import com.github.ljarka.picfort.core.network.PicfortServerException
 import com.github.ljarka.picfort.core.network.ServerUrlStore
 import com.github.ljarka.picfort.core.network.immichUnreachableMessage
 import com.github.ljarka.picfort.core.network.isLocalNetworkHost
@@ -13,6 +16,10 @@ import com.github.ljarka.picfort.core.network.notImmichMessage
 import com.github.ljarka.picfort.network.normalizeServerUrl
 import com.github.ljarka.picfort.ui.frame.ConnectionTest
 import com.github.ljarka.picfort.ui.frame.PicfortServerCheck
+import com.github.ljarka.picfort.ui.join.JoinClient
+import com.github.ljarka.picfort.ui.join.JoinLink
+import com.github.ljarka.picfort.ui.join.JoinedFamily
+import com.github.ljarka.picfort.ui.join.PendingJoinLink
 import com.github.ljarka.picfort.ui.login.LoginRequestBody
 import com.github.ljarka.picfort.ui.login.LoginService
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,11 +41,25 @@ import retrofit2.HttpException
 /** What the setup screen is doing right now. */
 enum class SetupStep(val label: String) {
     Idle(""),
+    Joining("Joining the family…"),
     CheckingImmich("Connecting to Immich…"),
     SigningIn("Signing in…"),
     CheckingPicfort("Checking the Picfort server…"),
+    ConnectingServers("Connecting the other servers…"),
     Done(""),
 }
+
+/** A server from the family invite (T-148), e.g. the school journal; untick to skip it. */
+data class JoinServerChoice(
+    val id: String,
+    val label: String,
+    val url: String,
+    val key: String,
+    val selected: Boolean = true,
+)
+
+/** The family invite this phone is joining with (T-148): the addresses come from it. */
+data class JoinInvite(val picfortServer: String, val servers: List<JoinServerChoice> = emptyList())
 
 /**
  * Everything needed to start (T-058): Immich address and login, and the optional Picfort server,
@@ -63,6 +84,11 @@ data class SetupUi(
      * which and how to fix it, T-086): Try again after fixing, or Continue anyway.
      */
     val picfortSavedWithProblem: Boolean = false,
+    /** Joining with a QR code (T-148): Immich and Picfort come from the invite. */
+    val invite: JoinInvite? = null,
+    val joinError: String? = null,
+    /** A server from the invite didn't connect (Picfort is done): Try again, or Continue without it. */
+    val serverError: String? = null,
 ) {
     val busy: Boolean get() = step != SetupStep.Idle && step != SetupStep.Done
     val canConnect: Boolean
@@ -93,6 +119,9 @@ class SetupViewModel @Inject constructor(
     private val loginService: Provider<LoginService>,
     private val okHttpClient: OkHttpClient,
     private val picfortServer: PicfortServerCheck,
+    private val joinClient: JoinClient,
+    private val pendingJoinLink: PendingJoinLink,
+    private val joinableServers: Set<@JvmSuppressWildcards JoinableServer>,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -102,6 +131,60 @@ class SetupViewModel @Inject constructor(
         ),
     )
     val state: StateFlow<SetupUi> = _state.asStateFlow()
+
+    /** A picfort://join link that opened the app (system camera), waiting to be taken. */
+    val pendingLink: StateFlow<JoinLink?> = pendingJoinLink.link
+
+    /**
+     * Joins with the waiting link. Called by the screen on top only: a link can start a second
+     * `MainActivity`, and the hidden one must not take it.
+     */
+    fun takePendingLink() {
+        pendingJoinLink.take()?.let(::join)
+    }
+
+    /** What the Google code scanner read. */
+    fun onScanned(text: String?) {
+        val link = JoinLink.parse(text)
+        if (link == null) {
+            _state.update { it.copy(joinError = "This isn't a Picfort family QR code") }
+        } else {
+            join(link)
+        }
+    }
+
+    fun onScanFailed(message: String) = _state.update { it.copy(joinError = message) }
+
+    fun join(link: JoinLink) {
+        if (_state.value.busy) return
+        _state.update { it.copy(step = SetupStep.Joining, joinError = null) }
+        viewModelScope.launch {
+            val joined = try {
+                joinClient.join(link)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: PicfortServerException) {
+                _state.update { it.copy(step = SetupStep.Idle, joinError = e.message) }
+                return@launch
+            }
+            _state.update { joinedState(it, link, joined, joinableServers) }
+        }
+    }
+
+    /** Back to typing the addresses (the invite's values stay in the fields). */
+    fun cancelInvite() = _state.update { it.copy(invite = null, showApiKey = it.picfortApiKey.isNotEmpty()) }
+
+    fun toggleJoinServer(id: String) = _state.update { s ->
+        val invite = s.invite ?: return@update s
+        s.copy(
+            invite = invite.copy(
+                servers = invite.servers.map { if (it.id == id) it.copy(selected = !it.selected) else it },
+            ),
+        )
+    }
+
+    /** A server from the invite failed: go on without the ones left (Settings → Servers has them later). */
+    fun continueWithoutServers() = _state.update { it.copy(step = SetupStep.Done, serverError = null) }
 
     fun onImmichAddress(value: String) = _state.update { it.copy(immichAddress = value, immichError = null) }
     fun onEmail(value: String) = _state.update { it.copy(email = value, loginError = null) }
@@ -123,9 +206,14 @@ class SetupViewModel @Inject constructor(
 
     /** The Picfort server failed after signing in: go on without it (Settings has it later). */
     fun skipPicfort() {
-        if (savedDuringSetup && !_state.value.picfortSavedWithProblem) picfortServer.save("", "")
+        val keep = _state.value.picfortSavedWithProblem
+        if (savedDuringSetup && !keep) picfortServer.save("", "")
         picfortServer.markPrompted()
-        _state.update { it.copy(step = SetupStep.Done) }
+        if (keep) {
+            viewModelScope.launch { connectInviteServers() }
+        } else {
+            _state.update { it.copy(step = SetupStep.Done) }
+        }
     }
 
     fun connect() {
@@ -159,8 +247,35 @@ class SetupViewModel @Inject constructor(
                 else -> {
                     picfortServer.save(picfort, apiKey)
                     picfortServer.markPrompted()
-                    _state.update { it.copy(step = SetupStep.Done) }
+                    connectInviteServers()
                 }
+            }
+        }
+    }
+
+    /** The invite's ticked servers, once Immich and Picfort work; done when all connected. */
+    private suspend fun connectInviteServers() {
+        val chosen = _state.value.invite?.servers.orEmpty().filter { it.selected }
+        val byId = joinableServers.associateBy { it.id }
+        val failed = mutableListOf<String>()
+        for (choice in chosen) {
+            val server = byId[choice.id] ?: continue
+            _state.update { it.copy(step = SetupStep.ConnectingServers, serverError = null) }
+            val error = server.connect(JoinServerConfig(choice.url, choice.key))
+            if (error == null) {
+                // Connected: not again on Try again.
+                _state.update { s ->
+                    s.copy(invite = s.invite?.copy(servers = s.invite.servers.filterNot { it.id == choice.id }))
+                }
+            } else {
+                failed += "${choice.label}: $error"
+            }
+        }
+        _state.update {
+            if (failed.isEmpty()) {
+                it.copy(step = SetupStep.Done, serverError = null)
+            } else {
+                it.copy(step = SetupStep.Idle, serverError = failed.joinToString("\n"))
             }
         }
     }
@@ -224,4 +339,23 @@ class SetupViewModel @Inject constructor(
     } catch (e: IllegalArgumentException) {
         "That doesn't look like a server address"
     }
+}
+
+/** [s] filled in from a redeemed invite: Immich and Picfort addresses, key, and the known servers. */
+internal fun joinedState(s: SetupUi, link: JoinLink, joined: JoinedFamily, known: Set<JoinableServer>): SetupUi {
+    val labels = known.associate { it.id to it.label }
+    val servers = joined.servers.mapNotNull { (id, server) ->
+        labels[id]?.let { JoinServerChoice(id, it, server.url, server.key) }
+    }.sortedBy { it.label }
+    return s.copy(
+        step = SetupStep.Idle,
+        joinError = null,
+        immichAddress = if (s.signedIn) s.immichAddress else joined.immichUrl,
+        immichError = null,
+        picfortAddress = link.server,
+        picfortApiKey = joined.apiKey,
+        picfortError = null,
+        askPicfort = true,
+        invite = JoinInvite(link.server, servers),
+    )
 }

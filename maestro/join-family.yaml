@@ -1,0 +1,69 @@
+# Joining the family with the invite QR code (T-148, ADR 0026): an invite on the test server, a
+# fresh app, the picfort://join link the QR holds (as the system camera opens it), then only email
+# and password; the Picfort server and the school journal come from the invite. Then Settings →
+# Servers shows them and a new QR code. The Google code scanner itself needs a camera: not here.
+# Test server only. Needs: python3 maestro/scripts/fake-school-server.py (port 5101).
+appId: com.github.ljarka.picfort
+name: Join the family (T-148)
+tags:
+  - school-journal
+---
+- launchApp:
+    clearState: true
+    permissions:
+      # Listed one by one: 'all: allow' stops at the unknown aicore BIND_SERVICE permission
+      android.permission.POST_NOTIFICATIONS: allow
+      android.permission.READ_MEDIA_IMAGES: allow
+      android.permission.READ_MEDIA_VIDEO: allow
+      android.permission.ACCESS_MEDIA_LOCATION: allow
+      android.permission.ACCESS_LOCAL_NETWORK: allow
+- extendedWaitUntil:
+    visible: "Welcome to Picfort"
+    timeout: 20000
+- assertVisible: "Scan QR code to join the family"
+- runScript:
+    file: scripts/test-data.js
+    env:
+      INVITE: "1"
+- openLink: ${output.inviteLink}
+- extendedWaitUntil:
+    visible: "Joining the family"
+    timeout: 15000
+- assertVisible: "School journal"
+- assertNotVisible: "Immich address"
+- tapOn: "Email"
+- inputText: ${MAESTRO_IMMICH_EMAIL}
+- tapOn: "Password"
+- inputText: ${MAESTRO_IMMICH_PASSWORD}
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    notVisible: "Welcome to Picfort"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Family Wall"
+    timeout: 20000
+# The system photo-access dialog sometimes shows despite launchApp permissions.
+- runFlow:
+    when:
+      visible: "Allow all"
+    commands:
+      - tapOn: "Allow all"
+# Settings → Servers: everything from the invite, and a new QR code
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Servers"
+    centerElement: true
+- tapOn: "Immich, Picfort and school servers.*"
+- extendedWaitUntil:
+    visible: "Invite to the family"
+    timeout: 5000
+- tapOn: "Show QR code"
+- extendedWaitUntil:
+    visible: "Scan with the new phone"
+    timeout: 10000
+- assertVisible: "Family invite QR code"
+- tapOn: "Done"
+- scrollUntilVisible:
+    element: "http://10.0.2.2:5101"
+- assertVisible: "http://10.0.2.2:5101"

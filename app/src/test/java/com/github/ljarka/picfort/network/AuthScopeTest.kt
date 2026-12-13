@@ -40,7 +40,9 @@ class AuthScopeTest {
     @Test
     fun `family paths match the server's auth prefixes`() {
         assertEquals(
-            setOf("wall", "lists", "receipts", "spending", "wishlist", "events", "school", "family", "crashes"),
+            setOf(
+                "invites", "wall", "lists", "receipts", "spending", "wishlist", "events", "school", "family", "crashes",
+            ),
             PICFORT_FAMILY_PATHS.toSet(),
         )
     }

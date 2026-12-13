@@ -14,9 +14,11 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 | `AppModule.kt` | Top-level Hilt module: binds cross-feature bridges (e.g. `ImmichUsersSync`) |
 | `assistant/*` | `BasePicfortAppFunctionService` & `PicfortAssistantHandler`: Android 16+ Gemini AppFunctions (T-074) |
 | `ui/shell/AppShell.kt` | Floating navigation bar (`TabBar`), `TabRoot`; `Tab.accent` (Wall coral, Shopping mint, Events amber, School sky, Photos periwinkle), applied in `MainActivity` via `AccentTheme` |
-| `ui/init/*` | `InitScreen` (signed in → app) and the one-page setup (T-058): `SetupScreen`/`SetupContent`, `SetupViewModel` (Immich ping → login → `PicfortServerCheck`), `picfortSuggestion` (same host :5000); messages from `SetupHints` (T-086); a server that answers with a problem is saved and shown with its fix, "Try again" / "Continue anyway" (`picfortSavedWithProblem`) |
+| `ui/init/*` | `InitScreen` (signed in → app) and the one-page setup (T-058): `SetupScreen`/`SetupContent`, `SetupViewModel` (Immich ping → login → `PicfortServerCheck`), `picfortSuggestion` (same host :5000); messages from `SetupHints` (T-086); "Scan QR code to join the family" (Google code scanner) → invite card, only email/password, ticked `JoinableServer`s connected after Picfort (T-148); a server that answers with a problem is saved and shown with its fix, "Try again" / "Continue anyway" (`picfortSavedWithProblem`) |
+| `ui/join/*` | Family invite (T-148, ADR 0026): `JoinLink` (`picfort://join?server=&code=`), `PendingJoinLink` (deep link from `MainActivity`, taken only by the RESUMED setup screen), `JoinClient` (`POST/DELETE /invites`, `POST /join`), `JoinModule` (`@Multibinds Set<JoinableServer>`) |
 | `ui/login/*` | `LoginService` (`/api/auth/login`, via `Provider`: Retrofit reads the base URL when built) |
-| `ui/settings/*` | App settings, separate Picfort server address (`FrameSettingsDialog`) & Picture frame rows, backup status (`countInImmich` with the timeline's match, `BackupQueueRow`, Stop; T-063); `AppearanceSettingsStore` ("Colors from wallpaper", off by default → brand palette) |
+| `ui/settings/servers/*` | Settings → Servers (T-148): Immich address + account, Picfort form (`PicfortServerForm`), each `JoinableServer`, "Show QR code" (ZXing, 15 min countdown, withdrawn on Done/leave via `@AppScope`) |
+| `ui/settings/*` | App settings, "Servers" row (→ `Screen.Servers`) & Picture frame rows, backup status (`countInImmich` with the timeline's match, `BackupQueueRow`, Stop; T-063); `AppearanceSettingsStore` ("Colors from wallpaper", off by default → brand palette) |
 | `backup/*` | Android WorkManager periodic background photo backup; `BackupQueue` (what uploads now/next, T-063), `BackupScheduler.stop()`; `BackupRoute` (home-network address, 413 → waits for home, T-064); reads originals via `setRequireOriginal` (needs `ACCESS_MEDIA_LOCATION`, T-067); runs as a `dataSync` foreground service with Stop on its notification (`BackupStopReceiver`), and "Back up now" leaves a summary notification (`backupFinishedTitle`, T-006) |
 | `backup/share/*` | Share → "Upload to Picfort" (T-119): `ShareUploadActivity` (no UI) copies shared photos/videos to the cache (`SharedFiles`), `ShareUploadWorker` + `ShareUploader` upload them like the backup (checksum check, home address), notification with the result |
 
@@ -48,6 +50,7 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 ./scripts/test-server.sh     # rebuild + recreate the test server (:5051) from picfort-server/; --status
 ./scripts/maestro-smoke.sh   # on a device: clean install, login, every tab (maestro/smoke.yaml)
 ./scripts/maestro-smoke.sh maestro/setup-errors.yaml   # T-058: setup errors, https:// default, Skip
+./scripts/maestro-smoke.sh maestro/join-family.yaml    # T-148: invite link → join → Servers + QR (fake school server)
 # Room filter test on a device (not in CI; uninstalls the app afterwards, log in again with smoke.yaml):
 ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.github.ljarka.picfort.db.RemoteAssetsDaoTest
 ```

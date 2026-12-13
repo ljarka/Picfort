@@ -74,7 +74,7 @@ name: Setup — errors on the one-page setup (T-058)
 - tapOn: "Settings"
 # The quick-actions bar (Trash) sits at the top since 6d4b21f: scroll to the server section.
 - scrollUntilVisible:
-    element: "Not set"
+    element: ".*Picfort server not set.*"
 - assertNotVisible: "Names, photos and hidden accounts"
 - back
 

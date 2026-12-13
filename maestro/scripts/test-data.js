@@ -18,6 +18,8 @@
 // ("Today, 09:45"): the next 5-minute mark at least 2 minutes ahead, local time.
 // BEST=1 to tag 3 photos of one month on the test account with ai/best/frame-worthy, as the Picfort
 // server's photo AI would (T-094, T-097, T-101); output.bestMonth is that month ("July, 2025").
+// INVITE=1 to create a family invite (T-148) on the test server with the fake school-server
+// (10.0.2.2:5101, key test-key); output.inviteLink is the picfort://join link the QR code holds.
 // Credentials come from MAESTRO_* (scripts/maestro-smoke.sh); nothing is logged.
 
 function check(res, what) {
@@ -232,4 +234,16 @@ if (typeof BEST !== "undefined" && BEST === "1") {
   const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
     "October", "November", "December"]
   output.bestMonth = names[parseInt(month.substring(5, 7), 10) - 1] + ", " + month.substring(0, 4)
+}
+
+if (typeof INVITE !== "undefined" && INVITE === "1") {
+  const invite = check(http.post(server + "/invites", {
+    headers: headers,
+    body: JSON.stringify({
+      immich_url: MAESTRO_IMMICH_URL,
+      servers: { school: { url: "http://10.0.2.2:5101/", key: "test-key" } },
+    }),
+  }), "POST /invites")
+  output.inviteLink = "picfort://join?server=" + encodeURIComponent(MAESTRO_PICFORT_SERVER) +
+    "&code=" + encodeURIComponent(invite.code)
 }

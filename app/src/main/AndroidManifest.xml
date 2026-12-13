@@ -41,6 +41,13 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- picfort://join?server=…&code=…: the family QR code, also from the system camera (T-148). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="picfort" android:host="join" />
+            </intent-filter>
         </activity>
 
         <!-- Share → "Upload to Picfort" from a file manager or gallery (T-119). -->

@@ -50,7 +50,8 @@ scheduler and `EXTRA_OPEN_SCHOOL_JOURNAL` did not exist yet): steps 1–3 touche
 outside the module folder). `check-modular-boundaries.sh`, `ktlintCheck`, `testDebugUnitTest` and
 `:app:assembleDebug` were green. `check-modular-boundaries.sh` fails if anything in `core/` mentions
 `school-journal`/`schooljournal`, and checks the module's `AGENTS.md` only while the folder exists.
-Maestro flows `maestro/school-journal*.yaml`, `subflows/school-journal-connect.yaml`,
+Its `JoinableServer` binding (T-148) lives in the module and goes with it; `maestro/join-family.yaml`
+then needs its "School journal" checks removed. Maestro flows `maestro/school-journal*.yaml`, `subflows/school-journal-connect.yaml`,
 `scripts/school-journal-data.js` and `fake-school-server.py` go too (tag `school-journal`).
 
 Leftover `schoolJournal.*` encrypted prefs and `filesDir/school-journal/` on phones are harmless.

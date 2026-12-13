@@ -18,6 +18,13 @@
 With PICFORT_API_KEY set, every call also needs `X-Picfort-Key: <key>`; without it: 401 with
 `WWW-Authenticate: Picfort-Key` (so the app can tell it from a rejected Immich token).
 
+Joining the family from a QR code (see invites.py, T-148, ADR 0026).
+    POST   /invites             -> 201 {"code", "expires_at", "ttl_seconds"}: a one-time invite (15 min)
+                                   for {immich_url, servers: {id: {url, key}}}; Immich token needed
+    DELETE /invites             -> 204, the caller's open invite withdrawn
+    POST   /join {"code"}       -> {"immich_url", "api_key", "servers"}, once; open (no key, no token).
+                                   404 unknown/used/expired, 429 after 10 wrong codes in 15 min
+
 Family Wall (see wall.py). Every call needs `Authorization: Bearer <Immich token>` (auth.py);
 the author is the Immich user of that token.
     GET    /wall?limit=20       -> posts, pinned first, then newest first
@@ -100,6 +107,7 @@ from dashboard import DASHBOARD_PAGE_PATH, register_dashboard
 from auth import Authenticator, AuthError, AuthUnavailable, immich_lookup, immich_partners
 from events import DEFAULT_LIMIT as EVENTS_DEFAULT_LIMIT, EventStore
 from family import FamilyStore
+from invites import InviteStore, TooManyWrongCodes
 from immich import IMMICH_CHECK_LOG, IMMICH_OK, ImmichClient
 from photo_ai import ImmichTagger, OllamaAnalyzer, PhotoAiConfig, PhotoAiStore, PhotoAiWorker
 from shopping import ShoppingStore
@@ -290,11 +298,13 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
                photo_ai_tagger: ImmichTagger = None,
                frame_fetch=None, clock=time.monotonic, data_dir: str | None = None,
                partner_lookup=None, crashes: CrashStore = None,
-               video_ai: VideoAiStore = None, video_ai_worker: VideoAiWorker = None) -> Flask:
+               video_ai: VideoAiStore = None, video_ai_worker: VideoAiWorker = None,
+               invites: InviteStore = None) -> Flask:
     app = Flask(__name__)
     if api_key:
         # The browser frame's and dashboard's pages have no secrets: they ask for the key (T-072, T-095).
-        require_api_key(app, api_key, open_paths={FRAME_PAGE_PATH, DASHBOARD_PAGE_PATH}, clock=clock)
+        # /join is how a new phone gets the key (T-148): it has a one-time invite code instead.
+        require_api_key(app, api_key, open_paths={FRAME_PAGE_PATH, DASHBOARD_PAGE_PATH, JOIN_PATH}, clock=clock)
     # The photo plus a little room for the text fields; larger requests get 413.
     app.config["MAX_CONTENT_LENGTH"] = MAX_PHOTO_BYTES + 64 * 1024
     controller.on_shown = slideshow.photo_changed
@@ -400,6 +410,8 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
         register_auth(app, auth)
     if wall is not None:
         register_wall(app, wall)
+    if invites is not None and auth is not None:
+        register_invites(app, invites, api_key)
     if shopping is not None:
         register_shopping(app, shopping)
     if family is not None:
@@ -527,7 +539,7 @@ def require_api_key(app: Flask, api_key: str, open_paths=frozenset(), clock=time
 # Family features: every call carries the caller's Immich token (ADR 0006, 0008). The frame
 # endpoints stay open on the home network (ADR 0004).
 AUTH_PREFIXES = (
-    "/wall", "/lists", "/receipts", "/spending", "/wishlist",
+    "/invites", "/wall", "/lists", "/receipts", "/spending", "/wishlist",
     "/events", "/school", "/family", "/photo-insights", "/video-insights", "/crashes",
 )
 
@@ -551,6 +563,31 @@ def register_auth(app: Flask, auth: Authenticator):
             log.warning("Auth: %s", e)
             return error(str(e), 502)
         return None
+
+
+JOIN_PATH = "/join"
+
+
+def register_invites(app: Flask, invites: InviteStore, api_key: str):
+    @app.route("/invites", methods=["POST"])
+    def create_invite():
+        return jsonify(invites.create(g.user.id, json_body())), 201
+
+    @app.route("/invites", methods=["DELETE"])
+    def withdraw_invite():
+        invites.withdraw(g.user.id)
+        return "", 204
+
+    @app.route(JOIN_PATH, methods=["POST"])
+    def join():
+        body = request.get_json(silent=True)
+        code = body.get("code") if isinstance(body, dict) else None
+        try:
+            payload = invites.redeem(code, client_address())
+        except TooManyWrongCodes as e:
+            return error(str(e), 429, retry_after=e.retry_after)
+        log.info("Invite redeemed from %s", client_address())
+        return jsonify(immich_url=payload["immich_url"], api_key=api_key, servers=payload["servers"])
 
 
 def json_body() -> dict:
@@ -1430,7 +1467,7 @@ if __name__ == "__main__":
                      shopping_store, family_store, event_store, school_store,
                      photo_ai_store, photo_ai_worker, photo_ai_tagger,
                      partner_lookup=immich_partners(config.immich_url), crashes=crash_store,
-                     video_ai=video_ai_store, video_ai_worker=video_ai_worker)
+                     video_ai=video_ai_store, video_ai_worker=video_ai_worker, invites=InviteStore())
     port = int(os.environ.get("PORT", "5000"))
     log.info("Listening on port %s", port)
     # waitress, not Flask's development server: made for long-running use, and it handles

@@ -1,8 +1,10 @@
 package com.github.ljarka.picfort.ui.init
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,15 +40,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.ljarka.picfort.R
 import com.github.ljarka.picfort.core.ui.R as CoreUiR
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 /** The first screen (T-058): Immich and the Picfort server on one page; done → [onDone]. */
 @Composable
@@ -49,8 +63,24 @@ fun SetupScreen(onDone: () -> Unit) {
     val viewModel: SetupViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.step) { if (state.step == SetupStep.Done) onDone() }
+    // Only while on top (RESUMED): a join link can open a second activity over this one.
+    val pendingLink by viewModel.pendingLink.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
+    LaunchedEffect(pendingLink) { if (pendingLink != null) viewModel.takePendingLink() }
+    val context = LocalContext.current
     SetupContent(
         state = state,
+        // Google code scanner (ADR 0026): its own camera screen, no camera permission here.
+        onScanQr = {
+            val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+            GmsBarcodeScanning.getClient(context, options).startScan()
+                .addOnSuccessListener { viewModel.onScanned(it.rawValue) }
+                .addOnFailureListener {
+                    viewModel.onScanFailed("Couldn't open the scanner: ${it.message ?: "Google Play services"}")
+                }
+        },
+        onCancelInvite = viewModel::cancelInvite,
+        onToggleJoinServer = viewModel::toggleJoinServer,
+        onContinueWithoutServers = viewModel::continueWithoutServers,
         onImmichAddress = viewModel::onImmichAddress,
         onEmail = viewModel::onEmail,
         onPassword = viewModel::onPassword,
@@ -75,6 +105,10 @@ fun SetupContent(
     onConnect: () -> Unit = {},
     onChangeImmich: () -> Unit = {},
     onSkipPicfort: () -> Unit = {},
+    onScanQr: () -> Unit = {},
+    onCancelInvite: () -> Unit = {},
+    onToggleJoinServer: (String) -> Unit = {},
+    onContinueWithoutServers: () -> Unit = {},
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -102,19 +136,40 @@ fun SetupContent(
                 }
             }
             Spacer(Modifier.height(28.dp))
-            SectionTitle("Immich", "Your photo library and your account in it.")
+            val invite = state.invite
+            if (invite == null) {
+                JoinWithQr(state, onScanQr)
+            } else {
+                InviteCard(state, invite, onToggleJoinServer, onCancelInvite)
+            }
+            SectionTitle(
+                "Immich",
+                if (invite != null) {
+                    "Sign in with your own Immich account."
+                } else {
+                    "Your photo library and your account in it."
+                },
+            )
             if (state.signedIn) {
                 SignedIn(state, onChangeImmich)
             } else {
-                AddressField(
-                    value = state.immichAddress,
-                    onValueChange = onImmichAddress,
-                    label = "Immich address",
-                    placeholder = "192.168.0.10:2283 or photos.example.com",
-                    target = immichTarget(state.immichAddress),
-                    error = state.immichError,
-                    enabled = !state.busy,
-                )
+                if (invite == null) {
+                    AddressField(
+                        value = state.immichAddress,
+                        onValueChange = onImmichAddress,
+                        label = "Immich address",
+                        placeholder = "192.168.0.10:2283 or photos.example.com",
+                        target = immichTarget(state.immichAddress),
+                        error = state.immichError,
+                        enabled = !state.busy,
+                    )
+                } else if (state.immichError != null) {
+                    Text(
+                        state.immichError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 OutlinedTextField(
                     value = state.email,
                     onValueChange = onEmail,
@@ -135,13 +190,13 @@ fun SetupContent(
                     supportingText = state.loginError?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
-                        imeAction = if (state.askPicfort) ImeAction.Next else ImeAction.Done,
+                        imeAction = if (state.askPicfort && invite == null) ImeAction.Next else ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(onDone = { onConnect() }),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
             }
-            if (state.askPicfort) {
+            if (state.askPicfort && invite == null) {
                 HorizontalDivider(Modifier.padding(vertical = 24.dp))
                 SectionTitle(
                     "Picfort server · optional",
@@ -193,6 +248,28 @@ fun SetupContent(
                     Text(if (state.signedIn) "Try again" else "Connect")
                 }
             }
+            if (invite != null && state.picfortError != null) {
+                Text(
+                    state.picfortError,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            if (state.serverError != null) {
+                Text(
+                    state.serverError,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                TextButton(
+                    onClick = onContinueWithoutServers,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Text("Continue without it")
+                }
+            }
             if (state.signedIn && state.picfortError != null) {
                 TextButton(onClick = onSkipPicfort, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     // Saved with a server-side problem: the app works, the wall waits for the fix.
@@ -200,6 +277,103 @@ fun SetupContent(
                 }
             }
         }
+    }
+}
+
+/** "Scan QR code to join the family" (T-148), above the manual setup. */
+@Composable
+private fun JoinWithQr(state: SetupUi, onScanQr: () -> Unit) {
+    FilledTonalButton(
+        onClick = onScanQr,
+        enabled = !state.busy,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        if (state.step == SetupStep.Joining) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+            Text(state.step.label)
+        } else {
+            Icon(painterResource(R.drawable.ic_qr_code_scanner), contentDescription = null)
+            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+            Text("Scan QR code to join the family")
+        }
+    }
+    Text(
+        state.joinError ?: "On a family member's phone: Settings → Servers → Invite to the family.",
+        style = MaterialTheme.typography.bodySmall,
+        color = if (state.joinError !=
+            null
+        ) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = Modifier.padding(top = 6.dp),
+    )
+    HorizontalDivider(Modifier.padding(vertical = 24.dp))
+    Text(
+        "Or set it up yourself",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 12.dp),
+    )
+}
+
+/** The family's servers from the QR code; the person only signs in (T-148). */
+@Composable
+private fun InviteCard(state: SetupUi, invite: JoinInvite, onToggleServer: (String) -> Unit, onCancel: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.size(12.dp))
+                Text(
+                    "Joining the family",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            InviteRow("Immich", immichTarget(state.immichAddress).orEmpty())
+            InviteRow("Picfort server", invite.picfortServer)
+            invite.servers.forEach { server ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !state.busy, role = Role.Checkbox) { onToggleServer(server.id) },
+                ) {
+                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                        Text(server.label, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            server.url.removeSuffix("/"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
+                        )
+                    }
+                    Checkbox(checked = server.selected, onCheckedChange = null, enabled = !state.busy)
+                }
+            }
+            TextButton(onClick = onCancel, enabled = !state.busy, modifier = Modifier.align(Alignment.End)) {
+                Text("Enter addresses myself")
+            }
+        }
+    }
+}
+
+@Composable
+private fun InviteRow(label: String, value: String) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
+        )
     }
 }
 

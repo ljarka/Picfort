@@ -3,6 +3,7 @@ package com.github.ljarka.picfort
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -40,6 +41,7 @@ import com.github.ljarka.picfort.collections.AlbumsScreen
 import com.github.ljarka.picfort.collections.GridAsset
 import com.github.ljarka.picfort.collections.SearchScreen
 import com.github.ljarka.picfort.core.database.AssetType
+import com.github.ljarka.picfort.core.network.AccessTokenStore
 import com.github.ljarka.picfort.core.ui.theme.AccentTheme
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.locked.LockedFolderScreen
@@ -56,6 +58,8 @@ import com.github.ljarka.picfort.ui.frame.FrameSettingsDialog
 import com.github.ljarka.picfort.ui.frame.PicfortServerSetupScreen
 import com.github.ljarka.picfort.ui.image.ImageDetailsScreen
 import com.github.ljarka.picfort.ui.init.InitScreen
+import com.github.ljarka.picfort.ui.join.JoinLink
+import com.github.ljarka.picfort.ui.join.PendingJoinLink
 import com.github.ljarka.picfort.ui.school.SchoolScreen
 import com.github.ljarka.picfort.ui.schooljournal.EXTRA_OPEN_SCHOOL_JOURNAL
 import com.github.ljarka.picfort.ui.schooljournal.JournalTab
@@ -65,6 +69,7 @@ import com.github.ljarka.picfort.ui.schooljournal.SchoolJournalTopBarAction
 import com.github.ljarka.picfort.ui.settings.AppearanceSettingsStore
 import com.github.ljarka.picfort.ui.settings.ExperimentalFeaturesScreen
 import com.github.ljarka.picfort.ui.settings.SettingsScreen
+import com.github.ljarka.picfort.ui.settings.servers.ServersScreen
 import com.github.ljarka.picfort.ui.shell.ServerStatusViewModel
 import com.github.ljarka.picfort.ui.shell.Tab
 import com.github.ljarka.picfort.ui.shell.TabBar
@@ -96,6 +101,12 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var appearanceSettings: AppearanceSettingsStore
 
+    @Inject
+    lateinit var pendingJoinLink: PendingJoinLink
+
+    @Inject
+    lateinit var accessTokenStore: AccessTokenStore
+
     /** An event to open from a tapped reminder (T-039), once the app is past login. */
     private val openEventId = MutableStateFlow<Long?>(null)
 
@@ -109,6 +120,14 @@ class MainActivity : ComponentActivity() {
     private val openWallPostId = MutableStateFlow<Int?>(null)
 
     private fun takeEventFrom(intent: Intent?) {
+        // picfort://join from the system camera (T-148): only for a phone that isn't set up yet.
+        JoinLink.parse(intent?.dataString)?.let { link ->
+            if (accessTokenStore.hasData()) {
+                Toast.makeText(this, "Picfort is already set up on this phone", Toast.LENGTH_LONG).show()
+            } else {
+                pendingJoinLink.offer(link)
+            }
+        }
         intent?.getIntExtra(EXTRA_OPEN_WALL_POST_ID, -1)?.takeIf { it > 0 }?.let { openWallPostId.value = it }
         intent?.getLongExtra(EXTRA_OPEN_EVENT_ID, -1L)?.takeIf { it > 0 }?.let { openEventId.value = it }
         intent?.getLongExtra(EXTRA_OPEN_SHOPPING_LIST_ID, -1L)?.takeIf { it > 0 }?.let {
@@ -437,7 +456,7 @@ class MainActivity : ComponentActivity() {
                                         SettingsScreen(
                                             onBack = { navController.popBackStack() },
                                             onFrameClick = { navController.navigate(Screen.Frame) },
-                                            onPicfortServerChanged = picfortServer::recheck,
+                                            onServersClick = { navController.navigate(Screen.Servers) },
                                             onFamilyClick = { navController.navigate(Screen.FamilySettings()) },
                                             onTrashClick = { navController.navigate(Screen.Trash) },
                                             onCleanupClick = if (picfortServer.configured) {
@@ -452,6 +471,10 @@ class MainActivity : ComponentActivity() {
                                                 navController.navigate(Screen.TimelineSettings)
                                             },
                                         )
+                                    }
+                                    composable<Screen.Servers> {
+                                        // Settings re-checks the Picfort server when it is back on screen.
+                                        ServersScreen(onBack = { navController.popBackStack() })
                                     }
                                     composable<Screen.Trash> {
                                         TrashScreen(

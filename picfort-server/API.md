@@ -106,3 +106,13 @@ Crash and ANR reports from family phones, without exception messages (T-116, ADR
 | Endpoint | Result |
 |---|---|
 | `POST /crashes` | `{"reports": [{time, app_version, version_code, android, device, kind: "crash"\|"anr"\|"native", thread?, exception?, frames?, causes?: [{exception, frames}]}]}` (≤ 20 reports, ≤ 64 KB each, no free-text/message fields) → `201 {"accepted": n}`. |
+
+## Joining the family (invites)
+
+A signed-in phone shows a QR code `picfort://join?server=<Picfort URL>&code=<code>`; the new phone redeems the code once (T-148, [ADR 0026](../docs/decisions/0026-join-invites.md)). Invites live in memory for 15 minutes, one open invite per Immich user.
+
+| Endpoint | Result |
+|---|---|
+| `POST /invites` | Immich token (+ API key). `{immich_url, servers?: {<id>: {url, key}}}` (≤ 10 servers; never read by the server) → `201 {"code","expires_at","ttl_seconds"}`. Replaces the caller's open invite. |
+| `DELETE /invites` | `204`: the caller's open invite no longer works. |
+| `POST /join` | **Open** (no API key, no token). `{"code"}` → `{"immich_url","api_key","servers"}` (`api_key` is `PICFORT_API_KEY`, `""` without), once. `404` unknown, used or expired; `429` (with `Retry-After`) after 10 wrong codes from one address in 15 minutes. |

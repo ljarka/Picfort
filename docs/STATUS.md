@@ -300,6 +300,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-145](tasks/T-145-memories-refresh-on-new-day.md) | Memories re-fetch on ON_START / new day (≤1/min) — overnight-generated memories no longer need a manual Refresh | `in-progress` |
 | [T-146](tasks/T-146-wall-post-card-comments.md) | Family Wall: one feed of light post cards (React/Comment pills, last 2 comments), flat comments in a full-screen window, comment notifications | `done` |
 | [T-147](tasks/T-147-wall-links-memes-reels.md) | Family Wall: link previews (server unfurl, SSRF-safe), GIF memes (keyboard stickers), reels as link cards opening the app | `done` |
+| [T-148](tasks/T-148-join-family-qr.md) | Join the family with a QR code (one-time invite, `picfort://join`, Google code scanner); Settings → Servers screen | `in-progress` |
 
 ---
 
@@ -341,3 +342,4 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [0023](decisions/0023-video-descriptions-only-in-immich.md) | Video descriptions live only in Immich; `video_ai.db` keeps transcripts (amends 0022) |
 | [0024](decisions/0024-one-ollama-slot.md) | One Ollama slot: photo AI and video AI staggered starts + shared batch lock |
 | [0025](decisions/0025-video-faces-immich-ml.md) | Video faces: LLM presence gate, Immich ML embeddings matched to Immich people, `ai/person/*` tags |
+| [0026](decisions/0026-join-invites.md) | Joining the family: one-time invite codes from the Picfort server in a `picfort://join` QR, open `/join`, `JoinableServer` |

@@ -14,6 +14,10 @@ sealed interface Screen {
     @Serializable
     object Settings : Screen
 
+    /** Settings → Servers: Immich, Picfort, school server and the family invite QR (T-148). */
+    @Serializable
+    object Servers : Screen
+
     /** Settings -> Timeline: display filters and Immich tag management (T-092). */
     @Serializable
     object TimelineSettings : Screen

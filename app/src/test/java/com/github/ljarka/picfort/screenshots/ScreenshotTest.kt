@@ -29,6 +29,8 @@ import com.github.ljarka.picfort.core.ui.theme.AccentTheme
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.ui.events.EventsListContent
 import com.github.ljarka.picfort.ui.events.EventsListUi
+import com.github.ljarka.picfort.ui.init.JoinInvite
+import com.github.ljarka.picfort.ui.init.JoinServerChoice
 import com.github.ljarka.picfort.ui.init.SetupContent
 import com.github.ljarka.picfort.ui.init.SetupStep
 import com.github.ljarka.picfort.ui.init.SetupUi
@@ -39,6 +41,10 @@ import com.github.ljarka.picfort.ui.settings.ExperimentalFeaturesContent
 import com.github.ljarka.picfort.ui.settings.ExperimentalFeaturesUi
 import com.github.ljarka.picfort.ui.settings.PhotoAccessLevel
 import com.github.ljarka.picfort.ui.settings.SettingsContent
+import com.github.ljarka.picfort.ui.settings.servers.InviteQr
+import com.github.ljarka.picfort.ui.settings.servers.OtherServer
+import com.github.ljarka.picfort.ui.settings.servers.ServersContent
+import com.github.ljarka.picfort.ui.settings.servers.ServersUi
 import com.github.ljarka.picfort.ui.shell.Tab
 import com.github.ljarka.picfort.ui.shell.TabBar
 import com.github.ljarka.picfort.ui.shell.TabRoot
@@ -227,6 +233,16 @@ class ScreenshotTest {
         lastRunAt = NOW - 2 * 3_600_000,
     )
 
+    private val schoolChoice = JoinServerChoice("school", "School journal", "https://school.example.com", "key")
+
+    private val setupJoining = SetupUi(
+        immichAddress = "https://photos.example.com",
+        email = "ola@example.com",
+        picfortAddress = "https://picfort.example.com",
+        picfortApiKey = "key",
+        invite = JoinInvite("https://picfort.example.com", listOf(schoolChoice)),
+    )
+
     private val setupFilled = SetupUi(
         immichAddress = "192.168.0.10:2283",
         email = "ola@example.com",
@@ -242,6 +258,26 @@ class ScreenshotTest {
     @Test
     fun setup_filled_dark() = snap(dark = true) {
         SetupContent(setupFilled.copy(picfortAddress = "picfort.example.com", showApiKey = true))
+    }
+
+    /** T-148: joined with the family QR code; only email and password left, school can be unticked. */
+    @Test
+    fun setup_joining() = snap {
+        SetupContent(setupJoining)
+    }
+
+    @Test
+    fun setup_joining_dark() = snap(dark = true) {
+        SetupContent(
+            setupJoining.copy(
+                invite = setupJoining.invite?.copy(servers = listOf(schoolChoice.copy(selected = false))),
+            ),
+        )
+    }
+
+    @Test
+    fun setup_join_failed() = snap {
+        SetupContent(SetupUi(joinError = "This QR code was already used or has expired. Ask for a new one."))
     }
 
     @Test
@@ -353,7 +389,6 @@ class ScreenshotTest {
                 uploadingId = 2L,
                 uploadProgress = 0.4f,
             ),
-            serverUrl = "https://photos.example.com",
             picfortServer = "http://192.168.0.105:5000",
             showFamily = true,
             wallpaperColors = false,
@@ -369,10 +404,45 @@ class ScreenshotTest {
         SettingsContent(
             backup = backup,
             status = BackupStatus.Idle,
-            serverUrl = "https://photos.example.com",
             showFamily = true,
             onTrashClick = {},
             onCleanupClick = {},
+            now = NOW,
+        )
+    }
+
+    private val servers = ServersUi(
+        immichAddress = "https://photos.example.com",
+        immichAccount = "ola@example.com",
+        picfortSaved = "http://192.168.0.105:5000",
+        picfortAddress = "http://192.168.0.105:5000",
+        others = listOf(OtherServer("School journal", "https://school.example.com/")),
+    )
+
+    /** T-148: Settings → Servers. */
+    @Test
+    fun servers() = snap { ServersContent(servers, now = NOW) }
+
+    @Test
+    fun servers_invite_qr() = snap {
+        ServersContent(
+            servers.copy(
+                invite = InviteQr(
+                    "picfort://join?server=http%3A%2F%2F192.168.0.105%3A5000&code=abc",
+                    NOW + 754_000,
+                ),
+            ),
+            now = NOW,
+        )
+    }
+
+    @Test
+    fun servers_invite_qr_dark() = snap(dark = true) {
+        ServersContent(
+            servers.copy(
+                others = listOf(OtherServer("School journal", null)),
+                invite = InviteQr("picfort://join?server=http%3A%2F%2F192.168.0.105%3A5000&code=abc", NOW + 754_000),
+            ),
             now = NOW,
         )
     }

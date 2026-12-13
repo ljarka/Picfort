@@ -63,14 +63,13 @@ import com.github.ljarka.picfort.backup.BackupQueueState
 import com.github.ljarka.picfort.backup.BackupStatus
 import com.github.ljarka.picfort.local.RequestMediaPermission
 import com.github.ljarka.picfort.ui.events.reminders.EventReminderSettings
-import com.github.ljarka.picfort.ui.frame.FrameSettingsDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onFrameClick: () -> Unit,
-    onPicfortServerChanged: () -> Unit = {},
+    onServersClick: () -> Unit = {},
     onFamilyClick: () -> Unit = {},
     onTrashClick: (() -> Unit)? = null,
     onCleanupClick: (() -> Unit)? = null,
@@ -89,21 +88,11 @@ fun SettingsScreen(
 
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     var showFoldersDialog by remember { mutableStateOf(false) }
-    var showPicfortServerDialog by remember { mutableStateOf(false) }
     if (showFoldersDialog) {
         BackupFolderDialog(
             state = folders,
             onToggle = viewModel::toggleFolder,
             onDismiss = { showFoldersDialog = false },
-        )
-    }
-    if (showPicfortServerDialog) {
-        FrameSettingsDialog(
-            onDismiss = { showPicfortServerDialog = false },
-            onSaved = {
-                viewModel.refreshPicfortServer()
-                onPicfortServerChanged()
-            },
         )
     }
 
@@ -123,13 +112,12 @@ fun SettingsScreen(
         backup = backup,
         status = status,
         queue = queue,
-        serverUrl = viewModel.serverUrl,
         picfortServer = picfortServer,
         showFamily = showFamily,
         wallpaperColors = wallpaperColors,
         onWallpaperColors = viewModel::setWallpaperColors,
         onBack = onBack,
-        onPicfortServerClick = { showPicfortServerDialog = true },
+        onServersClick = onServersClick,
         onFrameClick = onFrameClick,
         onFamilyClick = onFamilyClick,
         onTrashClick = onTrashClick,
@@ -160,7 +148,6 @@ fun SettingsScreen(
 fun SettingsContent(
     backup: BackupSettingsUi,
     status: BackupStatus,
-    serverUrl: String,
     /** What the running backup uploads now and next; empty when idle. */
     queue: BackupQueueState = BackupQueueState(),
     /** Picfort server address, "" when not set. */
@@ -170,7 +157,7 @@ fun SettingsContent(
     wallpaperColors: Boolean? = null,
     onWallpaperColors: (Boolean) -> Unit = {},
     onBack: () -> Unit = {},
-    onPicfortServerClick: () -> Unit = {},
+    onServersClick: () -> Unit = {},
     onFrameClick: () -> Unit = {},
     onFamilyClick: () -> Unit = {},
     onTrashClick: (() -> Unit)? = null,
@@ -327,14 +314,16 @@ fun SettingsContent(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SectionTitle("Picfort server")
+            SectionTitle("Servers")
             ListItem(
-                modifier = Modifier.clickable(onClick = onPicfortServerClick),
-                headlineContent = { Text("Server address") },
+                modifier = Modifier.clickable(onClick = onServersClick),
+                headlineContent = { Text("Servers") },
                 supportingContent = {
                     Text(
-                        picfortServer.ifEmpty {
-                            "Not set: Family Wall, shopping, events, school and frame"
+                        if (picfortServer.isEmpty()) {
+                            "Immich · Picfort server not set: Family Wall, shopping, events, school and frame"
+                        } else {
+                            "Immich, Picfort and school servers · invite to the family"
                         },
                     )
                 },
@@ -375,7 +364,6 @@ fun SettingsContent(
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionTitle("Account")
-            ListItem(headlineContent = { Text("Server") }, supportingContent = { Text(serverUrl) })
             ListItem(
                 modifier = Modifier.clickable { confirmLogout = true },
                 headlineContent = { Text("Log out", color = MaterialTheme.colorScheme.error) },
