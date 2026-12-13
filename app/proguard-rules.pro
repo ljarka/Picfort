@@ -19,3 +19,12 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# play-services-code-scanner pulls in firebase-components:16.1.0, whose consumer rule
+# (`-keep class * implements com.google.firebase.components.ComponentRegistrar`) omits
+# `<init>()`. Under R8 full mode, R8 strips CommonComponentRegistrar's default constructor,
+# so MlKitContext never registers SharedPrefManager and GmsBarcodeScanning.getClient()
+# crashes with a NullPointerException in release builds.
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+}

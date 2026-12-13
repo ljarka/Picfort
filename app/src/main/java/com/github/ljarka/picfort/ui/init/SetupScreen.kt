@@ -72,11 +72,15 @@ fun SetupScreen(onDone: () -> Unit) {
         // Google code scanner (ADR 0026): its own camera screen, no camera permission here.
         onScanQr = {
             val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-            GmsBarcodeScanning.getClient(context, options).startScan()
-                .addOnSuccessListener { viewModel.onScanned(it.rawValue) }
-                .addOnFailureListener {
-                    viewModel.onScanFailed("Couldn't open the scanner: ${it.message ?: "Google Play services"}")
+            val showFailure: (Throwable) -> Unit = {
+                viewModel.onScanFailed("Couldn't open the scanner: ${it.message ?: "Google Play services"}")
+            }
+            runCatching { GmsBarcodeScanning.getClient(context, options).startScan() }
+                .onSuccess { task ->
+                    task.addOnSuccessListener { viewModel.onScanned(it.rawValue) }
+                        .addOnFailureListener(showFailure)
                 }
+                .onFailure(showFailure)
         },
         onCancelInvite = viewModel::cancelInvite,
         onToggleJoinServer = viewModel::toggleJoinServer,
