@@ -43,6 +43,7 @@ import com.github.ljarka.picfort.ui.settings.PhotoAccessLevel
 import com.github.ljarka.picfort.ui.settings.SettingsContent
 import com.github.ljarka.picfort.ui.settings.servers.InviteQr
 import com.github.ljarka.picfort.ui.settings.servers.OtherServer
+import com.github.ljarka.picfort.ui.settings.servers.ScannedInvite
 import com.github.ljarka.picfort.ui.settings.servers.ServersContent
 import com.github.ljarka.picfort.ui.settings.servers.ServersUi
 import com.github.ljarka.picfort.ui.shell.Tab
@@ -442,6 +443,25 @@ class ScreenshotTest {
             servers.copy(
                 others = listOf(OtherServer("School journal", null)),
                 invite = InviteQr("picfort://join?server=http%3A%2F%2F192.168.0.105%3A5000&code=abc", NOW + 754_000),
+            ),
+            now = NOW,
+        )
+    }
+
+    @Test
+    fun servers_scanned_invite() = snap {
+        ServersContent(
+            servers.copy(
+                picfortSaved = "",
+                picfortAddress = "",
+                others = listOf(OtherServer("School journal", null)),
+                scanned = ScannedInvite(
+                    picfortServer = "http://192.168.0.105:5000",
+                    immichHomeUrl = "http://192.168.0.105:2283",
+                    servers = listOf(
+                        JoinServerChoice("school", "School journal", "https://school.example.com", "k"),
+                    ),
+                ),
             ),
             now = NOW,
         )

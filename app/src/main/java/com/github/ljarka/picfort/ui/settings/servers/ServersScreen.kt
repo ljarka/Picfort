@@ -3,9 +3,12 @@ package com.github.ljarka.picfort.ui.settings.servers
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,10 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -48,7 +53,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -59,6 +66,7 @@ import com.github.ljarka.picfort.R
 import com.github.ljarka.picfort.core.network.normalizeFrameUrl
 import com.github.ljarka.picfort.ui.frame.ConnectionTest
 import com.github.ljarka.picfort.ui.frame.PicfortServerForm
+import com.github.ljarka.picfort.ui.join.scanJoinQr
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -72,6 +80,7 @@ fun ServersScreen(onBack: () -> Unit, onPicfortServerChanged: () -> Unit = {}) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.reload() }
     // Leaving the screen withdraws the invite: a QR nobody looks at shouldn't stay valid.
     DisposableEffect(Unit) { onDispose { viewModel.closeInvite() } }
+    val context = LocalContext.current
     ServersContent(
         state = state,
         onBack = onBack,
@@ -84,6 +93,10 @@ fun ServersScreen(onBack: () -> Unit, onPicfortServerChanged: () -> Unit = {}) {
         },
         onInvite = viewModel::createInvite,
         onCloseInvite = viewModel::closeInvite,
+        onScanQr = { scanJoinQr(context, viewModel::onScanned, viewModel::onScanFailed) },
+        onToggleScannedServer = viewModel::toggleScannedServer,
+        onApplyScanned = { viewModel.applyScanned(onPicfortServerChanged) },
+        onCancelScanned = viewModel::cancelScanned,
     )
 }
 
@@ -98,6 +111,10 @@ fun ServersContent(
     onSavePicfort: () -> Unit = {},
     onInvite: () -> Unit = {},
     onCloseInvite: () -> Unit = {},
+    onScanQr: () -> Unit = {},
+    onToggleScannedServer: (String) -> Unit = {},
+    onApplyScanned: () -> Unit = {},
+    onCancelScanned: () -> Unit = {},
     /** Fixed "now" for screenshot tests; null ticks every second. */
     now: Long? = null,
 ) {
@@ -119,7 +136,16 @@ fun ServersContent(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
-            InviteSection(state, onInvite, onCloseInvite, now)
+            InviteSection(
+                state = state,
+                onInvite = onInvite,
+                onClose = onCloseInvite,
+                onScanQr = onScanQr,
+                onToggleScannedServer = onToggleScannedServer,
+                onApplyScanned = onApplyScanned,
+                onCancelScanned = onCancelScanned,
+                fixedNow = now,
+            )
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionTitle("Immich")
@@ -167,39 +193,74 @@ fun ServersContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InviteSection(state: ServersUi, onInvite: () -> Unit, onClose: () -> Unit, fixedNow: Long?) {
+private fun InviteSection(
+    state: ServersUi,
+    onInvite: () -> Unit,
+    onClose: () -> Unit,
+    onScanQr: () -> Unit,
+    onToggleScannedServer: (String) -> Unit,
+    onApplyScanned: () -> Unit,
+    onCancelScanned: () -> Unit,
+    fixedNow: Long?,
+) {
     SectionTitle("Invite to the family")
+    val scanned = state.scanned
+    if (scanned != null) {
+        ScannedInviteCard(
+            scanned = scanned,
+            busy = state.scanBusy,
+            error = state.scanError,
+            onToggleServer = onToggleScannedServer,
+            onApply = onApplyScanned,
+            onCancel = onCancelScanned,
+        )
+        return
+    }
     val invite = state.invite
     if (invite == null) {
         Text(
-            "Show a QR code to set up Picfort on a family member's phone. They only sign in with " +
-                "their own Immich account; the servers come from the code.",
+            "Show a QR code to set up Picfort on a family member's phone, or scan theirs to pull in " +
+                "the family's servers here.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
-        val canInvite = state.picfortSaved.isNotEmpty() && !state.inviteBusy
-        OutlinedButton(
-            onClick = onInvite,
-            enabled = canInvite,
+        val canInvite = state.picfortSaved.isNotEmpty() && !state.inviteBusy && !state.scanBusy
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            if (state.inviteBusy) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(painterResource(R.drawable.ic_qr_code_scanner), contentDescription = null)
+            OutlinedButton(onClick = onInvite, enabled = canInvite) {
+                if (state.inviteBusy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(painterResource(R.drawable.ic_qr_code_scanner), contentDescription = null)
+                }
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text("Show QR code")
             }
-            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-            Text("Show QR code")
+            OutlinedButton(onClick = onScanQr, enabled = !state.scanBusy && !state.inviteBusy) {
+                if (state.scanBusy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(painterResource(R.drawable.ic_qr_code_scanner), contentDescription = null)
+                }
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text("Scan QR code")
+            }
         }
-        val note = state.inviteError
-            ?: "Needs the Picfort server: save its address below first.".takeIf { state.picfortSaved.isEmpty() }
+        val error = state.scanError ?: state.inviteError
+        val note = error
+            ?: "Showing a QR needs the Picfort server saved below; you can scan one right away."
+                .takeIf { state.picfortSaved.isEmpty() }
         if (note != null) {
             Text(
                 note,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (state.inviteError != null) {
+                color = if (error != null) {
                     MaterialTheme.colorScheme.error
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -220,6 +281,96 @@ private fun InviteSection(state: ServersUi, onInvite: () -> Unit, onClose: () ->
         }
     }
     InviteQrCard(invite, now, onInvite, onClose)
+}
+
+@Composable
+private fun ScannedInviteCard(
+    scanned: ScannedInvite,
+    busy: Boolean,
+    error: String?,
+    onToggleServer: (String) -> Unit,
+    onApply: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.size(12.dp))
+                Text(
+                    "Apply family servers",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            ScannedInviteRow("Picfort server", scanned.picfortServer)
+            if (scanned.immichHomeUrl.isNotBlank()) {
+                ScannedInviteRow("Home network address", scanned.immichHomeUrl)
+            }
+            if (scanned.immichMismatch != null) {
+                Text(
+                    "This QR is for a different Immich server (${scanned.immichMismatch}). " +
+                        "Your Immich login won't change.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            scanned.servers.forEach { server ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !busy, role = Role.Checkbox) { onToggleServer(server.id) }
+                        .padding(top = 6.dp),
+                ) {
+                    Checkbox(checked = server.selected, onCheckedChange = null, enabled = !busy)
+                    Spacer(Modifier.size(8.dp))
+                    Column {
+                        Text(server.label, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            server.url.removeSuffix("/"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (error != null) {
+                Text(
+                    error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            ) {
+                TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") }
+                Button(onClick = onApply, enabled = !busy) {
+                    if (busy) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    }
+                    Text("Apply")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScannedInviteRow(label: String, value: String) {
+    Column(Modifier.padding(vertical = 2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable

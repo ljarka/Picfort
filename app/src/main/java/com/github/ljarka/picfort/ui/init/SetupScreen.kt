@@ -53,9 +53,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.ljarka.picfort.R
 import com.github.ljarka.picfort.core.ui.R as CoreUiR
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.github.ljarka.picfort.ui.join.scanJoinQr
 
 /** The first screen (T-058): Immich and the Picfort server on one page; done → [onDone]. */
 @Composable
@@ -70,18 +68,7 @@ fun SetupScreen(onDone: () -> Unit) {
     SetupContent(
         state = state,
         // Google code scanner (ADR 0026): its own camera screen, no camera permission here.
-        onScanQr = {
-            val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-            val showFailure: (Throwable) -> Unit = {
-                viewModel.onScanFailed("Couldn't open the scanner: ${it.message ?: "Google Play services"}")
-            }
-            runCatching { GmsBarcodeScanning.getClient(context, options).startScan() }
-                .onSuccess { task ->
-                    task.addOnSuccessListener { viewModel.onScanned(it.rawValue) }
-                        .addOnFailureListener(showFailure)
-                }
-                .onFailure(showFailure)
-        },
+        onScanQr = { scanJoinQr(context, viewModel::onScanned, viewModel::onScanFailed) },
         onCancelInvite = viewModel::cancelInvite,
         onToggleJoinServer = viewModel::toggleJoinServer,
         onContinueWithoutServers = viewModel::continueWithoutServers,

@@ -5,6 +5,7 @@ import com.github.ljarka.picfort.core.model.JoinableServer
 import com.github.ljarka.picfort.ui.init.JoinServerChoice
 import com.github.ljarka.picfort.ui.init.SetupUi
 import com.github.ljarka.picfort.ui.init.joinedState
+import com.github.ljarka.picfort.ui.settings.servers.scannedInviteFrom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -80,5 +81,46 @@ class JoinTest {
         )
         assertEquals("https://photos.example.com", s.immichAddress)
         assertEquals("", s.invite?.immichHomeUrl)
+    }
+
+    @Test
+    fun `scanning in servers keeps home url when immich matches`() {
+        val joined = JoinedFamily(
+            immichUrl = "https://photos.example.com/",
+            immichHomeUrl = "http://192.168.0.10:2283",
+            apiKey = "key",
+            servers = mapOf("school" to InviteServerDto("https://school.example.com", "s-key")),
+        )
+        val scanned = scannedInviteFrom(
+            currentImmich = "https://photos.example.com",
+            link = JoinLink("https://picfort.example.com", "code"),
+            joined = joined,
+            known = setOf(school),
+        )
+        assertEquals("https://picfort.example.com", scanned.picfortServer)
+        assertEquals("key", scanned.picfortApiKey)
+        assertEquals("http://192.168.0.10:2283", scanned.immichHomeUrl)
+        assertNull(scanned.immichMismatch)
+        assertEquals(
+            listOf(JoinServerChoice("school", "School journal", "https://school.example.com", "s-key")),
+            scanned.servers,
+        )
+    }
+
+    @Test
+    fun `scanning in servers warns on different immich and drops home url`() {
+        val joined = JoinedFamily(
+            immichUrl = "https://other.example.com",
+            immichHomeUrl = "http://192.168.0.10:2283",
+            apiKey = "key",
+        )
+        val scanned = scannedInviteFrom(
+            currentImmich = "https://photos.example.com",
+            link = JoinLink("https://picfort.example.com", "code"),
+            joined = joined,
+            known = emptySet(),
+        )
+        assertEquals("", scanned.immichHomeUrl)
+        assertEquals("https://other.example.com", scanned.immichMismatch)
     }
 }
