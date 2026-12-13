@@ -460,34 +460,56 @@ class WallScreenshotTest {
         }
     }
 
-    private fun link(kind: String, image: Boolean, title: String?, site: String) = WallLink(
-        url = "https://www.example.com/$kind",
+    private fun link(
+        kind: String,
+        image: Boolean,
+        title: String?,
+        site: String,
+        url: String = "https://www.example.com/$kind",
+    ) = WallLink(
+        url = url,
         title = title,
         site = site,
         isVideo = kind == "video",
         imageUrl = if (image) "link-image" else null,
     )
 
-    /** Link previews on cards (T-147): a page with its image, a reel, a link without a preview. */
+    /** Link previews on cards (T-147): a page with its image, a reel. */
     @Test
-    fun wall_link_cards() = linkCards(dark = false)
+    fun wall_link_cards() = linkCards(dark = false, linkPosts)
 
     @Test
-    fun wall_link_cards_dark() = linkCards(dark = true)
+    fun wall_link_cards_dark() = linkCards(dark = true, linkPosts)
 
-    private fun linkCards(dark: Boolean) = snap(dark) {
+    /** A YouTube video (landscape thumbnail across the card at 16:9) and a link without a preview. */
+    @Test
+    fun wall_link_card_youtube() = linkCards(dark = false, youtubePosts)
+
+    @Test
+    fun wall_link_card_youtube_dark() = linkCards(dark = true, youtubePosts)
+
+    private val linkPosts
+        get() = listOf(
+            wallPost(31, "babcia", 15, "Na niedzielę https://kuchnia.example.com/pierogi")
+                .copy(link = link("page", true, "Pierogi ruskie jak u babci", "Kuchnia Babci")),
+            wallPost(32, "ola", 30, "Hahaha https://www.instagram.com/reel/Cx1/")
+                .copy(link = link("video", true, "Reel on Instagram by @kot.filemon", "Instagram")),
+        )
+
+    private val youtubePosts
+        get() = listOf(
+            wallPost(34, "ola", 45, "Na święta https://youtu.be/abc123")
+                .copy(link = link("video", true, "Kolędy w Tatrach", "YouTube", "https://youtu.be/abc123")),
+            wallPost(33, "tata", 60, "Rozkład: https://rozklad.example.com")
+                .copy(link = link("page", false, null, "rozklad.example.com")),
+        )
+
+    private fun linkCards(dark: Boolean, posts: List<WallPost>) = snap(dark) {
         androidx.compose.foundation.layout.Column(
             androidx.compose.ui.Modifier.padding(12.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
         ) {
-            listOf(
-                wallPost(31, "babcia", 15, "Na niedzielę https://kuchnia.example.com/pierogi")
-                    .copy(link = link("page", true, "Pierogi ruskie jak u babci", "Kuchnia Babci")),
-                wallPost(32, "ola", 30, "Hahaha https://www.instagram.com/reel/Cx1/")
-                    .copy(link = link("video", true, "Reel on Instagram by @kot.filemon", "Instagram")),
-                wallPost(33, "tata", 60, "Rozkład: https://rozklad.example.com")
-                    .copy(link = link("page", false, null, "rozklad.example.com")),
-            ).forEach { post ->
+            posts.forEach { post ->
                 WallPostCard(
                     post = post,
                     author = members.first { it.id == post.authorId },

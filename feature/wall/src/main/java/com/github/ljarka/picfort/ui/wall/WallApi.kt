@@ -55,7 +55,10 @@ data class WallLink(
     val isVideo: Boolean,
     /** Absolute URL of the server's copy of the preview image, or null. */
     val imageUrl: String?,
-)
+) {
+    /** A YouTube video (not a Short): its landscape thumbnail spans the card. */
+    val isWideVideo: Boolean get() = isVideo && isWideVideoUrl(url)
+}
 
 /** A comment under a post (T-146). */
 @Serializable

@@ -29,6 +29,17 @@ class WallLinksTest {
     }
 
     @Test
+    fun `youtube videos are wide, shorts and reels are tall`() {
+        assertTrue(isWideVideoUrl("https://youtu.be/abc?si=x"))
+        assertTrue(isWideVideoUrl("https://www.youtube.com/watch?v=abc"))
+        assertTrue(isWideVideoUrl("https://m.youtube.com/watch?v=abc"))
+        assertFalse(isWideVideoUrl("https://www.youtube.com/shorts/abc"))
+        assertFalse(isWideVideoUrl("https://www.instagram.com/reel/Cx1/"))
+        assertFalse(isWideVideoUrl("https://www.tiktok.com/@a/video/1"))
+        assertFalse(isWideVideoUrl("not a url"))
+    }
+
+    @Test
     fun `gif files are recognised by their header`() {
         assertTrue(isGif("GIF89a...".toByteArray()))
         assertTrue(isGif("GIF87a".toByteArray()))

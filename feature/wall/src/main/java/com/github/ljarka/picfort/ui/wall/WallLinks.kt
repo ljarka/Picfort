@@ -23,6 +23,21 @@ internal fun linkDomain(url: String): String =
     runCatching { URI(url).host }.getOrNull()?.removePrefix("www.")?.removePrefix("m.")?.takeIf { it.isNotBlank() }
         ?: url
 
+/**
+ * A video whose thumbnail is landscape: YouTube, except Shorts. These get a full-width 16:9 card;
+ * reels and TikToks (portrait) keep the tall thumbnail next to the title.
+ */
+internal fun isWideVideoUrl(url: String): Boolean {
+    val uri = runCatching { URI(url) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase() ?: return false
+    val path = uri.path.orEmpty()
+    return when {
+        host == "youtu.be" -> true
+        host == "youtube.com" || host.endsWith(".youtube.com") -> !path.startsWith("/shorts")
+        else -> false
+    }
+}
+
 /** [text] without [url] and the spaces around it, for ✕ on the link being written. */
 internal fun withoutUrl(text: String, url: String): String {
     val at = text.indexOf(url)

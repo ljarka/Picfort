@@ -38,15 +38,20 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.decode.BitmapFactoryDecoder
 import coil3.request.ImageRequest
 
-/** Link previews: wide image over the title; a reel's tall thumbnail next to it. */
+/**
+ * Link previews: wide image over the title (pages, and YouTube at 16:9 with a play badge);
+ * a reel's tall thumbnail next to it.
+ */
 private const val PAGE_IMAGE_RATIO = 1.91f
+private const val WIDE_VIDEO_IMAGE_RATIO = 16f / 9f
 private const val VIDEO_IMAGE_RATIO = 9f / 16f
-private val VIDEO_THUMB_WIDTH = 96.dp
+private val VIDEO_THUMB_WIDTH = 128.dp
 
 /**
  * The preview of a post's link (T-147). A tap opens the link with `ACTION_VIEW`, so a reel
@@ -65,6 +70,25 @@ internal fun WallLinkCard(link: WallLink, modifier: Modifier = Modifier) {
         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .then(open)
     when {
+        link.isWideVideo && link.imageUrl != null -> Column(container) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(WIDE_VIDEO_IMAGE_RATIO)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = link.imageUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                PlayBadge(size = 56.dp)
+            }
+            LinkText(link, Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
+        }
+
         link.isVideo || link.imageUrl == null -> Row(container, verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
@@ -137,10 +161,10 @@ private fun LinkText(link: WallLink, modifier: Modifier) {
 }
 
 @Composable
-private fun PlayBadge() {
+private fun PlayBadge(size: Dp = 36.dp) {
     Box(
         Modifier
-            .size(36.dp)
+            .size(size)
             .background(Color.Black.copy(alpha = 0.55f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
