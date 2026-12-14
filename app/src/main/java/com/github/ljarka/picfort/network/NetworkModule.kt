@@ -8,8 +8,8 @@ import com.github.ljarka.picfort.core.network.ServerUrlStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
-import dagger.hilt.android.components.ViewModelComponent
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,6 +23,7 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 @InstallIn(SingletonComponent::class)
 class NetworkModule {
 
+    @Singleton
     @Provides
     fun json() = Json { ignoreUnknownKeys = true }
 
@@ -34,6 +35,9 @@ class NetworkModule {
         picfortKeyInterceptor: PicfortKeyInterceptor,
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
             .addInterceptor(CleartextPolicyInterceptor())
             .addInterceptor(authInterceptor)
             // Coil loads Family Wall photos with this client too.
