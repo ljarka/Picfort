@@ -43,6 +43,12 @@ subprojects {
         }
     }
     plugins.withId("com.google.dagger.hilt.android") {
+        // Hilt 2.61 ships kotlin-metadata-jvm 2.4.x; align with the project's Kotlin version
+        // so :app:hiltJavaCompile* can read Kotlin 2.5.0 metadata.
+        val kotlinVersion = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs").findVersion("kotlin").get().requiredVersion
+        configurations.configureEach {
+            resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:$kotlinVersion")
+        }
         val sources = layout.projectDirectory.dir("src/main/java").asFile
         val generated = layout.buildDirectory.dir("generated/ksp")
         tasks.matching { it.name.matches(Regex("ksp(Debug|Release)Kotlin")) }.configureEach {
