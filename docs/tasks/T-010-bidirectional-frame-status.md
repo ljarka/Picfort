@@ -1,8 +1,11 @@
 # T-010 — Bidirectional frame status
 
-**Status:** ready  
+**Status:** closed  
 **Component:** Android app  
 **Depends on:** T-001 (ImageFrameServer backend)
+
+> **Closed (2026-12-14):** Obsolete — written for the old `ImageFrameServer` before the browser
+> frame (T-072). Live frame status is already shown on the Family Wall.
 
 ## Summary
 

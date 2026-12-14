@@ -26,7 +26,7 @@ So that another family can install Picfort in under an hour, without help.
 
 | Step | Goal | Done when… |
 |---|---|---|
-| **Re-check frame tasks** *(to write)* | T-004, T-010 and T-011 were written for the old frame server, before the browser frame (T-072). | Each is rewritten for today's frame or closed with the reason in STATUS.md. |
+| **Re-check frame tasks** *(to write)* | T-011 was written for the old frame server, before the browser frame (T-072). | Rewritten for today's frame or closed with the reason in STATUS.md. |
 
 ## 3. Backup gaps
 
@@ -40,8 +40,6 @@ Only after step 2; the order and content follow its outcome.
 
 | Step | Goal | Done when… |
 |---|---|---|
-| **T-004** Phone-only photos to the frame | Send a photo that is not in Immich yet. | As rewritten in step 2. |
-| **T-010** Live frame status | See what the frame shows. | As rewritten in step 2. |
 | **T-011** Several frames | More than one frame per family. | As rewritten in step 2. |
 
 ## Later, not planned yet
