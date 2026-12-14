@@ -51,7 +51,7 @@ Make the picture frame smarter and more connected.
 | Task | Description | Status |
 |------|-------------|--------|
 | [T-010](tasks/T-010-bidirectional-frame-status.md) | Show live frame status in app — closed, already shown on Family Wall (written for old frame server) | `closed` |
-| [T-011](tasks/T-011-multi-frame.md) | Multi-frame support | `ready` |
+| [T-011](tasks/T-011-multi-frame.md) | Multi-frame support — closed, not needed (one frame per family is enough) | `closed` |
 
 ### Phase 5 — Android ecosystem
 Deeper integration with Android platform features.

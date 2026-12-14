@@ -22,25 +22,11 @@ So that another family can install Picfort in under an hour, without help.
 | **T-085** Install guide | One page from "I have Immich" to "the app is connected": server, API key, APK, first run. | Someone follows it on a clean machine in under an hour; README links to it. |
 | **T-087** Release notes & upgrades | Each release says what changed and how to update safely. | Releases carry notes; the update path (`docker compose pull`) is tested with a migration in CI. |
 
-## 2. Frame review
-
-| Step | Goal | Done when… |
-|---|---|---|
-| **Re-check frame tasks** *(to write)* | T-011 was written for the old frame server, before the browser frame (T-072). | Rewritten for today's frame or closed with the reason in STATUS.md. |
-
-## 3. Backup gaps
+## 2. Backup gaps
 
 | Step | Goal | Done when… |
 |---|---|---|
 | **T-005** Backup album filter | Back up only chosen phone albums. | The choice is in backup settings and respected by the worker. |
-
-## 4. Frame enhancements
-
-Only after step 2; the order and content follow its outcome.
-
-| Step | Goal | Done when… |
-|---|---|---|
-| **T-011** Several frames | More than one frame per family. | As rewritten in step 2. |
 
 ## Later, not planned yet
 

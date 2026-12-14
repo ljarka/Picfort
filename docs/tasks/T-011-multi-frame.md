@@ -1,8 +1,11 @@
 # T-011 — Multi-frame support
 
-**Status:** ready  
+**Status:** closed  
 **Component:** Android app  
 **Depends on:** T-001 (Family Wall backend), T-010 (frame status)
+
+> **Closed (2026-12-14):** Not needed — written for multiple instances of the old
+> `ImageFrameServer`, and one frame per family is enough.
 
 ## Summary
 
