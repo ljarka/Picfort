@@ -1,5 +1,9 @@
 *
 !*.py
+!photo_ai/
+!photo_ai/*.py
+!routes/
+!routes/*.py
 !requirements.txt
 !requirements-heif.txt
 !docker-entrypoint.sh
