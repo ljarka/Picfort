@@ -144,7 +144,7 @@ def problems_of(data: dict) -> list[dict]:
 def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immich, immich_health,
                        stores: dict, photo_ai=None, photo_ai_worker=None, crashes=None,
                        video_ai=None, video_ai_worker=None,
-                       browser_frame: bool = False, data_dir: str | None = None,
+                       api_key_set: bool = False, data_dir: str | None = None,
                        now=time.time, clock=time.monotonic):
     """`stores`: {name: SqliteStore}. `data_dir` defaults to the folder of the first store."""
     install_recent_log_handler()
@@ -183,7 +183,7 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             "python": platform.python_version(),
             "disk": disk,
             "data_bytes": data_size(),
-            "api_key": bool(browser_frame),
+            "api_key": bool(api_key_set),
         }
 
     def immich_section() -> dict:
@@ -208,7 +208,7 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             }
         permissions = getattr(getattr(slideshow, "picker", None), "permissions", None)
         body["missing_permissions"] = permissions.problems() if permissions else []
-        body["browser_frame"] = bool(browser_frame)
+        body["browser_frame"] = bool(api_key_set)
         body["slideshow"] = settings_json(slideshow)
         return body
 

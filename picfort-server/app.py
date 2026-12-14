@@ -444,7 +444,7 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
         app, controller=controller, slideshow=slideshow, settings_json=settings_json, immich=immich,
         immich_health=immich_health, stores=stores, photo_ai=photo_ai, photo_ai_worker=photo_ai_worker,
         crashes=crashes, video_ai=video_ai, video_ai_worker=video_ai_worker,
-        browser_frame=bool(api_key), data_dir=data_dir, clock=clock,
+        api_key_set=bool(api_key), data_dir=data_dir, clock=clock,
     )
     if callable(evict_dashboard_member):
         on_member_removed.append(evict_dashboard_member)

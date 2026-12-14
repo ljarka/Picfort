@@ -485,3 +485,36 @@ class InQueryChunkingTest(unittest.TestCase):
 
     def test_unhashed_ids_with_many_ids(self):
         self.assertEqual(set(self.ids), self.store.unhashed_ids("mom", self.ids))
+
+
+class PhotoAiFilePermissionsTest(unittest.TestCase):
+    """T-110: photo_ai.db and its migration backups use 0600 permissions (holds Immich API keys)."""
+
+    def test_new_db_and_backup_are_owner_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            db_path = os.path.join(d, "photo_ai.db")
+            PhotoAiStore(db_path)
+            self.assertEqual(0o600, os.stat(db_path).st_mode & 0o777)
+
+            # Simulate a v7 schema with looser permissions and re-open to trigger migration + backup.
+            import sqlite3
+            os.chmod(db_path, 0o644)
+            conn = sqlite3.connect(db_path)
+            conn.executescript("""
+                DROP TABLE photo_failures;
+                CREATE TABLE photo_failures (
+                    asset_id   TEXT PRIMARY KEY,
+                    attempts   INTEGER NOT NULL DEFAULT 0,
+                    last_error TEXT NOT NULL DEFAULT '',
+                    failed_at  TEXT NOT NULL
+                );
+                PRAGMA user_version = 7;
+            """)
+            conn.close()
+
+            migrated = PhotoAiStore(db_path)
+            self.assertIsNone(migrated.migration_error)
+            backup = f"{db_path}.v7.bak"
+            self.assertTrue(os.path.exists(backup))
+            self.assertEqual(0o600, os.stat(db_path).st_mode & 0o777)
+            self.assertEqual(0o600, os.stat(backup).st_mode & 0o777)

@@ -33,6 +33,8 @@ class SqliteStore:
     SCHEMA_VERSION = 1
     SCHEMA = ""  # an executescript() of CREATE statements
     NAME = "store"  # for log messages
+    # Optional POSIX file mode (e.g. 0o600) enforced on the DB file and migration backups.
+    FILE_MODE: int | None = None
     # {old version: [SQL statements]} taking the schema from that version to the next one.
     MIGRATIONS: dict = {}
 
@@ -92,6 +94,7 @@ class SqliteStore:
             conn.execute("PRAGMA journal_mode = WAL")
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             has_tables = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table'").fetchone()
+        self._enforce_file_mode(self.db_path)
         if version == self.SCHEMA_VERSION:
             return
         if version == 0 and not has_tables:
@@ -114,12 +117,21 @@ class SqliteStore:
     def _can_migrate(self, version: int) -> bool:
         return 0 < version < self.SCHEMA_VERSION and all(v in self.MIGRATIONS for v in range(version, self.SCHEMA_VERSION))
 
+    def _enforce_file_mode(self, path: str):
+        if self.FILE_MODE is None or path == ":memory:" or not os.path.exists(path):
+            return
+        try:
+            os.chmod(path, self.FILE_MODE)
+        except OSError as e:
+            log.warning("%s: could not set mode %o on %s: %s", self.NAME, self.FILE_MODE, path, e)
+
     def _migrate(self, version: int):
         backup = f"{self.db_path}.v{version}.bak"
         log.warning("%s schema changed (%s -> %s): migrating, copy of the old data in %s",
                     self.NAME, version, self.SCHEMA_VERSION, backup)
         with closing(self._raw_connect()) as src, closing(sqlite3.connect(backup)) as dst:
             src.backup(dst)
+        self._enforce_file_mode(backup)
         with closing(self._raw_connect()) as conn, conn:
             for step in range(version, self.SCHEMA_VERSION):
                 for statement in self.MIGRATIONS[step]:

@@ -416,6 +416,7 @@ def _marks(ids: list[str]) -> str:
 class PhotoAiStore(SqliteStore):
     SCHEMA_VERSION = 8
     NAME = "photo_ai"
+    FILE_MODE = 0o600
     MIGRATIONS = {
         1: ["ALTER TABLE photo_insights ADD COLUMN is_sensitive INTEGER NOT NULL DEFAULT 0"],
         2: [
