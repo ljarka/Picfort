@@ -1,8 +1,12 @@
 # T-009 — Map view
 
-**Status:** ready  
+**Status:** closed  
 **Component:** Android app  
 **Depends on:** —
+
+> **Closed (2026-12-14):** Dropped without building. MapLibre adds heavy native SDK weight and
+> external OSM tile traffic for low day-to-day value in a family hub (most family photos cluster at
+> home, and trips are already easy to find via Search, Albums, and Events).
 
 ## Summary
 

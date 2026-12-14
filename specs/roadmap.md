@@ -28,23 +28,13 @@ So that another family can install Picfort in under an hour, without help.
 |---|---|---|
 | **Re-check frame tasks** *(to write)* | T-004, T-010 and T-011 were written for the old frame server, before the browser frame (T-072). | Each is rewritten for today's frame or closed with the reason in STATUS.md. |
 
-## 3. Content discovery (toward replacing the Immich app)
-
-New screens open from the **Photos tab** (entry points at its top), not a sixth tab.
-
-| Step | Goal | Done when… |
-|---|---|---|
-| **T-007** Memories ("On this day") | Photos from this day in past years. | Reachable from Photos, works offline from the cache, Paparazzi snapshots in place. |
-| **T-008** People | Browse photos by face, from Immich's people. | A person's photos open from Photos; hidden people stay hidden. |
-| **T-009** Map | Photos by place. | A map of photo locations opens from Photos and leads to the photos. |
-
-## 4. Backup gaps
+## 3. Backup gaps
 
 | Step | Goal | Done when… |
 |---|---|---|
 | **T-005** Backup album filter | Back up only chosen phone albums. | The choice is in backup settings and respected by the worker. |
 
-## 5. Frame enhancements
+## 4. Frame enhancements
 
 Only after step 2; the order and content follow its outcome.
 
