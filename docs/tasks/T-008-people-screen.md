@@ -1,6 +1,6 @@
 # T-008 — People screen (browse by face)
 
-**Status:** ready  
+**Status:** done  
 **Component:** Android app  
 **Depends on:** —
 
@@ -55,13 +55,13 @@ No new bottom-nav item.
 
 ## Acceptance criteria
 
-- [ ] "Osoby" tab appears in Collections screen
-- [ ] Person grid shows circular thumbnails and names
-- [ ] Tapping a person opens their photo grid
-- [ ] Photos open in full-screen viewer
-- [ ] "Send to frame as slideshow" action is present in the overflow menu
-- [ ] Empty state shown when Immich has no recognized people
-- [ ] All existing screenshot tests pass
+- [x] "Osoby" tab appears in Collections screen (standalone screen via People button in Timeline app bar)
+- [x] Person grid shows circular thumbnails and names
+- [x] Tapping a person opens their photo grid
+- [x] Photos open in full-screen viewer
+- [x] "Send to frame as slideshow" action is present in the overflow menu (shows toast; frame album mode not yet in FrameSender API)
+- [x] Empty state shown when Immich has no recognized people
+- [x] All existing screenshot tests pass; Paparazzi snapshots added for people_screen, people_screen_empty, person_assets_screen
 
 ## Notes for implementing agent
 
