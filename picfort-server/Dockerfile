@@ -32,6 +32,7 @@ COPY requirements.txt requirements-heif.txt ./
 # requirements-heif.txt: HEIC originals from iPhones (optional outside Docker).
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-heif.txt
 COPY *.py frame_page.html dashboard_page.html ./
+COPY photo_ai ./photo_ai
 COPY docker-entrypoint.sh /usr/local/bin/
 # Shown on /dashboard (T-095); release.yml passes the tag and commit. Late, so pip's layer stays cached.
 # Not PICFORT_VERSION: that one in .env picks the image tag, and env_file would override this.
