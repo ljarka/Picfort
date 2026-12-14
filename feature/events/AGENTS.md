@@ -6,7 +6,7 @@ Family events vertical slice: upcoming and past events, details, form, recurrenc
 
 | File | Purpose |
 |---|---|
-| `ui/events/EventsScreens.kt` | UI: `EventsListContent`, `EventDetailContent` |
+| `ui/events/EventsScreens.kt`, `EventDetailContent.kt` | UI: `EventsListContent`, `EventDetailContent` (split out in T-110) |
 | `ui/events/EventAlbumUi.kt` | Album cover thumbnails, detail card, form album picker & family sharing helpers (T-026) |
 | `ui/events/EventWishlistSection.kt` | "Gift ideas & Wishlist" horizontal carousel on event detail (T-042) |
 | `ui/events/EventFormContent.kt` | UI: `EventFormContent` + form-only pickers (`PickerField`, `RepeatField`) |

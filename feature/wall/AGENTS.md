@@ -6,7 +6,7 @@ Family wall vertical slice: one feed of post cards, today panel (events/trips/bi
 
 | File | Purpose |
 |---|---|
-| `ui/wall/FamilyWallScreen.kt` | UI: `FamilyWallScreen`, `FamilyWallContent`, `WallFeed` (one `LazyColumn`: today panel, frame card, post cards; T-146), `FramePhotoCard` (`/frame/photo`, T-091) → full-quality `FramePhotoViewer` with "Memories" & "Frame settings" actions, `PhotoBackdrop` (T-106), photo viewer (reaction bar), compose sheet (`TextFieldState`; keyboard GIFs/stickers via `contentReceiver` copied to `cache/wall/`; pending-link chip with ✕) |
+| `ui/wall/FamilyWallScreen.kt`, `WallOverlays.kt` | UI: `FamilyWallScreen`, `FamilyWallContent`, `WallFeed` (one `LazyColumn`: today panel, frame card, post cards; T-146), `FramePhotoCard` (`/frame/photo`, T-091), `PhotoBackdrop` (T-106); overlays in `WallOverlays.kt` (`ComposeSheet`, `FramePhotoViewer`, `PhotoViewer`, T-110) |
 | `ui/wall/WallPostCard.kt` | `WallPostCard` (T-146): header + ⋮ (pin/delete own), text, inset photo, quiet React/Comment pills, latest comment; no divider lines; `CommentLine`, `PostMenu`, `relativeTime` |
 | `ui/wall/WallPostWindow.kt` | `WallPostWindow`: full-screen comments window (Dialog, top bar Back), `WallPostDetail` (post, `ReactionBar`, all comments, long-press delete, field above the keyboard) |
 | `ui/wall/WallLinkCard.kt` | `WallLinkCard` (T-147): page = wide image over site/title; YouTube (not Shorts, `isWideVideo`) = 16:9 image + ▶ over title; reel = tall 128 dp thumbnail + ▶; no image = initial; tap → `ACTION_VIEW` (Instagram app opens reels); `linkified` (clickable URLs), `wallImage` (first GIF frame when "Remove animations" is on) |

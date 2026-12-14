@@ -6,7 +6,7 @@ Shopping list vertical slice: collaborative checklists, offline caching, receipt
 
 | File | Purpose |
 |---|---|
-| `ui/shopping/ShoppingScreens.kt` | UI: `ShoppingListsContent` (cards grid + wishlist carousel) and `ShoppingListContent` (checklist + receipts) |
+| `ui/shopping/ShoppingScreens.kt`, `ShoppingListDetailContent.kt` | UI: `ShoppingListsContent` (cards grid + wishlist carousel) and `ShoppingListContent` (checklist + receipts, split out in T-110) |
 | `ui/shopping/WishlistUi.kt` | Wishlist horizontal carousel, product cards, add/edit bottom sheet with link preview, Take / Choose photo (T-083) |
 | `ui/shopping/WishlistWebViewSheet.kt` | In-app WebView bottom sheet fallback when server preview cannot fetch an image |
 | `ui/shopping/WishlistApi.kt` | Server HTTP client: `/wishlist`, `/wishlist/preview`, `PUT /wishlist/{id}/photo`; resolves `/wishlist/photo/…` |

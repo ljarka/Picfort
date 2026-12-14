@@ -1,8 +1,9 @@
 # T-110 — Split oversized files & minor DI/naming cleanup (P2)
 
-**Status:** draft  
+**Status:** done  
 **Component:** Picfort server (`picfort-server/`), Android (`:app`, `:feature:*`)  
 **Origin:** Code review of 2026-11-28.
+**Completed:** 2026-12-14 (`7122798`, `cfc3e17`, `3126e11`, `4eb2b9f`, `8224dd1`).
 
 ## Summary
 
