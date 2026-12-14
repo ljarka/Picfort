@@ -69,8 +69,6 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventFormContent(

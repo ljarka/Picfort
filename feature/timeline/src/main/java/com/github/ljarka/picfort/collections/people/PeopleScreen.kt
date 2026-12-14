@@ -54,10 +54,7 @@ import com.github.ljarka.picfort.collections.LoadState
 import com.github.ljarka.picfort.collections.LoadStateContent
 
 @Composable
-fun PeopleScreen(
-    onBack: () -> Unit,
-    onPersonClick: (personId: String, name: String) -> Unit,
-) {
+fun PeopleScreen(onBack: () -> Unit, onPersonClick: (personId: String, name: String) -> Unit) {
     val viewModel: PeopleViewModel = hiltViewModel()
     val people by viewModel.people.collectAsStateWithLifecycle()
     PeopleContent(
@@ -117,11 +114,7 @@ fun PeopleContent(
 }
 
 @Composable
-private fun PersonCell(
-    person: BrowseablePerson,
-    thumbnailUrl: String,
-    onClick: () -> Unit,
-) {
+private fun PersonCell(person: BrowseablePerson, thumbnailUrl: String, onClick: () -> Unit) {
     Column(
         modifier = Modifier.clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -162,10 +155,7 @@ private fun PersonCell(
 }
 
 @Composable
-fun PersonAssetsScreen(
-    onBack: () -> Unit,
-    onAssetClick: (asset: GridAsset, index: Int, source: String) -> Unit,
-) {
+fun PersonAssetsScreen(onBack: () -> Unit, onAssetClick: (asset: GridAsset, index: Int, source: String) -> Unit) {
     val viewModel: PersonAssetsViewModel = hiltViewModel()
     val assets by viewModel.assets.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
