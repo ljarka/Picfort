@@ -126,6 +126,7 @@ fun TimelineScreen(
     onSearchClick: () -> Unit,
     onAlbumsClick: () -> Unit,
     onVideosClick: () -> Unit = {},
+    onPeopleClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     /** Bumped when the Photos tab is reselected: scroll back to the newest photos. */
     scrollToTop: Int = 0,
@@ -356,6 +357,7 @@ fun TimelineScreen(
                         onSearchClick = onSearchClick,
                         onAlbumsClick = onAlbumsClick,
                         onVideosClick = onVideosClick,
+                        onPeopleClick = onPeopleClick,
                     )
                 },
             ) { innerPadding ->

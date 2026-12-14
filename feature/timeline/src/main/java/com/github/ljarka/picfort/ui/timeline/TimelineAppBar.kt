@@ -1,6 +1,7 @@
 package com.github.ljarka.picfort.ui.timeline
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +26,7 @@ fun TimelineAppBar(
     onSearchClick: () -> Unit,
     onAlbumsClick: () -> Unit,
     onVideosClick: () -> Unit = {},
+    onPeopleClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     /** Over a photo backdrop (T-107): let it show through. */
     transparent: Boolean = false,
@@ -45,6 +47,9 @@ fun TimelineAppBar(
         actions = {
             IconButton(onClick = onSearchClick) {
                 Icon(Icons.Default.Search, contentDescription = "Search")
+            }
+            IconButton(onClick = onPeopleClick) {
+                Icon(Icons.Default.Person, contentDescription = "People")
             }
             IconButton(onClick = onVideosClick) {
                 Icon(ImageVector.vectorResource(R.drawable.ic_video_library), contentDescription = "Videos")

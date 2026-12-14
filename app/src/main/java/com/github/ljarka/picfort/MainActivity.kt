@@ -377,6 +377,7 @@ class MainActivity : ComponentActivity() {
                                                     onSearchClick = { navController.navigate(Screen.Search()) },
                                                     onAlbumsClick = { navController.navigate(Screen.Albums) },
                                                     onVideosClick = { navController.navigate(Screen.Videos) },
+                                                    onPeopleClick = { navController.navigate(Screen.People) },
                                                     scrollToTop = photosScrollToTop,
                                                     onPersonAssetClick = { asset, index, source ->
                                                         navController.navigate(
@@ -448,6 +449,20 @@ class MainActivity : ComponentActivity() {
                                             SearchScreen(onBack = {
                                                 navController.popBackStack()
                                             }, onAssetClick = openFromCollection)
+                                        }
+                                        composable<Screen.People> {
+                                            PeopleScreen(
+                                                onBack = { navController.popBackStack() },
+                                                onPersonClick = { personId, name ->
+                                                    navController.navigate(PeopleRoute(personId, name))
+                                                },
+                                            )
+                                        }
+                                        composable<PeopleRoute> {
+                                            PersonAssetsScreen(
+                                                onBack = { navController.popBackStack() },
+                                                onAssetClick = openFromCollection,
+                                            )
                                         }
                                     }
                                     composable<Screen.Settings> {
