@@ -371,7 +371,7 @@ Run the server tests with `cd picfort-server && python3 -m unittest discover -s 
 
 ### Using it from the app
 
-The **Picfort server** (`picfort-server/`) is one address for the frame, the Family Wall and the other family tabs. The setup screen asks for it with the Immich login (you can skip). Later, set it under **Settings → Picfort server** (⚙ on any tab), with **⚙** in the photo viewer, or with **Set up server** on the Wall, Shopping, Events or School tab. Enter the address (for example `192.168.0.105:5000`), and the API key if the server has `PICFORT_API_KEY` set, then tap **Test**: it says whether the frame and the Family Wall both work, or what's wrong (for example a server that uses another Immich). Then tap **Save**. After that, the **Send** button puts the photo you're viewing on the frame. Only photos on the Immich server can be sent, not photos that exist only on the phone.
+The **Picfort server** (`picfort-server/`) is one address for the frame, the Family Wall and the other family tabs. The setup screen asks for it with the Immich login (you can skip). Later, set it under **Settings → Picfort server** (⚙ on any tab), with **⚙** in the photo viewer, or with **Set up server** on the Wall, Shopping, Events or School tab. Enter the address (for example `192.168.0.105:5000`), and the API key if the server has `PICFORT_API_KEY` set, then tap **Test**: it says whether the frame and the Family Wall both work, or what's wrong (for example a server that uses another Immich). Then tap **Save**. After that, the **Send** button puts the photo you're viewing on the frame. Phone-only photos are uploaded to Immich first.
 
 ## Security notes
 
@@ -381,9 +381,7 @@ The **Picfort server** (`picfort-server/`) is one address for the frame, the Fam
 
 ## Known limitations
 
-- Photos that exist only on the phone can't be sent to the frame yet.
 - Backup covers every photo and video on the phone; you can't pick albums yet.
-- When Android doesn't allow backup to run in the foreground (it was started in the background on Android 12+), a run stops after about 10 minutes and the next run continues.
 - Saving to the phone needs Android 10+, and deleting phone photos needs Android 11+.
 - Months that were never opened while online show placeholders offline.
 
