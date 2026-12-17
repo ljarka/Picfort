@@ -46,10 +46,6 @@ sealed interface Screen {
     @Serializable
     data class Search(val tagId: String? = null, val tagLabel: String? = null) : Screen
 
-    /** People browse screen: grid of Immich face groups (T-008). */
-    @Serializable
-    object People : Screen
-
     /** Immich memories, opened from the frame card on the Family Wall (T-096). */
     @Serializable
     object Memories : Screen

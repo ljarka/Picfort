@@ -866,36 +866,4 @@ class TimelineScreenshotTest {
             missingPermissions = listOf("person.read"),
         ),
     )
-
-    @Test
-    fun people_screen() = snap {
-        com.github.ljarka.picfort.collections.people.PeopleContent(
-            people = LoadState.Loaded(
-                listOf(
-                    com.github.ljarka.picfort.collections.BrowseablePerson("p1", "Anna", "", 42),
-                    com.github.ljarka.picfort.collections.BrowseablePerson("p2", "Tomek", "", 17),
-                    com.github.ljarka.picfort.collections.BrowseablePerson("p3", "", "", 5),
-                    com.github.ljarka.picfort.collections.BrowseablePerson("p4", "Ola", "", 88),
-                ),
-            ),
-            thumbnail = { "" },
-        )
-    }
-
-    @Test
-    fun people_screen_empty() = snap {
-        com.github.ljarka.picfort.collections.people.PeopleContent(
-            people = LoadState.Loaded(emptyList()),
-            thumbnail = { "" },
-        )
-    }
-
-    @Test
-    fun person_assets_screen() = snap {
-        com.github.ljarka.picfort.collections.people.PersonAssetsContent(
-            name = "Anna",
-            assets = LoadState.Loaded(photos),
-            thumbnail = { it.id },
-        )
-    }
 }

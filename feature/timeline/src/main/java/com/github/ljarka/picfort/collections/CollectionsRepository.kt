@@ -35,9 +35,6 @@ private const val MAX_PEOPLE_PAGES = 10
 /** A named person (face group) in Immich, for searching by people. */
 data class SearchPerson(val id: String, val name: String)
 
-/** A person shown in the People browse screen (T-008): visible (not hidden), including unnamed. */
-data class BrowseablePerson(val id: String, val name: String, val thumbnailPath: String, val assetCount: Int)
-
 @Singleton
 class CollectionsRepository @Inject constructor(
     private val service: Provider<CollectionsService>,
@@ -234,22 +231,6 @@ class CollectionsRepository @Inject constructor(
         val response = service.get().deleteTag(tagId)
         if (!response.isSuccessful) throw HttpException(response)
     }
-
-    /** All visible (non-hidden) people for the People browse screen (T-008). */
-    suspend fun browseablePeople(): List<BrowseablePerson> {
-        val all = ArrayList<PersonDto>()
-        var page = 1
-        do {
-            val response = service.get().people(page)
-            all += response.people
-            page++
-        } while (response.hasNextPage && page <= MAX_PEOPLE_PAGES)
-        return all.filter { !it.isHidden }
-            .map { BrowseablePerson(it.id, it.name.trim(), it.thumbnailPath, it.assetCount) }
-    }
-
-    /** Full detail for one person, including the auto-created albumId (T-008). */
-    suspend fun personDetail(personId: String): PersonDetailDto = service.get().person(personId)
 
     /** Named, visible people in my Immich library, in Immich's order (most photos first). */
     suspend fun people(): List<SearchPerson> {

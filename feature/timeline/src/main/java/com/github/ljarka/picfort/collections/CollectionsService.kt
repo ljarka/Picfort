@@ -132,24 +132,7 @@ data class SmartSearchRequest(
 
 /** A face group in Immich ("people"); unnamed ones have an empty name. */
 @Serializable
-data class PersonDto(
-    val id: String,
-    val name: String = "",
-    val isHidden: Boolean = false,
-    val thumbnailPath: String = "",
-    val assetCount: Int = 0,
-)
-
-/** Full detail for one person: same fields as [PersonDto] plus an optional [albumId] auto-created by Immich. */
-@Serializable
-data class PersonDetailDto(
-    val id: String,
-    val name: String = "",
-    val isHidden: Boolean = false,
-    val thumbnailPath: String = "",
-    val assetCount: Int = 0,
-    val albumId: String? = null,
-)
+data class PersonDto(val id: String, val name: String = "", val isHidden: Boolean = false)
 
 @Serializable
 data class PeopleResponse(val people: List<PersonDto> = emptyList(), val hasNextPage: Boolean = false)
@@ -281,10 +264,6 @@ interface CollectionsService {
         @Query("size") size: Int = 500,
         @Query("withHidden") withHidden: Boolean = false,
     ): PeopleResponse
-
-    /** Full detail for one person, including [PersonDetailDto.albumId] when Immich has created one. */
-    @GET("/api/people/{id}")
-    suspend fun person(@Path("id") personId: String): PersonDetailDto
 
     @POST("/api/search/metadata")
     suspend fun metadataSearch(@Body body: MetadataSearchRequest): SearchResponse

@@ -21,8 +21,6 @@ import com.github.ljarka.picfort.collections.AlbumScreen
 import com.github.ljarka.picfort.collections.AlbumsScreen
 import com.github.ljarka.picfort.collections.GridAsset
 import com.github.ljarka.picfort.collections.SearchScreen
-import com.github.ljarka.picfort.collections.people.PeopleScreen
-import com.github.ljarka.picfort.collections.people.PersonAssetsScreen
 import com.github.ljarka.picfort.core.database.AssetType
 import com.github.ljarka.picfort.locked.LockedFolderScreen
 import com.github.ljarka.picfort.memories.MemoriesScreen
@@ -51,7 +49,6 @@ import com.github.ljarka.picfort.ui.shopping.ShoppingListsScreen
 import com.github.ljarka.picfort.ui.shopping.SpendingScreen
 import com.github.ljarka.picfort.ui.timeline.AlbumRoute
 import com.github.ljarka.picfort.ui.timeline.ImageDetailsRoute
-import com.github.ljarka.picfort.ui.timeline.PeopleRoute
 import com.github.ljarka.picfort.ui.timeline.TimelineScreen
 import com.github.ljarka.picfort.ui.timeline.TimelineSettingsScreen
 import com.github.ljarka.picfort.ui.wall.FamilyWallScreen
@@ -214,7 +211,6 @@ internal fun PicfortNavHost(
                         onSearchClick = { navController.navigate(Screen.Search()) },
                         onAlbumsClick = { navController.navigate(Screen.Albums) },
                         onVideosClick = { navController.navigate(Screen.Videos) },
-                        onPeopleClick = { navController.navigate(Screen.People) },
                         scrollToTop = photosScrollToTop,
                         onPersonAssetClick = { asset, index, source ->
                             navController.navigate(
@@ -281,20 +277,6 @@ internal fun PicfortNavHost(
             }
             composable<Screen.Search> {
                 SearchScreen(
-                    onBack = { navController.popBackStack() },
-                    onAssetClick = openFromCollection,
-                )
-            }
-            composable<Screen.People> {
-                PeopleScreen(
-                    onBack = { navController.popBackStack() },
-                    onPersonClick = { personId, name ->
-                        navController.navigate(PeopleRoute(personId, name))
-                    },
-                )
-            }
-            composable<PeopleRoute> {
-                PersonAssetsScreen(
                     onBack = { navController.popBackStack() },
                     onAssetClick = openFromCollection,
                 )

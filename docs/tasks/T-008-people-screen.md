@@ -1,6 +1,6 @@
 # T-008 — People screen (browse by face)
 
-**Status:** done  
+**Status:** dropped (reverted 7edc6b5: Search already browses people)  
 **Component:** Android app  
 **Depends on:** —
 
