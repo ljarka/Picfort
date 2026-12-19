@@ -70,5 +70,12 @@ internal val MIGRATION_28_29 = object : Migration(28, 29) {
     }
 }
 
+internal val MIGRATION_29_30 = object : Migration(29, 30) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // T-125: best-video flag from `/video-insights/batch`, filled on the next Videos visit.
+        db.execSQL("ALTER TABLE `video_insights` ADD COLUMN `isBest` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 internal val IMAGES_DATABASE_MIGRATIONS =
-    arrayOf(MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_27_28, MIGRATION_28_29)
+    arrayOf(MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30)

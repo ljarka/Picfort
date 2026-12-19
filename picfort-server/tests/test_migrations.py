@@ -266,6 +266,9 @@ class MigrationTests(unittest.TestCase):
             db,
             VideoAiStore.SCHEMA
             + """
+            ALTER TABLE video_insights DROP COLUMN quality;
+            ALTER TABLE video_insights DROP COLUMN interest;
+            ALTER TABLE video_insights DROP COLUMN is_best;
             INSERT INTO video_insights (asset_id, owner_id, status, duration_sec, created_at, updated_at)
               VALUES ('v-done', 'u1', 'done', 5.0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
             INSERT INTO video_insights (asset_id, owner_id, status, duration_sec, created_at, updated_at)
@@ -283,6 +286,30 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(1, store.scan_page("server"))
         with closing(sqlite3.connect(db)) as conn:
             self.assertEqual("keep", conn.execute("SELECT value FROM worker_state WHERE key = 'other_key'").fetchone()[0])
+
+    def test_video_ai_v6_migrates_adding_best_scores(self):
+        db = os.path.join(self.dir, "video_ai_v6.db")
+        store = open_migrated(
+            db,
+            VideoAiStore.SCHEMA
+            + """
+            ALTER TABLE video_insights DROP COLUMN quality;
+            ALTER TABLE video_insights DROP COLUMN interest;
+            ALTER TABLE video_insights DROP COLUMN is_best;
+            INSERT INTO video_insights (asset_id, owner_id, status, transcript, created_at, updated_at)
+              VALUES ('v1', 'u1', 'done', 'Cześć', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+            PRAGMA user_version = 6;
+            """,
+            VideoAiStore,
+        )
+        self.assertIsNone(store.migration_error)
+        self.assertTrue(os.path.exists(db + ".v6.bak"))
+        row = store.get("v1", {"u1"})
+        self.assertEqual((0, 0, False), (row["quality"], row["interest"], row["is_best"]))
+        store.save("v1", "u1", "done", transcript="Cześć", quality=5, interest=4, is_best=True)
+        updated = store.get("v1", {"u1"})
+        self.assertEqual((5, 4, True), (updated["quality"], updated["interest"], updated["is_best"]))
+        self.assertEqual(1, store.dashboard_stats()["best"])
 
     def test_family_v1_migrates_with_rows_intact(self):
         db = os.path.join(self.dir, "family.db")

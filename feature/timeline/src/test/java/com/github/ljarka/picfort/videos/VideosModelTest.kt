@@ -140,4 +140,43 @@ class VideosModelTest {
         assertEquals(null to null, splitVideoDescription("   "))
         assertEquals(null to null, splitVideoDescription(null))
     }
+
+    @Test
+    fun `filterVideos with bestOnly keeps only best videos and combines with query`() {
+        val best = VideoItem(
+            id = "v-best",
+            type = AssetType.REMOTE,
+            dateTaken = 2000L,
+            ratio = 16f / 9f,
+            durationMs = 8000L,
+            thumbhash = null,
+            isPartner = false,
+            thumbnailUrl = "",
+            previewUrl = "",
+            videoUrl = "",
+            summary = "Urodziny Oli",
+            isBest = true,
+        )
+        val other = best.copy(id = "v-other", summary = "Urodziny w parku", isBest = false)
+        val bestOther = best.copy(id = "v-best2", summary = "Morze o zachodzie", isBest = true)
+
+        assertEquals(
+            listOf("v-best", "v-best2"),
+            filterVideos(listOf(best, other, bestOther), "", bestOnly = true).map {
+                it.id
+            },
+        )
+        assertEquals(
+            listOf("v-best"),
+            filterVideos(listOf(best, other, bestOther), "urodziny", bestOnly = true).map {
+                it.id
+            },
+        )
+        assertEquals(
+            listOf("v-best", "v-other"),
+            filterVideos(listOf(best, other, bestOther), "urodziny", bestOnly = false).map {
+                it.id
+            },
+        )
+    }
 }

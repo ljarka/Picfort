@@ -21,6 +21,8 @@ data class VideoInsightEntity(
     val transcript: String,
     val segmentsJson: String,
     val updatedAt: String,
+    /** True when the server's video AI picked this video for `ai/best/video` (T-125). */
+    val isBest: Boolean = false,
 )
 
 /** Immich description of a video, from the synced EXIF. */

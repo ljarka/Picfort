@@ -61,26 +61,60 @@ SILENCE_MIN_SECONDS = 0.35
 # A piece that is this silent is not sent to the model (it only invites made-up words).
 SILENT_PIECE_SHARE = 0.9
 
+# Best video scoring (T-125): selective LLM pick + minimum visual quality, interest and duration.
+BEST_VIDEO_TAG = "ai/best/video"
+BEST_MIN_QUALITY = 4
+BEST_MIN_INTEREST = 4
+BEST_MIN_DURATION_SEC = 2.0
+
 DESCRIPTION_SCHEMA = {
     "type": "object",
     "properties": {
         "summary": {"type": "string"},
         "description": {"type": "string"},
         "has_face": {"type": "boolean"},
+        "quality": {"type": "integer", "minimum": 1, "maximum": 5},
+        "interest": {"type": "integer", "minimum": 1, "maximum": 5},
+        "is_best": {"type": "boolean"},
     },
-    "required": ["summary", "description", "has_face"],
+    "required": ["summary", "description", "has_face", "quality", "interest", "is_best"],
 }
 
-DESCRIPTION_PROMPT = """You describe a family video for the family's private photo library.
+DESCRIPTION_PROMPT = """You describe and score a family video for the family's private photo library.
 You get frames spread evenly over the video, in order, and a transcript of what is said in it (it may be
 empty or imperfect). Answer in JSON:
 - "summary": a short title, at most 8 words, no quotes or emoji;
 - "description": 2-3 warm, factual sentences: what is seen, what happens, what is said;
-- "has_face": true when a human face is clearly visible in any frame, else false.
+- "has_face": true when a human face is clearly visible in any frame, else false;
+- "quality": integer 1-5 for visual quality of the frames (1 = dark, blurry or pocket recording;
+  5 = crisp, well-lit, clear framing);
+- "interest": integer 1-5 for how memorable and worth replaying this moment is for a family
+  (1 = accidental, mundane or screen recording; 5 = genuine highlight such as milestones,
+  celebrations, funny lines or scenic moments);
+- "is_best": true ONLY for standout, memorable family videos worth replaying (both good visual
+  quality AND an interesting moment); be selective — most videos should be false.
 Do not invent names that are not in the transcript. Write in {language}.
 
 Transcript:
 {transcript}"""
+
+
+def _clamp_score(value) -> int:
+    """Coerce an LLM 1..5 score to int; returns 0 when missing or invalid."""
+    if isinstance(value, bool):
+        return 0
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(1, min(5, n)) if n > 0 else 0
+
+
+def is_best_video(quality: int, interest: int, best_flag: bool, duration_sec: float | None) -> bool:
+    """Strict gate for ai/best/video (T-125): LLM must pick it, both scores >= 4, and not a tiny clip."""
+    if not best_flag or quality < BEST_MIN_QUALITY or interest < BEST_MIN_INTEREST:
+        return False
+    return duration_sec is None or duration_sec >= BEST_MIN_DURATION_SEC
 
 LANGUAGE_NAMES = {
     "pl": "Polish", "en": "English", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian",
@@ -251,13 +285,14 @@ class VideoAiConfig:
 
 
 class VideoAiStore(SqliteStore):
-    SCHEMA_VERSION = 6
+    SCHEMA_VERSION = 7
     NAME = "video_ai"
     # T-124: descriptions live only in Immich; the old copies stay in the .v1.bak backup.
     # T-131: face gate flag + reference face embeddings per library owner.
     # T-134: matched people names, for the dashboard statistics.
     # T-142: corrupted media failures surface in Clean up until kept or trashed.
     # v6: Immich v3+ returns duration in milliseconds; clear wrongly marked too_long rows and rescan.
+    # T-125: quality & interest 1-5 scores + selective is_best flag (ai/best/video).
     MIGRATIONS = {
         1: [
             "ALTER TABLE video_insights DROP COLUMN summary",
@@ -289,6 +324,11 @@ class VideoAiStore(SqliteStore):
             "DELETE FROM video_insights WHERE status = 'too_long'",
             "DELETE FROM worker_state WHERE key LIKE 'scan_page:%'",
         ],
+        6: [
+            "ALTER TABLE video_insights ADD COLUMN quality INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE video_insights ADD COLUMN interest INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE video_insights ADD COLUMN is_best INTEGER NOT NULL DEFAULT 0",
+        ],
     }
     SCHEMA = """
     CREATE TABLE video_insights (
@@ -304,6 +344,9 @@ class VideoAiStore(SqliteStore):
         immich_description_written INTEGER NOT NULL DEFAULT 0,
         has_face                   INTEGER NOT NULL DEFAULT 0,
         people_json                TEXT NOT NULL DEFAULT '[]',
+        quality                    INTEGER NOT NULL DEFAULT 0,
+        interest                   INTEGER NOT NULL DEFAULT 0,
+        is_best                    INTEGER NOT NULL DEFAULT 0,
         created_at                 TEXT NOT NULL,
         updated_at                 TEXT NOT NULL
     );
@@ -334,7 +377,8 @@ class VideoAiStore(SqliteStore):
     def save(self, asset_id: str, owner_id: str, status: str, *, language: str = "", transcript: str = "",
              segments: list | None = None,
              duration_sec: float | None = None, model_transcribe: str = "", model_llm: str = "",
-             has_face: bool = False, people: list | None = None):
+             has_face: bool = False, people: list | None = None,
+             quality: int = 0, interest: int = 0, is_best: bool = False):
         if status not in STATUSES:
             raise ValueError(f"unknown status {status!r}")
         now = self.clock()
@@ -342,19 +386,23 @@ class VideoAiStore(SqliteStore):
             conn.execute(
                 """
                 INSERT INTO video_insights (asset_id, owner_id, status, language, transcript, segments_json,
-                    duration_sec, model_transcribe, model_llm, has_face, people_json, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    duration_sec, model_transcribe, model_llm, has_face, people_json,
+                    quality, interest, is_best, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(asset_id) DO UPDATE SET
                     owner_id = excluded.owner_id, status = excluded.status, language = excluded.language,
                     transcript = excluded.transcript, segments_json = excluded.segments_json,
                     duration_sec = excluded.duration_sec, model_transcribe = excluded.model_transcribe,
                     model_llm = excluded.model_llm, has_face = excluded.has_face,
-                    people_json = excluded.people_json, updated_at = excluded.updated_at
+                    people_json = excluded.people_json, quality = excluded.quality,
+                    interest = excluded.interest, is_best = excluded.is_best,
+                    updated_at = excluded.updated_at
                 """,
                 (asset_id, owner_id or "", status, language or "", transcript or "",
                  json.dumps(segments or [], ensure_ascii=False),
                  duration_sec, model_transcribe or "", model_llm or "", 1 if has_face else 0,
-                 json.dumps(people or [], ensure_ascii=False), now, now),
+                 json.dumps(people or [], ensure_ascii=False),
+                 int(quality), int(interest), 1 if is_best else 0, now, now),
             )
             conn.execute("DELETE FROM video_failures WHERE asset_id = ?", (asset_id,))
 
@@ -499,6 +547,9 @@ class VideoAiStore(SqliteStore):
             "transcript": row["transcript"],
             "segments": segments,
             "duration_sec": row["duration_sec"],
+            "quality": row["quality"],
+            "interest": row["interest"],
+            "is_best": bool(row["is_best"]),
             "updated_at": row["updated_at"],
         }
 
@@ -560,6 +611,7 @@ class VideoAiStore(SqliteStore):
                        SUM(immich_description_written) AS written,
                        SUM(has_face) AS with_face,
                        SUM(CASE WHEN people_json != '[]' THEN 1 ELSE 0 END) AS with_people,
+                       SUM(is_best) AS best,
                        MAX(updated_at) AS last_analyzed_at
                 FROM video_insights
                 """
@@ -581,6 +633,7 @@ class VideoAiStore(SqliteStore):
             "written_to_immich": row["written"] or 0,
             "with_face": row["with_face"] or 0,
             "with_people": row["with_people"] or 0,
+            "best": row["best"] or 0,
             "face_references": refs["n"] or 0,
             "face_references_at": refs["at"],
             "last_analyzed_at": row["last_analyzed_at"],
@@ -785,6 +838,9 @@ class VideoDescriber:
             "summary": _shorten(str(answer.get("summary") or ""), 120),
             "description": _shorten(str(answer.get("description") or ""), 800),
             "has_face": answer.get("has_face") is True,
+            "quality": _clamp_score(answer.get("quality")),
+            "interest": _clamp_score(answer.get("interest")),
+            "is_best": answer.get("is_best") is True,
         }
 
 
@@ -931,6 +987,8 @@ class VideoAiWorker:
         segments: list[dict] = []
         summary = description = model_llm = ""
         has_face = False
+        quality = interest = 0
+        is_best = False
         frames: list[bytes] = []
         with tempfile.TemporaryDirectory(prefix="picfort-video-") as tmp:
             video = os.path.join(tmp, "video")
@@ -965,16 +1023,35 @@ class VideoAiWorker:
                     else:
                         summary, description = answer["summary"], answer["description"]
                         has_face = bool(answer.get("has_face"))
+                        quality = _clamp_score(answer.get("quality"))
+                        interest = _clamp_score(answer.get("interest"))
+                        is_best = is_best_video(quality, interest, answer.get("is_best") is True, duration)
                         model_llm = self.describer.model
         people = self._match_faces(lib, asset_id, frames, has_face)
+        if model_llm:
+            self._tag_best(lib, asset_id, is_best)
         self.store.save(
             asset_id, owner_id, status, language=language, transcript=text,
             segments=segments,
             duration_sec=duration, model_transcribe=self.transcriber.model if info["has_audio"] else "",
             model_llm=model_llm, has_face=has_face, people=people,
+            quality=quality, interest=interest, is_best=is_best,
         )
         if self.config.write_immich_description:
             self._write_description(lib, asset_id, immich_description(summary, description, text))
+
+    def _tag_best(self, lib, asset_id: str, is_best: bool):
+        """Applies or removes `ai/best/video` in Immich (T-125). Errors never fail the video's insight."""
+        tagger = getattr(lib, "tagger", None)
+        if tagger is None:
+            return
+        try:
+            if is_best:
+                tagger.apply(asset_id, [BEST_VIDEO_TAG])
+            else:
+                tagger.remove_named(asset_id, [BEST_VIDEO_TAG])
+        except requests.RequestException as e:
+            log.warning("Best video tag update for %s failed: %s", asset_id, e)
 
     def _match_faces(self, lib, asset_id: str, frames: list[bytes], has_face: bool) -> list[str]:
         """The LLM gate (T-131): only videos it saw a face on reach Immich ML; tags ai/face and

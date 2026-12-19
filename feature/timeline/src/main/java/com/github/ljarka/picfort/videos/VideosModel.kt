@@ -35,6 +35,8 @@ data class VideoItem(
     val location: String? = null,
     /** Captions in time order, from the server's transcript (T-123). */
     val segments: List<TranscriptSegment> = emptyList(),
+    /** True when the server's video AI picked this video for `ai/best/video` (T-125). */
+    val isBest: Boolean = false,
 ) {
     val hasTranscript: Boolean get() = segments.isNotEmpty()
 
@@ -64,6 +66,7 @@ fun withInsights(
         description = description,
         location = locations[video.id],
         segments = insight?.let { parseSegments(it.segmentsJson, json) }.orEmpty(),
+        isBest = insight?.isBest == true,
     )
 }
 
@@ -86,11 +89,12 @@ fun splitVideoDescription(text: String?): Pair<String?, String?> {
 fun formatVideoLocation(city: String?, state: String?, country: String?): String? =
     listOfNotNull(city, state, country).filter { it.isNotBlank() }.distinct().joinToString(", ").ifBlank { null }
 
-/** Videos whose title, description or transcript contains every word of [query] (case and accents ignored). */
-fun filterVideos(videos: List<VideoItem>, query: String): List<VideoItem> {
+/** Videos matching [bestOnly] and whose title, description or transcript contains every word of [query]. */
+fun filterVideos(videos: List<VideoItem>, query: String, bestOnly: Boolean = false): List<VideoItem> {
+    val pool = if (bestOnly) videos.filter { it.isBest } else videos
     val words = foldForSearch(query).split(' ').filter { it.isNotBlank() }
-    if (words.isEmpty()) return videos
-    return videos.filter { video ->
+    if (words.isEmpty()) return pool
+    return pool.filter { video ->
         val haystack = foldForSearch(
             listOfNotNull(video.summary, video.description, video.segments.joinToString(" ") { it.text })
                 .joinToString(" "),

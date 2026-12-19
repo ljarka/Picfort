@@ -31,11 +31,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -164,6 +166,7 @@ fun VideosScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             onOpenReel = viewModel::openReel,
             onFeedScrolledToTarget = viewModel::onFeedScrolledToTarget,
             onQueryChange = viewModel::setQuery,
+            onBestOnlyChange = viewModel::setBestOnly,
             modifier = modifier,
         )
     }
@@ -206,6 +209,7 @@ private fun VideosFeedScreen(
     onOpenReel: (index: Int, positionMs: Long) -> Unit,
     onFeedScrolledToTarget: () -> Unit,
     onQueryChange: (String) -> Unit,
+    onBestOnlyChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -267,6 +271,9 @@ private fun VideosFeedScreen(
         videos = state.videos,
         query = state.query,
         onQueryChange = onQueryChange,
+        bestOnly = state.bestOnly,
+        hasBestVideos = state.hasBestVideos,
+        onBestOnlyChange = onBestOnlyChange,
         activeIndex = activeIndex,
         muted = state.feedMuted,
         listState = listState,
@@ -302,6 +309,9 @@ internal fun VideosFeedContent(
     muted: Boolean,
     query: String = "",
     onQueryChange: (String) -> Unit = {},
+    bestOnly: Boolean = false,
+    hasBestVideos: Boolean = false,
+    onBestOnlyChange: (Boolean) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit = {},
@@ -349,51 +359,89 @@ internal fun VideosFeedContent(
             )
         },
     ) { innerPadding ->
-        when {
-            isLoading -> {
-                Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-
-            videos.isEmpty() && query.isNotBlank() -> {
-                Box(Modifier.fillMaxSize().padding(innerPadding).padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "No videos match \"$query\"",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column(Modifier.fillMaxSize().padding(innerPadding)) {
+            if (hasBestVideos || bestOnly) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = !bestOnly,
+                        onClick = { onBestOnlyChange(false) },
+                        label = { Text("All") },
+                    )
+                    FilterChip(
+                        selected = bestOnly,
+                        onClick = { onBestOnlyChange(true) },
+                        label = { Text("Best") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
                     )
                 }
             }
+            when {
+                isLoading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
 
-            videos.isEmpty() -> {
-                VideosEmptyState(Modifier.fillMaxSize().padding(innerPadding))
-            }
+                videos.isEmpty() && query.isNotBlank() -> {
+                    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "No videos match \"$query\"",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
 
-            else -> {
-                // Landscape cards reserve half the list viewport (two per screen, T-126);
-                // portrait cards take three quarters of it — more space than horizontal (T-129).
-                BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding)) {
-                    val landscapeSlot = (maxHeight - FEED_CARD_SPACING) / 2
-                    val portraitSlot = maxHeight * PORTRAIT_SLOT_FRACTION
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(FEED_CARD_SPACING),
-                    ) {
-                        itemsIndexed(videos, key = { _, item -> item.key }) { index, video ->
-                            VideoFeedCard(
-                                video = video,
-                                isPlaying = index == activeIndex,
-                                muted = muted,
-                                onToggleMute = onToggleMute,
-                                onClick = { onVideoClick(index) },
-                                videoSurface = if (index == activeIndex) videoSurface else null,
-                                slotHeight = if (video.isLandscape) landscapeSlot else portraitSlot,
-                                progressFraction = if (index == activeIndex) activeFraction else 0f,
-                                onSeekFraction = if (index == activeIndex) onSeekActive else { _ -> },
-                            )
+                videos.isEmpty() && bestOnly -> {
+                    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "No best videos yet",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                videos.isEmpty() -> {
+                    VideosEmptyState(Modifier.fillMaxSize())
+                }
+
+                else -> {
+                    // Landscape cards reserve half the list viewport (two per screen, T-126);
+                    // portrait cards take three quarters of it — more space than horizontal (T-129).
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val landscapeSlot = (maxHeight - FEED_CARD_SPACING) / 2
+                        val portraitSlot = maxHeight * PORTRAIT_SLOT_FRACTION
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(FEED_CARD_SPACING),
+                        ) {
+                            itemsIndexed(videos, key = { _, item -> item.key }) { index, video ->
+                                VideoFeedCard(
+                                    video = video,
+                                    isPlaying = index == activeIndex,
+                                    muted = muted,
+                                    onToggleMute = onToggleMute,
+                                    onClick = { onVideoClick(index) },
+                                    videoSurface = if (index == activeIndex) videoSurface else null,
+                                    slotHeight = if (video.isLandscape) landscapeSlot else portraitSlot,
+                                    progressFraction = if (index == activeIndex) activeFraction else 0f,
+                                    onSeekFraction = if (index == activeIndex) onSeekActive else { _ -> },
+                                )
+                            }
                         }
                     }
                 }

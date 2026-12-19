@@ -232,6 +232,22 @@ class VideosScreenshotTest {
     }
 
     @Test
+    fun videosFeedBestFilter() {
+        paparazzi.snapshot {
+            PicfortTheme(dynamicColor = false) {
+                VideosFeedContent(
+                    isLoading = false,
+                    videos = listOf(analyzedVideo(16f / 9f).copy(isBest = true)),
+                    activeIndex = null,
+                    muted = true,
+                    bestOnly = true,
+                    hasBestVideos = true,
+                )
+            }
+        }
+    }
+
+    @Test
     fun videoTranscriptList() {
         paparazzi.snapshot {
             PicfortTheme(dynamicColor = false) {

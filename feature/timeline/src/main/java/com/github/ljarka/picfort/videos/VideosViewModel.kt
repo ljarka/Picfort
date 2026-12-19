@@ -50,6 +50,10 @@ data class VideosUiState(
     val isBusy: Boolean = false,
     /** Search text over titles, descriptions and transcripts (T-123); [videos] are already filtered. */
     val query: String = "",
+    /** When true, only videos picked by the video AI (`ai/best/video`, T-125) are shown. */
+    val bestOnly: Boolean = false,
+    /** True when at least one video in the library is marked best, so the Best filter chip shows. */
+    val hasBestVideos: Boolean = false,
     /** Live captions (CC) in the full-screen viewer, remembered between visits. */
     val captionsOn: Boolean = false,
 )
@@ -83,6 +87,7 @@ class VideosViewModel @Inject constructor(
 
     private val prefs = context.getSharedPreferences(VIDEOS_PREFS, Context.MODE_PRIVATE)
     private val query = MutableStateFlow("")
+    private val bestOnly = MutableStateFlow(false)
     private val captionsOn = MutableStateFlow(prefs.getBoolean(KEY_CAPTIONS, false))
 
     private val feedMuted = MutableStateFlow(true)
@@ -124,8 +129,8 @@ class VideosViewModel @Inject constructor(
     private val flags: Flow<PlaybackFlags> =
         combine(feedMuted, activeReel, scrollFeedToIndex, isBusy, captionsOn, ::PlaybackFlags)
 
-    val uiState: StateFlow<VideosUiState> = combine(allVideos, query, flags) { all, text, f ->
-        val videos = all?.let { filterVideos(it, text) }.orEmpty()
+    val uiState: StateFlow<VideosUiState> = combine(allVideos, query, bestOnly, flags) { all, text, onlyBest, f ->
+        val videos = all?.let { filterVideos(it, text, bestOnly = onlyBest) }.orEmpty()
         val clampedReel = f.activeReel?.let { current ->
             if (videos.isEmpty()) null else current.copy(index = current.index.coerceIn(0, videos.lastIndex))
         }
@@ -137,6 +142,8 @@ class VideosViewModel @Inject constructor(
             scrollFeedToIndex = f.scrollFeedToIndex,
             isBusy = f.isBusy,
             query = text,
+            bestOnly = onlyBest,
+            hasBestVideos = all?.any { it.isBest } == true,
             captionsOn = f.captionsOn,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VideosUiState())
@@ -170,6 +177,10 @@ class VideosViewModel @Inject constructor(
 
     fun setQuery(text: String) {
         query.value = text
+    }
+
+    fun setBestOnly(enabled: Boolean) {
+        bestOnly.value = enabled
     }
 
     fun toggleCaptions() {

@@ -179,6 +179,9 @@ class CorruptedCleanupTests(unittest.TestCase):
                 f"""
                 ALTER TABLE video_failures DROP COLUMN corrupted;
                 ALTER TABLE video_failures DROP COLUMN dismissed;
+                ALTER TABLE video_insights DROP COLUMN quality;
+                ALTER TABLE video_insights DROP COLUMN interest;
+                ALTER TABLE video_insights DROP COLUMN is_best;
                 INSERT INTO video_failures (asset_id, owner_id, attempts, last_error, updated_at) VALUES
                     ('{VID_1}', '{MAMA}', 3, 'ffprobe failed: /tmp/x/video: Invalid data found', '2026-12-06T07:34:37Z'),
                     ('{VID_2}', '{MAMA}', 3, 'transcription timed out', '2026-12-06T07:00:00Z');

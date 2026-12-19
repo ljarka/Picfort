@@ -3,7 +3,7 @@
 Room database, entities and DAOs for local caching and offline storage.
 
 ## Scope & Table Classification (ADR 0016)
-`ImagesDatabase` (version 29) keeps `fallbackToDestructiveMigration(dropAllTables = true)` because **every table in it is a cache** that can be rebuilt without data loss. Cheap additive steps live in `ImagesDatabaseMigrations.kt` (`MIGRATION_23_24`, `MIGRATION_24_25`, `MIGRATION_25_26`, `MIGRATION_27_28`, `MIGRATION_28_29`, SQL copied from Room's generated `createAllTables`; checked by installing over the previous version on the emulator, there is no Room migration test setup) so such updates skip the full re-sync:
+`ImagesDatabase` (version 30) keeps `fallbackToDestructiveMigration(dropAllTables = true)` because **every table in it is a cache** that can be rebuilt without data loss. Cheap additive steps live in `ImagesDatabaseMigrations.kt` (`MIGRATION_23_24`, `MIGRATION_24_25`, `MIGRATION_25_26`, `MIGRATION_27_28`, `MIGRATION_28_29`, `MIGRATION_29_30`, SQL copied from Room's generated `createAllTables`; checked by installing over the previous version on the emulator, there is no Room migration test setup) so such updates skip the full re-sync:
 
 | Table | Entity | Kind | Rebuilt from |
 |---|---|---|---|

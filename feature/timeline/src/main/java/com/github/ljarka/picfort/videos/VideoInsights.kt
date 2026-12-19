@@ -31,6 +31,7 @@ data class VideoInsightDto(
     val language: String = "",
     val transcript: String = "",
     val segments: List<SegmentDto> = emptyList(),
+    @SerialName("is_best") val isBest: Boolean = false,
     @SerialName("updated_at") val updatedAt: String = "",
 )
 
@@ -49,6 +50,7 @@ fun VideoInsightDto.toEntity(json: Json): VideoInsightEntity = VideoInsightEntit
     transcript = transcript.trim(),
     segmentsJson = json.encodeToString(segmentsSerializer, segments),
     updatedAt = updatedAt,
+    isBest = isBest,
 )
 
 /** Captions from the cached `segmentsJson`, in time order; unreadable JSON gives none. */

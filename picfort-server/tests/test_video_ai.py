@@ -582,16 +582,26 @@ class VideoDescriberTest(unittest.TestCase):
         class Session:
             def post(self, url, json, timeout):
                 sent.update(url=url, body=json)
-                return FakeResponse(body={"message": {"content": '{"summary": " Ola  na rowerze ", "description": "Jedzie."}'}})
+                return FakeResponse(
+                    body={"message": {"content": '{"summary": " Ola  na rowerze ", "description": "Jedzie.", '
+                                                 '"has_face": false, "quality": 5, "interest": 4, "is_best": true}'}}
+                )
 
         describer = VideoDescriber("http://ollama:11434/", "gemma4:31b-mlx")
         describer.session = Session()
         answer = describer.describe([b"\xff\xd8a", b"\xff\xd8b"], "Cześć babciu!", "pl")
-        self.assertEqual({"summary": "Ola na rowerze", "description": "Jedzie.", "has_face": False}, answer)
+        self.assertEqual(
+            {"summary": "Ola na rowerze", "description": "Jedzie.", "has_face": False,
+             "quality": 5, "interest": 4, "is_best": True},
+            answer,
+        )
         self.assertEqual("http://ollama:11434/api/chat", sent["url"])
         body = sent["body"]
         self.assertEqual(("gemma4:31b-mlx", False, False), (body["model"], body["stream"], body["think"]))
-        self.assertEqual(["summary", "description", "has_face"], body["format"]["required"])
+        self.assertEqual(
+            ["summary", "description", "has_face", "quality", "interest", "is_best"],
+            body["format"]["required"],
+        )
         message = body["messages"][0]
         self.assertEqual(2, len(message["images"]))
         self.assertIn("Write in Polish.", message["content"])
@@ -733,6 +743,75 @@ class EndpointsTest(unittest.TestCase):
         self.assertIsNone(self.store.owner_of("mama-broken"))
         self.assertEqual(200, self.client().post("/video-insights/mama-v/retry").status_code)
         self.assertEqual(404, self.client().get("/video-insights/mama-v").status_code)
+
+
+class BestVideoScoringTest(unittest.TestCase):
+    def test_best_gate_enforces_scores_flag_and_min_duration(self):
+        from video_ai import BEST_VIDEO_TAG, is_best_video
+
+        self.assertTrue(is_best_video(5, 4, True, 8.0))
+        self.assertTrue(is_best_video(4, 4, True, 2.0))
+        self.assertTrue(is_best_video(5, 5, True, None))
+        self.assertFalse(is_best_video(5, 5, False, 8.0))
+        self.assertFalse(is_best_video(3, 5, True, 8.0))
+        self.assertFalse(is_best_video(5, 3, True, 8.0))
+        self.assertFalse(is_best_video(5, 5, True, 1.5))
+        self.assertEqual("ai/best/video", BEST_VIDEO_TAG)
+
+    def test_worker_tags_best_video_and_removes_tag_when_not_best(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = VideoAiStore(os.path.join(tmp.name, "video_ai.db"))
+        answers = iter([
+            {"summary": "Urodziny", "description": "Tort i świeczki.", "has_face": False,
+             "quality": 5, "interest": 5, "is_best": True},
+            {"summary": "Kieszeń", "description": "Ciemno.", "has_face": False,
+             "quality": 2, "interest": 1, "is_best": False},
+        ])
+
+        class StubDescriber:
+            model = "gemma4:31b-mlx"
+
+            def describe(self, frames, transcript, language):
+                return next(answers)
+
+        class StubTagger:
+            def __init__(self):
+                self.applied = []
+                self.removed = []
+
+            def apply(self, asset_id, tags):
+                self.applied.append((asset_id, list(tags)))
+
+            def remove_named(self, asset_id, tags):
+                self.removed.append((asset_id, list(tags)))
+
+        immich = FakeVideoImmich({1: [
+            {"id": "v-good", "ownerId": "u1", "duration": "0:00:08.000"},
+            {"id": "v-meh", "ownerId": "u1", "duration": "0:00:08.000"},
+        ]})
+        tagger = StubTagger()
+        lib = SimpleNamespace(key="server", immich=immich, user_id="u1", name="server", tagger=tagger)
+        worker = VideoAiWorker(
+            VideoAiConfig(transcribe_model="gemma4:e4b", transcribe_url="http://whisper:8000",
+                          ollama_url="http://ollama:11434", ollama_model="gemma4:31b-mlx"),
+            store,
+            lambda: [lib],
+            FakeTranscriber(),
+            describer=StubDescriber(),
+            media=FakeMedia(seconds=8.0),
+            now=lambda: datetime(2026, 12, 4, 2, 0),
+            resolve=no_dns,
+            media_available=lambda: True,
+        )
+        self.assertEqual(2, worker.run_batch())
+        self.assertEqual([("v-good", ["ai/best/video"])], tagger.applied)
+        self.assertEqual([("v-meh", ["ai/best/video"])], tagger.removed)
+        good = store.get("v-good", {"u1"})
+        meh = store.get("v-meh", {"u1"})
+        self.assertEqual((5, 5, True), (good["quality"], good["interest"], good["is_best"]))
+        self.assertEqual((2, 1, False), (meh["quality"], meh["interest"], meh["is_best"]))
+        self.assertEqual(1, store.dashboard_stats()["best"])
 
 
 if __name__ == "__main__":
