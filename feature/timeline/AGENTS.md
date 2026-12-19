@@ -74,4 +74,5 @@ DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/album-delete.yaml       
 DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/best-and-tags.yaml       # T-094/T-097/T-100: Best strip, Details tags, tag search
 DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/album-photos.yaml        # album filters, share sheet, remove from album (never trash)
 DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/settings-trash-cleanup.yaml  # Trash, Clean up filters incl. Large files (read only)
+DEVICE=emulator-5556 ./scripts/maestro-smoke.sh maestro/viewer-trash.yaml        # T-118: Move to trash in viewer, Trash hides button, restore
 ```

@@ -12,6 +12,8 @@
 // by earlier runs (T-084).
 // ALBUM_EMPTY=<name> (with PHOTO) to check album <name> is empty, the photo is in Immich and not
 // trashed, then delete the album (album photo removal).
+// ALBUM_CLEAN=<name> (with PHOTO) to check the photo is in Immich and not trashed, then delete
+// album <name> (viewer trash + restore test, T-118).
 // REMINDER=<title> to put event <title> today, REMINDER_IN minutes from now (default 3, local time; T-039).
 // SHOPPING=<title> to put a fresh list <title> with "Mleko", "Chleb", "Jajka" (T-040); sets
 // output.reminderHour12 / reminderAmPm / reminderMinute (the time picker's 12-hour dial) and reminderLabel
@@ -172,6 +174,17 @@ if (typeof ALBUM_EMPTY !== "undefined" && ALBUM_EMPTY) {
     if (asset.isTrashed) throw new Error("Photo removed from the album went to the trash")
   }
   check(http.request(immich + "/api/albums/" + album.id, { method: "DELETE", headers: headers }), "DELETE test album")
+}
+
+if (typeof ALBUM_CLEAN !== "undefined" && ALBUM_CLEAN) {
+  if (typeof PHOTO !== "undefined" && PHOTO) {
+    const asset = check(http.get(immich + "/api/assets/" + PHOTO, { headers: headers }), "the restored photo is still in Immich")
+    if (asset.isTrashed) throw new Error("Restored photo is still in the trash")
+  }
+  const albums = check(http.get(immich + "/api/albums", { headers: headers }), "GET albums")
+  albums.filter(function (a) { return a.albumName === ALBUM_CLEAN }).forEach(function (a) {
+    check(http.request(immich + "/api/albums/" + a.id, { method: "DELETE", headers: headers }), "DELETE test album")
+  })
 }
 
 if (typeof REMINDER !== "undefined" && REMINDER) {

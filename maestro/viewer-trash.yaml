@@ -1,0 +1,89 @@
+# Full-screen viewer: Move to trash on an Immich asset (from a temporary album created by
+# scripts/test-data.js), confirm the viewer closes when the last photo leaves, confirm the item
+# lands in Immich Trash (where Trash's own viewer hides Move to trash), then restore that item
+# and remove the temporary album so the test account's library is unchanged (T-118).
+appId: com.github.ljarka.picfort
+name: Photos — Move to trash from full-screen viewer
+---
+- runScript:
+    file: scripts/test-data.js
+    env:
+      ALBUM: "Viewer Trash Test"
+- runFlow: subflows/open-app.yaml
+- tapOn: "Photos"
+- tapOn:
+    text: "Allow all"
+    optional: true
+- tapOn: "Albums"
+- extendedWaitUntil:
+    visible: "Viewer Trash Test"
+    timeout: 10000
+- tapOn: "Viewer Trash Test"
+- extendedWaitUntil:
+    visible: "Share album"
+    timeout: 10000
+
+# Open the Immich photo in the full-screen viewer
+- tapOn:
+    point: "17%,20%"
+- extendedWaitUntil:
+    visible: "Move to trash"
+    timeout: 10000
+
+# Move to trash → confirm dialog → last photo gone closes the viewer back to the album
+- tapOn: "Move to trash"
+- extendedWaitUntil:
+    visible: "Move (photo|video) to trash\\?"
+    timeout: 5000
+- tapOn: "Move to trash"
+- extendedWaitUntil:
+    visible: "Share album"
+    timeout: 15000
+
+# Navigate back (Album → Albums → Photos) → Settings → Trash and verify the item is there
+- back
+- extendedWaitUntil:
+    visible: "Albums"
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible: "Settings"
+    timeout: 10000
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Trash"
+    timeout: 10000
+- tapOn: "Trash"
+- extendedWaitUntil:
+    visible: "Trash options"
+    timeout: 15000
+
+# Trash's own viewer must not show Move to trash
+- tapOn:
+    point: "17%,18%"
+- extendedWaitUntil:
+    visible: "More"
+    timeout: 10000
+- assertNotVisible: "Move to trash"
+- back
+
+# Restore the item we just trashed so the test library stays untouched
+- extendedWaitUntil:
+    visible: "Trash options"
+    timeout: 10000
+- longPressOn:
+    point: "17%,18%"
+- extendedWaitUntil:
+    visible: "1 selected"
+    timeout: 5000
+- tapOn: "Restore selected"
+- extendedWaitUntil:
+    visible: "Restored 1 item"
+    timeout: 15000
+
+# Clean up the temporary album and verify the restored photo is not trashed
+- runScript:
+    file: scripts/test-data.js
+    env:
+      ALBUM_CLEAN: "Viewer Trash Test"
+      PHOTO: ${output.albumPhoto}
