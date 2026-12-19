@@ -1,6 +1,6 @@
 # T-149 — Readable crash traces on the dashboard
 
-**Status:** done  
+**Status:** done (59e0ba1)  
 **Component:** server (`picfort-server/crash_retrace.py`, `crash_mappings.py`, `crashes.py`,
 `dashboard_page.html`)  
 **Origin:** A crash from a family phone (v0.9.77, the code scanner NPE fixed in `f64f9e6`) showed on
