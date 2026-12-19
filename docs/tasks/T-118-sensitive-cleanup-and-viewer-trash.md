@@ -1,6 +1,6 @@
 # T-118 — "Sensitive" in Clean up, trash from the full-screen viewer, frame icon
 
-**Status:** in-progress  
+**Status:** done (`a4f53a5`)  
 **Component:** Server (`/photo-insights/cleanup`), Android (`:feature:timeline`, `:core:ui`)  
 **Origin:** owner request (2026-11-30)  
 **Depends on:** T-089 (Clean up), T-102 (`is_sensitive` labels)
@@ -32,4 +32,7 @@
 - [x] Server tests: sensitive filter (any quality, owner only, kept drops out, still off the
       frame), endpoint accepts `sensitive`. App: subtitle test, Paparazzi `cleanupSensitive`.
 - [x] All checks green (boundaries, ktlint, unit, Paparazzi, `lintDebug`).
-- [ ] Device: viewer trash on the test account (no emulator was running on 2026-11-30).
+- [x] Device: viewer trash on the test account (`maestro/viewer-trash.yaml`, 2026-12-19: Immich
+      photo trashed from viewer, viewer closes on last photo, item visible in Trash, Trash viewer
+      hides Move to trash, restored cleanly; local photo also triggers Android 11+ system trash
+      dialog).
