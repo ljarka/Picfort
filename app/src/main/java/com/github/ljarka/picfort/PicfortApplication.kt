@@ -14,9 +14,8 @@ import com.github.ljarka.picfort.backup.BackupScheduler
 import com.github.ljarka.picfort.crash.CrashRecorder
 import com.github.ljarka.picfort.crash.CrashUploadScheduler
 import com.github.ljarka.picfort.local.LocalThumbnailFetcherFactory
+import com.github.ljarka.picfort.notifications.NotificationPollScheduler
 import com.github.ljarka.picfort.ui.events.reminders.ReminderScheduler
-import com.github.ljarka.picfort.ui.schooljournal.SchoolJournalNotifyScheduler
-import com.github.ljarka.picfort.ui.wall.WallReactionNotifyScheduler
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import okhttp3.OkHttpClient
@@ -38,10 +37,7 @@ class PicfortApplication :
     lateinit var reminderScheduler: ReminderScheduler
 
     @Inject
-    lateinit var schoolJournalNotifyScheduler: SchoolJournalNotifyScheduler
-
-    @Inject
-    lateinit var wallReactionNotifyScheduler: WallReactionNotifyScheduler
+    lateinit var notificationPollScheduler: NotificationPollScheduler
 
     @Inject
     lateinit var crashUploadScheduler: CrashUploadScheduler
@@ -59,8 +55,7 @@ class PicfortApplication :
         crashUploadScheduler.start() // upload pending crashes & ANRs (T-116, ADR 0021)
         backupScheduler.apply() // keep the periodic backup in sync with settings
         reminderScheduler.start() // event reminders follow the events (T-039)
-        schoolJournalNotifyScheduler.start() // school journal notifications (T-082, ADR 0017)
-        wallReactionNotifyScheduler.start() // first reaction on my wall posts (T-084)
+        notificationPollScheduler.start() // shared background check for wall & school notifications
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .components {

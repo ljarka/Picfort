@@ -1,6 +1,7 @@
 package com.github.ljarka.picfort.ui.settings
 
 import android.content.Context
+import android.os.PowerManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.backup.BackupQueue
@@ -98,10 +99,22 @@ class SettingsViewModel @Inject constructor(
     /** The Picfort server address, or "" when not set. */
     val picfortServer: StateFlow<String> = _picfortServer.asStateFlow()
 
+    private val _batteryUnrestricted = MutableStateFlow(isIgnoringBatteryOptimizations())
+
+    /** True when Android's battery optimization is off for Picfort so background polling isn't throttled. */
+    val batteryUnrestricted: StateFlow<Boolean> = _batteryUnrestricted.asStateFlow()
+
     fun refreshPicfortServer() {
         _picfortServer.value = frameSettingsStore.frameUrl
         viewModelScope.launch { familyRepository.refresh() }
     }
+
+    fun refreshBatteryOptimization() {
+        _batteryUnrestricted.value = isIgnoringBatteryOptimizations()
+    }
+
+    private fun isIgnoringBatteryOptimizations(): Boolean =
+        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
     /** What the running backup is uploading now and what's next (T-063). */
     val queue: StateFlow<BackupQueueState> = backupQueue.state

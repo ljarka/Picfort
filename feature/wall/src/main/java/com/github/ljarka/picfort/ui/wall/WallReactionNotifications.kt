@@ -10,27 +10,16 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.hilt.work.HiltWorker
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
+import com.github.ljarka.picfort.core.model.NotificationChecker
 import com.github.ljarka.picfort.core.network.AccessTokenStore
 import com.github.ljarka.picfort.feature.wall.R
-import dagger.assisted.Assisted
-import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 
-private const val WORK_NAME = "wall-reactions-notify"
 private const val CHANNEL_ID = "wall_reactions"
 private const val PREFS = "wall_reactions"
 
@@ -195,46 +184,37 @@ private fun show(
     }
 }
 
-/** Enqueues the periodic 15-minute `wall-reactions-notify` job; called from `PicfortApplication.onCreate`. */
+/**
+ * Checks for new first reactions (ADR 0018) and comments (T-146) on my wall posts inside the
+ * shared periodic notification worker.
+ */
 @Singleton
-class WallReactionNotifyScheduler @Inject constructor(@ApplicationContext private val context: Context) {
-    fun start() {
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<WallReactionNotifyWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build(),
-        )
-    }
-}
-
-@HiltWorker
-class WallReactionNotifyWorker @AssistedInject constructor(
-    @Assisted context: Context,
-    @Assisted params: WorkerParameters,
+class WallNotificationChecker @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val api: WallApi,
     private val cursor: WallReactionCursor,
     private val accessTokens: AccessTokenStore,
-) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+) : NotificationChecker {
+    override val id: String = "wall"
+
+    override fun isEnabled(): Boolean = api.isConfigured && accessTokens.userId.isNotBlank()
+
+    override suspend fun check() {
         val userId = accessTokens.userId
-        if (!api.isConfigured || userId.isBlank()) return Result.success()
-        return try {
-            showReactionNotifications(applicationContext, checkFirstReactions(api, cursor, userId))
+        if (!api.isConfigured || userId.isBlank()) return
+        try {
+            showReactionNotifications(context, checkFirstReactions(api, cursor, userId))
             try {
-                showCommentNotifications(applicationContext, checkNewComments(api, cursor, userId))
+                showCommentNotifications(context, checkNewComments(api, cursor, userId))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // a server without comments yet must not stop reaction notifications
                 Log.w("WallReactions", "Comment check failed: ${e.message}")
             }
-            Result.success()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) { // offline, older server: try again next time
             Log.w("WallReactions", "Reaction check failed: ${e.message}")
-            Result.success()
         }
     }
 }

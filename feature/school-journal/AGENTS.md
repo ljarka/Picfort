@@ -27,7 +27,7 @@ Spec: [docs/specs/school-journal.md](../../docs/specs/school-journal.md). **Remo
 | `SchoolJournalScreen.kt` | `SchoolJournalScreen`/`SchoolJournalContent`: child avatar row (`MemberCarousel`), banner, segmented Messages/Grades switch; `StatusDetails` (used by Server settings) |
 | `SchoolJournalSetup.kt` | Address + key form + Notifications toggle; as Server settings: status and Disconnect |
 | `SchoolJournalTopBarAction.kt` | Building icon + red dot (`SchoolJournalIcon`, stateless) for Wall and School; polls every 5 min while started |
-| `SchoolJournalNotifications.kt` | `SchoolJournalNotifyWorker` (15 min), `SchoolJournalNotifyScheduler`, `planNotifications`, `EXTRA_OPEN_SCHOOL_JOURNAL` |
+| `SchoolJournalNotifications.kt` | `SchoolJournalNotificationChecker` (`@IntoSet` `NotificationChecker`), `planNotifications`, `EXTRA_OPEN_SCHOOL_JOURNAL` |
 
 ## Rules
 
@@ -51,15 +51,14 @@ Spec: [docs/specs/school-journal.md](../../docs/specs/school-journal.md). **Remo
 | `GET /children` | Child chips, message screen (child name) |
 | `GET /grades/subjects` | `loadGrades` (one call per child with All) |
 | `GET /messages`, `GET /messages/{id}` | Messages tab, `loadUnread`, news, message screen |
-| `GET /changes` | `checkNews` (dot), `loadNewGradeIds` (New markers), `checkNotifications` (`SchoolJournalNotifyWorker`, T-082) |
+| `GET /changes` | `checkNews` (dot), `loadNewGradeIds` (New markers), `checkNotifications` (`SchoolJournalNotificationChecker`, T-082) |
 | `POST /sync` | ⟳ `syncNow` |
 | Not used on purpose | `GET /grades`, `PUT/DELETE …/read`, `POST …/read-all` (ADR 0017) |
 
 ## Public Contract
 
 - `SchoolJournalTopBarAction(onClick)`, `SchoolJournalScreen(onBack, onOpenMessage, initialTab)`,
-  `SchoolJournalMessageScreen(messageId, onBack)`, `SchoolJournalNotifyScheduler.start()`,
-  `EXTRA_OPEN_SCHOOL_JOURNAL` — used only by `:app`.
+  `SchoolJournalMessageScreen(messageId, onBack)`, `EXTRA_OPEN_SCHOOL_JOURNAL` — used only by `:app`.
 
 ## Dependencies & Boundaries
 

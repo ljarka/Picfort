@@ -3,6 +3,7 @@ package com.github.ljarka.picfort.ui.schooljournal
 import android.util.Log
 import com.github.ljarka.picfort.core.model.JoinServerConfig
 import com.github.ljarka.picfort.core.model.JoinableServer
+import com.github.ljarka.picfort.core.model.NotificationPollTrigger
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -19,7 +20,7 @@ class SchoolJournalJoinableServer @Inject constructor(
     private val api: SchoolJournalApi,
     private val config: SchoolJournalConfigStore,
     private val readState: ReadStateStore,
-    private val notifyScheduler: SchoolJournalNotifyScheduler,
+    private val pollTrigger: NotificationPollTrigger,
 ) : JoinableServer {
     override val id = "school"
     override val label = "School journal"
@@ -35,7 +36,7 @@ class SchoolJournalJoinableServer @Inject constructor(
             val status = api.status(connection)
             this.config.save(connection)
             readState.ensureStarted(base.toString(), Instant.now(), status.lastEventId)
-            notifyScheduler.start()
+            pollTrigger.refresh()
             null
         } catch (e: CancellationException) {
             throw e

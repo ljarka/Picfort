@@ -13,7 +13,7 @@ Family wall vertical slice: one feed of post cards, today panel (events/trips/bi
 | `ui/wall/WallLinks.kt` | `urlsIn`/`firstUrl` (same rule as the server's `wall_links.first_url`), `linkDomain`, `isWideVideoUrl`, `withoutUrl`, `isGif`, `readUpTo` (API 26) |
 | `ui/wall/WallComments.kt` | Pure helpers: `withComments`/`withComment`/`withCommentReplaced`/`withoutComment` (optimistic), card preview |
 | `ui/wall/WallReactions.kt` | `ReactionBar` (six emojis, counts, mine highlighted, who reacted), `ReactionSummary` (T-084) |
-| `ui/wall/WallReactionNotifications.kt` | `WallReactionNotifyWorker` (15 min) + scheduler, cursors per Immich user: "Tata reacted ❤️" (ADR 0018) and comments, one per post (`comments:` cursor, tag `wall-comments`, T-146); taps carry `EXTRA_OPEN_WALL_POST_ID` |
+| `ui/wall/WallReactionNotifications.kt` | `WallNotificationChecker` (`@IntoSet` `NotificationChecker`), cursors per Immich user: "Tata reacted ❤️" (ADR 0018) and comments, one per post (`comments:` cursor, tag `wall-comments`, T-146); taps carry `EXTRA_OPEN_WALL_POST_ID` |
 | `ui/wall/TodayPanel.kt` | Today overview panel at the top of the wall (events, ongoing trips, next big event) |
 | `ui/wall/FamilyWallViewModel.kt` | ViewModel: wall stream, polling, new post, pin, `toggleReaction`, `openComments`/`addComment`/`deleteComment` (instant, then the server's answer; open post reloads comments when the count changes) |
 | `ui/wall/WallRepository.kt` | Repository: server fetch & polling; photos compressed to JPEG, GIFs (by header) sent unchanged ≤10 MB (T-147) |
@@ -28,7 +28,7 @@ Family wall vertical slice: one feed of post cards, today panel (events/trips/bi
   `topBarActions`: icons from `:app` before Settings (the school journal's, ADR 0017), unknown here;
   `onOpenFamily` is the "+" circle at the end of the avatar row (opens Family settings);
   `openPostId` (T-146): `:app` passes a tapped notification's post, the Wall opens its comments.
-- `WallReactionNotifyScheduler.start()`: called once from `PicfortApplication.onCreate`.
+- `WallNotificationChecker`: bound `@IntoSet` as `NotificationChecker` for `:app`'s shared notification poll.
 
 ## Dependencies & Boundaries
 

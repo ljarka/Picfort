@@ -1,7 +1,12 @@
 package com.github.ljarka.picfort.ui.settings
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,8 +89,11 @@ fun SettingsScreen(
     val picfortServer by viewModel.picfortServer.collectAsStateWithLifecycle()
     val showFamily by viewModel.showFamily.collectAsStateWithLifecycle()
     val wallpaperColors by viewModel.wallpaperColors.collectAsStateWithLifecycle()
+    val batteryUnrestricted by viewModel.batteryUnrestricted.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.refreshPicfortServer() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshBatteryOptimization() }
 
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     var showFoldersDialog by remember { mutableStateOf(false) }
@@ -115,6 +124,8 @@ fun SettingsScreen(
         picfortServer = picfortServer,
         showFamily = showFamily,
         wallpaperColors = wallpaperColors,
+        batteryUnrestricted = batteryUnrestricted,
+        onBatteryOptimizationClick = { openBatteryOptimizationSettings(context, batteryUnrestricted) },
         onWallpaperColors = viewModel::setWallpaperColors,
         onBack = onBack,
         onServersClick = onServersClick,
@@ -155,6 +166,8 @@ fun SettingsContent(
     showFamily: Boolean = false,
     /** "Colors from wallpaper" switch state; null hides it (Android < 12). */
     wallpaperColors: Boolean? = null,
+    batteryUnrestricted: Boolean = true,
+    onBatteryOptimizationClick: () -> Unit = {},
     onWallpaperColors: (Boolean) -> Unit = {},
     onBack: () -> Unit = {},
     onServersClick: () -> Unit = {},
@@ -335,6 +348,22 @@ fun SettingsContent(
                 modifier = Modifier.clickable(onClick = onFrameClick),
                 headlineContent = { Text("Frame settings") },
                 supportingContent = { Text("Slideshow, quiet hours and browser frame") },
+            )
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SectionTitle("Notifications")
+            ListItem(
+                modifier = Modifier.clickable(onClick = onBatteryOptimizationClick),
+                headlineContent = { Text("Background notifications") },
+                supportingContent = {
+                    Text(
+                        if (batteryUnrestricted) {
+                            "Unrestricted — notifications can arrive while the app is closed"
+                        } else {
+                            "Battery optimization may delay notifications until you open Picfort · Tap to allow"
+                        },
+                    )
+                },
             )
 
             if (eventReminders != null) {
@@ -528,4 +557,24 @@ private fun BackupFolderDialog(state: FoldersState?, onToggle: (String) -> Unit,
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
+}
+
+@SuppressLint("BatteryLife")
+private fun openBatteryOptimizationSettings(context: Context, alreadyUnrestricted: Boolean) {
+    val pkg = Uri.parse("package:${context.packageName}")
+    val intents = if (alreadyUnrestricted) {
+        listOf(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        )
+    } else {
+        listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg),
+        )
+    }
+    for (intent in intents) {
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
 }

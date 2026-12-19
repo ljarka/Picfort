@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Direct dialog to exempt Picfort from battery optimization so background notifications aren't deferred. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <!-- Original files with their GPS: backup's checksums must match Immich's (T-067). -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />

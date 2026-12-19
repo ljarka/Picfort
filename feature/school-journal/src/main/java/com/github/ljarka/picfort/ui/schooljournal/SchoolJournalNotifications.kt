@@ -10,20 +10,15 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.hilt.work.HiltWorker
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
+import com.github.ljarka.picfort.core.model.NotificationChecker
 import com.github.ljarka.picfort.feature.schooljournal.R
-import dagger.assisted.Assisted
-import dagger.assisted.AssistedInject
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import java.time.Instant
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.json.contentOrNull
@@ -39,7 +34,6 @@ internal const val OPEN_GRADES = "grades"
 internal const val OPEN_MESSAGES = "messages"
 internal const val OPEN_MESSAGE_PREFIX = "messages:"
 
-private const val WORK_NAME = "school-journal-notify"
 private const val CHANNEL_ID = "school_journal"
 private const val CHANGES_LIMIT = 100
 private const val MAX_CHANGE_PAGES = 20
@@ -273,48 +267,36 @@ internal fun showJournalNotifications(context: Context, items: List<JournalNotif
 }
 
 /**
- * Enqueues or cancels the periodic 15-minute `school-journal-notify` job (spec §4.7, §7).
- * Called from `PicfortApplication.onCreate` and whenever the connection or the toggle changes.
+ * Checks the school-server change feed for new grades and messages (spec §4.7, T-082) inside
+ * the shared periodic notification worker.
  */
 @Singleton
-class SchoolJournalNotifyScheduler @Inject constructor(
+class SchoolJournalNotificationChecker @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val api: SchoolJournalApi,
     private val config: SchoolJournalConfigStore,
-) {
-    fun start() {
-        val work = WorkManager.getInstance(context)
-        if (config.connection.value != null && config.notifications) {
-            work.enqueueUniquePeriodicWork(
-                WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<SchoolJournalNotifyWorker>(15, TimeUnit.MINUTES)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .build(),
-            )
-        } else {
-            work.cancelUniqueWork(WORK_NAME)
+    private val readStates: ReadStateStore,
+) : NotificationChecker {
+    override val id: String = "school-journal"
+
+    override fun isEnabled(): Boolean = config.connection.value != null && config.notifications
+
+    override suspend fun check() {
+        val c = config.connection.value ?: return
+        if (!config.notifications) return
+        try {
+            val items = checkNotifications(api, c, readStates)
+            showJournalNotifications(context, items)
+        } catch (e: SchoolJournalError) {
+            Log.w("SchoolJournal", "Notification check failed: ${e.message}")
         }
     }
 }
 
-@HiltWorker
-class SchoolJournalNotifyWorker @AssistedInject constructor(
-    @Assisted context: Context,
-    @Assisted params: WorkerParameters,
-    private val api: SchoolJournalApi,
-    private val config: SchoolJournalConfigStore,
-    private val readStates: ReadStateStore,
-) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val c = config.connection.value ?: return Result.success()
-        if (!config.notifications) return Result.success()
-        return try {
-            val items = checkNotifications(api, c, readStates)
-            showJournalNotifications(applicationContext, items)
-            Result.success()
-        } catch (e: SchoolJournalError) {
-            Log.w("SchoolJournal", "Notification check failed: ${e.message}")
-            Result.success()
-        }
-    }
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface SchoolJournalNotificationModule {
+    @Binds
+    @IntoSet
+    fun notificationChecker(impl: SchoolJournalNotificationChecker): NotificationChecker
 }

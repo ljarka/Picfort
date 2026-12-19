@@ -393,6 +393,7 @@ class ScreenshotTest {
             picfortServer = "http://192.168.0.105:5000",
             showFamily = true,
             wallpaperColors = false,
+            batteryUnrestricted = false,
             onTrashClick = {},
             onCleanupClick = {},
             now = NOW,

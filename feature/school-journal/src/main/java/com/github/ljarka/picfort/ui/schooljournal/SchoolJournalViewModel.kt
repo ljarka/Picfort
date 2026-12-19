@@ -3,6 +3,7 @@ package com.github.ljarka.picfort.ui.schooljournal
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.ljarka.picfort.core.model.NotificationPollTrigger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
@@ -128,7 +129,7 @@ class SchoolJournalViewModel @Inject constructor(
     private val news: SchoolJournalNews,
     private val removed: RemovedMessages,
     private val cache: SchoolJournalCacheStore,
-    private val notifyScheduler: SchoolJournalNotifyScheduler,
+    private val pollTrigger: NotificationPollTrigger,
 ) : ViewModel() {
     private val _state = MutableStateFlow(initial())
     val state: StateFlow<SchoolJournalUi> = _state.asStateFlow()
@@ -175,7 +176,7 @@ class SchoolJournalViewModel @Inject constructor(
 
     fun onNotificationsChange(enabled: Boolean, deniedHint: String? = null) {
         config.notifications = enabled
-        notifyScheduler.start()
+        pollTrigger.refresh()
         _state.update {
             it.copy(
                 form = it.form.copy(notifications = enabled, notificationsHint = deniedHint),
@@ -205,7 +206,7 @@ class SchoolJournalViewModel @Inject constructor(
                 api.health(base)
                 val status = api.status(connection)
                 config.save(connection)
-                notifyScheduler.start()
+                pollTrigger.refresh()
                 val read = readState.ensureStarted(base.toString(), Instant.now(), status.lastEventId)
                 _state.update {
                     it.copy(
@@ -644,7 +645,7 @@ class SchoolJournalViewModel @Inject constructor(
 
     fun disconnect() {
         config.clear()
-        notifyScheduler.start()
+        pollTrigger.refresh()
         news.clear()
         _state.value = SchoolJournalUi(mode = JournalMode.SETUP, form = SetupForm(notifications = config.notifications))
     }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.ljarka.picfort.core.model.NotificationPollTrigger
 import com.github.ljarka.picfort.core.network.FrameSettingsStore
 import com.github.ljarka.picfort.core.network.PicfortServerClient
 import com.github.ljarka.picfort.core.network.PicfortServerException
@@ -103,6 +104,7 @@ class PicfortServerCheck @Inject constructor(
     private val store: FrameSettingsStore,
     private val repository: FrameRepository,
     private val serverClient: PicfortServerClient,
+    private val pollTrigger: NotificationPollTrigger,
 ) {
     suspend fun check(address: String, apiKey: String): ConnectionTest =
         when (val status = repository.testConnection(address, apiKey)) {
@@ -122,6 +124,7 @@ class PicfortServerCheck @Inject constructor(
     fun save(address: String, apiKey: String) {
         store.frameUrl = normalizeFrameUrl(address)?.toString()?.trimEnd('/') ?: ""
         store.apiKey = apiKey
+        pollTrigger.refresh()
     }
 
     /** Asked once on this install (saved or skipped): no separate Picfort step after login. */
