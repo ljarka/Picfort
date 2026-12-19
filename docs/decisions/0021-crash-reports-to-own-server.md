@@ -28,7 +28,11 @@ only: no names, texts or photo descriptions.
 4. **Seen only behind the server key.** The dashboard page shows crash groups from
    `/dashboard/data` (guarded by `PICFORT_API_KEY`), never on the open page itself.
 5. **Readable traces.** The release workflow attaches `mapping.txt` to every GitHub release;
-   `scripts/retrace.sh <version> <file>` deobfuscates a trace with it.
+   `scripts/retrace.sh <version> <file>` deobfuscates a trace with it. Since T-149 the server does
+   this itself: it downloads the mapping of the report's release (checked against the frames'
+   `r8-map-id`), keeps the newest few gzipped in `/data/crash_mappings`, and the dashboard shows and
+   groups the readable trace. Signatures leave out the line number, so a bug stays one group across
+   releases. `CRASH_MAPPINGS_URL=` turns the downloads off.
 
 ## Consequences
 

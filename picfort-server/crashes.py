@@ -2,6 +2,8 @@
 
 Reports contain exception class names and stack frames only — never exception messages — and are
 grouped by signature on the server dashboard. Retention is bounded (90 days / newest 500 rows).
+Release builds send obfuscated frames; `crash_mappings.CrashRetracer` stores a readable copy next to
+each report (T-149) and the dashboard groups and shows that copy.
 """
 
 import json
@@ -30,6 +32,8 @@ MAX_SHORT_LEN = 128
 RETENTION_DAYS = 90
 RETENTION_MAX_ROWS = 500
 DASHBOARD_MAX_GROUPS = 20
+
+_LINE_RE = re.compile(r":\d+\)$")
 
 # Exception names are class names (crash), "ANR" (anr), or signal names like "SIGSEGV" (native).
 # Anything with ": ", whitespace beyond a short native signal code, or newlines looks like a message.
@@ -135,7 +139,10 @@ def validate_report(raw) -> dict:
 
 
 def compute_signature(report: dict) -> str:
-    """Exception class + first frame in Picfort (else the first frame)."""
+    """Exception class + first frame in Picfort (else the first frame), without its line number.
+
+    Without the line, one bug stays one group across releases even when its code moves.
+    """
     exc = report.get("exception") or ""
     if not exc and report.get("causes"):
         exc = report["causes"][0].get("exception") or ""
@@ -147,7 +154,7 @@ def compute_signature(report: dict) -> str:
         all_frames.extend(c.get("frames") or [])
 
     app_frame = next((f for f in all_frames if f.startswith(APP_PACKAGE_PREFIX)), None)
-    chosen = app_frame or (all_frames[0] if all_frames else "")
+    chosen = _LINE_RE.sub(")", app_frame or (all_frames[0] if all_frames else ""))
     return f"{exc} @ {chosen}" if chosen else exc
 
 
@@ -166,10 +173,20 @@ def _cutoff_iso(now_iso: str, days: int) -> str:
     return (dt - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+RETRACE_PENDING = "pending"  # a release build's report waiting for its mapping (T-149)
+RETRACE_STATES = frozenset({RETRACE_PENDING, "ok", "plain", "no_mapping"})
+
+
 class CrashStore(SqliteStore):
-    SCHEMA_VERSION = 1
+    SCHEMA_VERSION = 2
     NAME = "crashes"
-    MIGRATIONS = {}
+    # v2 (T-149): the readable copy of a release report; NULL status = not looked at yet.
+    MIGRATIONS = {
+        1: [
+            "ALTER TABLE crash_reports ADD COLUMN retraced TEXT",
+            "ALTER TABLE crash_reports ADD COLUMN retrace_status TEXT",
+        ],
+    }
     SCHEMA = """
     CREATE TABLE crash_reports (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -181,7 +198,9 @@ class CrashStore(SqliteStore):
       version_code INTEGER NOT NULL,
       android TEXT NOT NULL,
       device TEXT NOT NULL,
-      report TEXT NOT NULL
+      report TEXT NOT NULL,
+      retraced TEXT,
+      retrace_status TEXT
     );
     CREATE INDEX idx_crash_reports_received_at ON crash_reports(received_at);
     CREATE INDEX idx_crash_reports_signature ON crash_reports(signature);
@@ -206,8 +225,9 @@ class CrashStore(SqliteStore):
                 conn.execute(
                     """
                     INSERT INTO crash_reports
-                      (received_at, user_id, kind, signature, app_version, version_code, android, device, report)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      (received_at, user_id, kind, signature, app_version, version_code, android, device, report,
+                       retrace_status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         now,
@@ -219,6 +239,7 @@ class CrashStore(SqliteStore):
                         r["android"],
                         r["device"],
                         json.dumps(r, separators=(",", ":")),
+                        RETRACE_PENDING,
                     ),
                 )
             conn.execute("DELETE FROM crash_reports WHERE received_at < ?", (cutoff,))
@@ -233,12 +254,54 @@ class CrashStore(SqliteStore):
             )
         return len(normalized)
 
+    def pending_retrace(self, limit: int = 50) -> list[dict]:
+        """Reports not deobfuscated yet, oldest first: id, app_version and the parsed report."""
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                """
+                SELECT id, app_version, report FROM crash_reports
+                WHERE retrace_status IS NULL OR retrace_status = ?
+                ORDER BY id LIMIT ?
+                """,
+                (RETRACE_PENDING, limit),
+            ).fetchall()
+        out = []
+        for row in rows:
+            try:
+                report = json.loads(row["report"])
+            except ValueError:
+                report = {}
+            out.append({"id": row["id"], "app_version": row["app_version"], "report": report})
+        return out
+
+    def save_retrace(self, report_id: int, status: str, retraced: dict | None):
+        """Settle one report: its readable copy (if any) and the signature it is grouped by now."""
+        if status not in RETRACE_STATES:
+            raise ValueError(f"unknown retrace status {status!r}")
+        with closing(self.connect()) as conn, conn:
+            row = conn.execute("SELECT report FROM crash_reports WHERE id = ?", (report_id,)).fetchone()
+            if row is None:
+                return  # dropped by retention meanwhile
+            try:
+                original = json.loads(row["report"])
+            except ValueError:
+                original = {}
+            conn.execute(
+                "UPDATE crash_reports SET retrace_status = ?, retraced = ?, signature = ? WHERE id = ?",
+                (
+                    status,
+                    json.dumps(retraced, separators=(",", ":")) if retraced is not None else None,
+                    compute_signature(retraced if retraced is not None else original),
+                    report_id,
+                ),
+            )
+
     def dashboard_groups(self, limit: int = DASHBOARD_MAX_GROUPS) -> list[dict]:
         """Top crash groups, newest first, for `/dashboard/data`."""
         with closing(self.connect()) as conn:
             rows = conn.execute(
                 """
-                SELECT id, received_at, kind, signature, app_version, device, report
+                SELECT id, received_at, kind, signature, app_version, device, report, retraced, retrace_status
                 FROM crash_reports
                 ORDER BY received_at DESC, id DESC
                 """
@@ -250,7 +313,7 @@ class CrashStore(SqliteStore):
             g = groups.get(sig)
             if g is None:
                 try:
-                    parsed = json.loads(row["report"])
+                    parsed = json.loads(row["retraced"] or row["report"])
                 except ValueError:
                     parsed = {}
                 groups[sig] = {
@@ -261,6 +324,14 @@ class CrashStore(SqliteStore):
                     "_versions": {row["app_version"]},
                     "_devices": {row["device"]},
                     "latest_frames": _flatten_frames(parsed),
+                    # The latest report's header, so a copied trace says what and which build.
+                    "latest": {
+                        "exception": parsed.get("exception") or "",
+                        "app_version": row["app_version"],
+                        "device": row["device"],
+                        "time": parsed.get("time") or "",
+                        "retrace": row["retrace_status"] or RETRACE_PENDING,
+                    },
                 }
             else:
                 g["count"] += 1
@@ -277,5 +348,6 @@ class CrashStore(SqliteStore):
                 "app_versions": sorted(g["_versions"]),
                 "devices": sorted(g["_devices"]),
                 "latest_frames": g["latest_frames"],
+                "latest": g["latest"],
             })
         return result

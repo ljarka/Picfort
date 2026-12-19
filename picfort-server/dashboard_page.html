@@ -58,6 +58,7 @@
   .log-level.ERROR, .log-level.CRITICAL { color: var(--err); } .log-level.WARNING { color: var(--warn); }
   details.trace { margin-top: 4px; }
   details.trace summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  button.copy-trace { margin-top: 6px; padding: 2px 10px; font-size: 12px; background: var(--chip); }
   pre.trace { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--chip);
     font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; white-space: pre; }
   #login { display: none; max-width: 360px; margin: 12vh auto; padding: 0 16px; }
@@ -258,23 +259,58 @@
       `<div class="table-wrap"><table><tr><th>Store</th><th class="num">Size</th><th>Schema</th><th>Rows</th></tr>${body}</table></div>${bak}`, true);
   }
 
+  // Release traces are deobfuscated on the server with the release's R8 mapping (T-149).
+  const RETRACE_NOTE = {
+    ok: "decoded",
+    pending: "still obfuscated: decoding",
+    no_mapping: "obfuscated: no mapping for this build",
+  };
+  let crashTraces = [];
+
+  function crashTraceText(c) {
+    const l = c.latest || {};
+    const lines = [];
+    if (l.exception) lines.push(l.exception);
+    for (const f of c.latest_frames || []) lines.push(f.startsWith("Caused by: ") ? f : `\tat ${f}`);
+    lines.push("", `App ${l.app_version || "?"} on ${l.device || "?"}${l.time ? `, ${l.time}` : ""}`);
+    return lines.join("\n");
+  }
+
   function crashesCard(crashes) {
+    crashTraces = [];
     if (!crashes || !crashes.length) return card("Crashes", "ok", `<p class="muted">No app crashes recorded.</p>`, true);
     const total = crashes.reduce((acc, c) => acc + (c.count || 0), 0);
     const body = crashes.map((c) => {
-      const frames = (c.latest_frames || []).join("\n");
-      const trace = frames
-        ? `<details class="trace"><summary>Latest trace (${c.latest_frames.length} lines)</summary><pre class="trace">${esc(frames)}</pre></details>`
-        : "";
-      return `<tr><td><span class="chip">${esc(c.kind)}</span> <strong>${esc(c.signature)}</strong>${trace}</td>` +
+      const l = c.latest || {};
+      const note = RETRACE_NOTE[l.retrace] ? ` <span class="chip">${esc(RETRACE_NOTE[l.retrace])}</span>` : "";
+      let trace = "";
+      if ((c.latest_frames || []).length) {
+        const i = crashTraces.push(crashTraceText(c)) - 1;
+        trace = `<details class="trace"><summary>Latest trace (${c.latest_frames.length} lines)</summary>` +
+          `<button type="button" class="copy-trace" data-trace="${i}">Copy</button>` +
+          `<pre class="trace">${esc(crashTraces[i])}</pre></details>`;
+      }
+      return `<tr><td><span class="chip">${esc(c.kind)}</span>${note} <strong>${esc(c.signature)}</strong>${trace}</td>` +
         `<td class="num">${num(c.count)}</td><td class="muted">${when(c.last_seen)}</td>` +
         `<td class="muted">${esc((c.app_versions || []).join(", "))}</td>` +
         `<td class="muted">${esc((c.devices || []).join(", "))}</td></tr>`;
     }).join("");
     return card(`Crashes (${total})`, "warn",
       `<div class="table-wrap"><table><tr><th>Signature</th><th class="num">Count</th><th>Last seen</th><th>Versions</th><th>Devices</th></tr>${body}</table></div>` +
-      `<p class="muted">Grouped by exception and first app frame; exception messages are never sent. Use <code>scripts/retrace.sh</code> to decode release traces.</p>`, true);
+      `<p class="muted">Grouped by exception and first app frame (without line numbers); exception messages are never sent. ` +
+      `Release traces are decoded with the mapping attached to their GitHub release.</p>`, true);
   }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button.copy-trace");
+    if (!btn) return;
+    const text = crashTraces[Number(btn.dataset.trace)];
+    if (text == null || !navigator.clipboard) return;
+    navigator.clipboard.writeText(text).then(() => {
+      btn.textContent = "Copied";
+      setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+    });
+  });
 
   function logsCard(logs) {
     if (!logs.length) return card("Recent problems", "ok", `<p class="muted">No warnings or errors since the server started.</p>`, true);

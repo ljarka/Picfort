@@ -77,7 +77,7 @@ class DashboardTest(unittest.TestCase):
         d = self.client(api_key="").get("/dashboard/data").get_json()
         self.assertEqual(
             {"server", "immich", "frame", "photo_ai", "video_ai", "stores", "backups", "crashes", "recent_logs",
-             "problems"},
+             "crash_retrace_error", "problems"},
             set(d),
         )
         self.assertEqual("dev", d["server"]["version"])

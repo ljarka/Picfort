@@ -102,6 +102,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 import frame
 from browser_frame import FRAME_PAGE_PATH, register_browser_frame
+from crash_mappings import CrashRetracer, MappingCache
 from crashes import CrashStore
 from dashboard import DASHBOARD_PAGE_PATH, register_dashboard
 from auth import Authenticator, AuthError, AuthUnavailable, immich_lookup, immich_partners
@@ -304,7 +305,7 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
                frame_fetch=None, clock=time.monotonic, data_dir: str | None = None,
                partner_lookup=None, crashes: CrashStore = None,
                video_ai: VideoAiStore = None, video_ai_worker: VideoAiWorker = None,
-               invites: InviteStore = None) -> Flask:
+               invites: InviteStore = None, crash_retracer: CrashRetracer = None) -> Flask:
     app = Flask(__name__)
     if api_key:
         # The browser frame's and dashboard's pages have no secrets: they ask for the key (T-072, T-095).
@@ -434,7 +435,7 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
     if video_ai is not None:
         app.register_blueprint(video_insights_blueprint(video_ai, video_ai_worker, partner_lookup))
     if crashes is not None:
-        app.register_blueprint(crashes_blueprint(crashes))
+        app.register_blueprint(crashes_blueprint(crashes, crash_retracer.wake if crash_retracer else None))
     if family is not None and events is not None:
         family.events = events
         events.family = family
@@ -449,7 +450,7 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
     evict_dashboard_member = register_dashboard(
         app, controller=controller, slideshow=slideshow, settings_json=settings_json, immich=immich,
         immich_health=immich_health, stores=stores, photo_ai=photo_ai, photo_ai_worker=photo_ai_worker,
-        crashes=crashes, video_ai=video_ai, video_ai_worker=video_ai_worker,
+        crashes=crashes, crash_retracer=crash_retracer, video_ai=video_ai, video_ai_worker=video_ai_worker,
         api_key_set=bool(api_key), data_dir=data_dir, clock=clock,
     )
     if callable(evict_dashboard_member):
@@ -620,6 +621,9 @@ if __name__ == "__main__":
     school_store = SchoolStore(os.environ.get("SCHOOL_DB_PATH", "school.db"),
                                os.environ.get("CHILD_PHOTOS_PATH", "child_photos"))
     crash_store = CrashStore(os.environ.get("CRASHES_DB_PATH", "crashes.db"))
+    # Readable traces from release builds: their R8 mapping comes from the GitHub release (T-149).
+    crash_retracer = CrashRetracer(crash_store, MappingCache.from_env())
+    crash_retracer.start()
     wall_auth = Authenticator(immich_lookup(config.immich_url))
     api_key = os.environ.get("PICFORT_API_KEY", "").strip()
     if not api_key:
@@ -628,7 +632,8 @@ if __name__ == "__main__":
                      shopping_store, family_store, event_store, school_store,
                      photo_ai_store, photo_ai_worker, photo_ai_tagger,
                      partner_lookup=immich_partners(config.immich_url), crashes=crash_store,
-                     video_ai=video_ai_store, video_ai_worker=video_ai_worker, invites=InviteStore())
+                     video_ai=video_ai_store, video_ai_worker=video_ai_worker, invites=InviteStore(),
+                     crash_retracer=crash_retracer)
     port = int(os.environ.get("PORT", "5000"))
     log.info("Listening on port %s", port)
     # waitress, not Flask's development server: made for long-running use, and it handles

@@ -301,6 +301,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-146](tasks/T-146-wall-post-card-comments.md) | Family Wall: one feed of light post cards (React/Comment pills, last 2 comments), flat comments in a full-screen window, comment notifications | `done` |
 | [T-147](tasks/T-147-wall-links-memes-reels.md) | Family Wall: link previews (server unfurl, SSRF-safe), GIF memes (keyboard stickers), reels as link cards opening the app | `done` |
 | [T-148](tasks/T-148-join-family-qr.md) | Join the family with a QR code (one-time invite, `picfort://join`, Google code scanner); Settings → Servers screen | `in-progress` |
+| [T-149](tasks/T-149-readable-crash-traces.md) | Readable crash traces: the server deobfuscates release reports with the release's `mapping.txt`, groups across releases, Copy on the dashboard ([ADR 0021](decisions/0021-crash-reports-to-own-server.md)) | `done` |
 
 ---
 

@@ -101,7 +101,7 @@ Weekly timetable per child: bell schedule (period times), lessons and extracurri
 
 ## Crash reports
 
-Crash and ANR reports from family phones, without exception messages (T-116, ADR 0021). Stored in `crashes.db` (90 days / newest 500 rows) and surfaced grouped on `/dashboard` (via `/dashboard/data`, guarded by `PICFORT_API_KEY`).
+Crash and ANR reports from family phones, without exception messages (T-116, ADR 0021). Stored in `crashes.db` (90 days / newest 500 rows) and surfaced grouped on `/dashboard` (via `/dashboard/data`, guarded by `PICFORT_API_KEY`). Release builds' frames are deobfuscated in the background with the `mapping.txt` of their GitHub release (T-149; `CRASH_MAPPINGS_PATH`, `CRASH_MAPPINGS_URL`, empty = off).
 
 | Endpoint | Result |
 |---|---|

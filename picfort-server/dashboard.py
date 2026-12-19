@@ -138,11 +138,13 @@ def problems_of(data: dict) -> list[dict]:
     if crashes:
         total = sum(c.get("count", 0) for c in crashes)
         out.append({"level": "warning", "text": f"{total} app crash(es) recorded ({len(crashes)} group(s))"})
+    if data.get("crash_retrace_error"):
+        out.append({"level": "warning", "text": f"Crash traces not deobfuscated: {data['crash_retrace_error']}"})
     return sorted(out, key=lambda p: p["level"] != "error")
 
 
 def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immich, immich_health,
-                       stores: dict, photo_ai=None, photo_ai_worker=None, crashes=None,
+                       stores: dict, photo_ai=None, photo_ai_worker=None, crashes=None, crash_retracer=None,
                        video_ai=None, video_ai_worker=None,
                        api_key_set: bool = False, data_dir: str | None = None,
                        now=time.time, clock=time.monotonic):
@@ -380,6 +382,7 @@ def register_dashboard(app: Flask, *, controller, slideshow, settings_json, immi
             "stores": {name: store.summary() for name, store in stores.items()},
             "backups": backups_in(data_dir),
             "crashes": crashes_section(),
+            "crash_retrace_error": getattr(crash_retracer, "last_error", None),
             "recent_logs": RECENT_LOGS.recent(),
         }
         data["problems"] = problems_of(data)

@@ -20,7 +20,8 @@ ENV PYTHONUNBUFFERED=1 \
     CHILD_PHOTOS_PATH=/data/child_photos \
     PHOTO_AI_DB_PATH=/data/photo_ai.db \
     VIDEO_AI_DB_PATH=/data/video_ai.db \
-    CRASHES_DB_PATH=/data/crashes.db
+    CRASHES_DB_PATH=/data/crashes.db \
+    CRASH_MAPPINGS_PATH=/data/crash_mappings
 
 # ffmpeg: audio and keyframes from videos for the optional video AI (ADR 0022, T-122).
 RUN apt-get update \

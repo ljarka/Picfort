@@ -85,6 +85,7 @@ class CrashReportTests(unittest.TestCase):
             api_key=api_key,
             crashes=self.store,
             data_dir=self.dir,
+            crash_retracer=getattr(self, "retracer", None),
         )
         return app.test_client()
 
@@ -139,8 +140,9 @@ class CrashReportTests(unittest.TestCase):
 
     def test_signature_prefers_first_picfort_frame_else_first_frame(self):
         r1 = sample_report()
+        # Without the line number: one bug stays one group when its code moves (T-149).
         self.assertEqual(
-            "java.lang.IllegalStateException @ com.github.ljarka.picfort.ui.CleanupScreen.onTrash(CleanupScreen.kt:84)",
+            "java.lang.IllegalStateException @ com.github.ljarka.picfort.ui.CleanupScreen.onTrash(CleanupScreen.kt)",
             compute_signature(r1),
         )
         r2 = sample_report(
@@ -152,6 +154,23 @@ class CrashReportTests(unittest.TestCase):
             "java.lang.OutOfMemoryError @ android.graphics.Bitmap.nativeCreate(Native Method)",
             compute_signature(r2),
         )
+
+    def test_new_reports_wake_the_retracer(self):
+        woken = []
+
+        class Retracer:
+            last_error = None
+
+            def wake(self):
+                woken.append(True)
+
+        self.retracer = Retracer()
+        c = self.make_client(api_key="s3cret")
+        headers = {"X-Picfort-Key": "s3cret", "Authorization": "Bearer mama-token"}
+        self.assertEqual(201, c.post("/crashes", json={"reports": [sample_report()]}, headers=headers).status_code)
+        self.assertEqual([True], woken)
+        c.post("/crashes", json={"reports": []}, headers=headers)
+        self.assertEqual([True], woken)  # nothing stored, nothing to do
 
     def test_dashboard_groups_newest_first_and_hides_behind_key(self):
         c = self.make_client(api_key="s3cret")
