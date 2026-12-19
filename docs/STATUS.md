@@ -277,7 +277,7 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [T-122](tasks/T-122-video-ai-whisper-server.md) | Video AI worker (`picfort-server`): `ffmpeg` extraction, transcription in Ollama (`gemma4:e4b`, cut at pauses into captions) & optional descriptions (`video_ai.db`) | `done` |
 | [T-123](tasks/T-123-video-transcripts-and-captions-android.md) | Videos screen (Android): Room cache for `/video-insights/*`, AI descriptions, tap-to-seek transcript sheet & live CC captions | `done` |
 | [T-124](tasks/T-124-videos-polish-and-immich-descriptions.md) | Videos: location & description on feed cards, top-first auto-play, dimmed inactive cards, blurred backdrops, hairline progress, no Share; descriptions only in Immich | `done` |
-| [T-125](tasks/T-125-best-videos-llm.md) | Best videos: LLM scores quality & interest, `ai/best/video` tag, Best filter on the Videos screen | `draft` |
+| [T-125](tasks/T-125-best-videos-llm.md) | Best videos: LLM scores quality & interest, `ai/best/video` tag, Best filter on the Videos screen | `done` |
 | [T-126](tasks/T-126-videos-two-cards-per-screen.md) | Videos feed: each card reserves half the viewport — two videos per screen, location & description under the video | `done` |
 | [T-127](tasks/T-127-videos-date-under-video.md) | Videos feed: date under the video, location flush right on its line, hairline progress bar on the card | `done` |
 | [T-128](tasks/T-128-video-exif-backfill.md) | Bug: older videos show no location/description on the feed — Immich checkpoints EXIF; one-time REST backfill | `in-progress` |

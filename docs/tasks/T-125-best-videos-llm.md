@@ -1,31 +1,48 @@
 # T-125 — Best videos: LLM picks the good and interesting ones
 
-**Status:** draft  
-**Component:** Picfort server (`video_ai.py`), Android (`:feature:timeline` Videos screen)  
+**Status:** done (`5ab3ba1`)  
+**Component:** Picfort server (`video_ai.py`), Android (`:core:database`, `:feature:timeline` Videos screen)  
 **Origin:** owner question (2026-12-04): can an LLM detect good-quality, interesting videos?  
-**Depends on:** T-122 (video AI worker), T-124 (descriptions only in Immich)
+**Depends on:** T-122 (video AI worker), T-124 (descriptions only in Immich), T-139 (3–8 keyframes)
 
 ## Summary
 
 Like the photo AI's stricter "Best" (T-103), the video AI scores each analyzed video for
-**quality** (sharp, well-lit, steady — not a pocket recording) and **interest** (a moment worth
-replaying: first steps, a birthday, a funny line). The best videos get an Immich tag
-(`ai/best/video`) and surface on the Videos screen — e.g. a "Best" filter chip or a strip above
-the feed — without any cloud service.
+**quality** (sharp, well-lit, clear framing — not a pocket recording) and **interest** (a moment
+worth replaying: milestones, celebrations, funny lines, scenic highlights). The best videos get
+an Immich tag (`ai/best/video`), are stored in `video_ai.db` and returned by `/video-insights/*`,
+and surface through an `All` / `Best` filter chip row on the Videos screen — without any cloud
+service.
 
-## Open design questions (why `draft`)
+## Design
 
-- One combined score or separate quality/interest thresholds? Photo AI uses quality 1–5 + a
-  selective prompt; videos add motion/shake, which keyframes alone judge poorly.
-- More keyframes than today's three (3) for a fair quality judgement? Cost on the family's Ollama.
-- Where the tag lives: `ai/best/video` in Immich (consistent with T-094/T-103) vs. a column in
-  `video_ai.db` (descriptions moved out of it in T-124, but scores are not descriptions).
-- UI: filter chip on the Videos feed, a "Best videos" strip, or both; partner videos included?
-- Backfill for already-analyzed videos (like T-113's dHash backfill).
+### Server (`picfort-server/video_ai.py`)
 
-## Notes
+- Scoring rides the existing Ollama `/api/chat` description call (3–8 keyframes from T-139 +
+  transcript), adding `quality` (1–5), `interest` (1–5) and selective `is_best` (boolean) to
+  `DESCRIPTION_SCHEMA` and `DESCRIPTION_PROMPT` — zero extra Ollama pass.
+- Strict gate `is_best_video(quality, interest, best_flag, duration_sec)`:
+  `best_flag` is True, `quality >= 4`, `interest >= 4`, and duration is unknown or `>= 2.0` s.
+- `video_ai.db` schema v6 → v7 (additive migration): adds `quality`, `interest`, `is_best` to
+  `video_insights`; `/video-insights/batch` and `/video-insights/<id>` return them;
+  `dashboard_stats()` adds `best`.
+- Immich tagging: applies `ai/best/video` when `is_best` is True, removes it when False (errors
+  are logged and never fail the video's insight).
 
-- Immich itself recognizes faces on videos only on the extracted thumbnail frame, so "interesting"
-  cannot rely on per-frame face data from Immich.
-- The worker already sends keyframes + transcript to Ollama for the description; scoring can ride
-  the same call (extra JSON fields) instead of a second pass.
+### Android (`:core:database`, `:feature:timeline`)
+
+- Room `ImagesDatabase` v29 → v30 (`MIGRATION_29_30`): adds `isBest` (`INTEGER NOT NULL DEFAULT 0`)
+  to `video_insights` (`VideoInsightEntity`).
+- `VideoInsightDto` reads `is_best`; `VideoItem.isBest` is populated from the cached insight
+  (partner videos included, matching `/video-insights/batch`).
+- `VideosFeedScreen`: shows an `All` / `★ Best` `FilterChip` row above the feed when at least one
+  video is marked best (or while `Best` is active); `filterVideos(videos, query, bestOnly)` combines
+  cleanly with search.
+
+## Acceptance criteria
+
+- [x] Server tests: `is_best_video` thresholds & min duration, `VideoDescriber` schema/scoring,
+      `ai/best/video` tagging/removal in `VideoAiWorker`, `v6 → v7` schema migration.
+- [x] Android tests: `filterVideos` with `bestOnly` + search query, Paparazzi `videosFeedBestFilter`.
+- [x] All checks green (`check-modular-boundaries.sh`, `ktlintCheck`, `testDebugUnitTest`,
+      `verifyPaparazziDebug`, `lintDebug`, Python server unittest suite).
