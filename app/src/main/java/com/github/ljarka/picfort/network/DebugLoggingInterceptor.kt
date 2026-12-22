@@ -27,10 +27,10 @@ class DebugLoggingInterceptor(private val bodies: Interceptor, private val heade
 /** False when the address itself holds a position: Immich's place names (T-154, ADR 0027). */
 fun logsAnything(request: Request): Boolean = "reverse-geocode" !in request.url.pathSegments
 
-/** False for positions (also places on Wall posts), uploads, bodies over 64 KB (or of unknown size) and large downloads. */
+/** False for positions (also places on Wall posts and of photos), uploads, bodies over 64 KB (or of unknown size) and large downloads. */
 fun logsBody(request: Request): Boolean {
     // Never log where people are (ADR 0027).
-    if (request.url.pathSegments.any { it == "locations" || it == "wall" }) return false
+    if (request.url.pathSegments.any { it == "locations" || it == "wall" || it == "map" }) return false
     if (LARGE_RESPONSE.containsMatchIn(request.url.encodedPath)) return false
     val body = request.body ?: return true
     if (body is MultipartBody) return false

@@ -5,6 +5,8 @@ import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.model.MapNote
 import com.github.ljarka.picfort.core.model.MapNotes
+import com.github.ljarka.picfort.core.model.MapPhoto
+import com.github.ljarka.picfort.core.model.MapPhotos
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import java.time.Clock
 import java.time.Duration
@@ -53,6 +55,9 @@ class FamilyMapTest {
         override val myId = "mama"
         override val hiddenIds = MutableStateFlow(setOf("test"))
         override val members = MutableStateFlow(listOf(member("mama"), member("tata")))
+        override val allMembers =
+            MutableStateFlow(members.value + member("kuba").copy(isImmichUser = false) + member("ola"))
+        override val myPersonIds = MutableStateFlow(mapOf("mama" to "p-mama", "kuba" to "p-kuba"))
 
         override suspend fun refresh() = null
     }
@@ -60,6 +65,26 @@ class FamilyMapTest {
     private var notes: () -> List<MapNote>? = { listOf(note(1), note(2), note(3, lat = 11.0)) }
     private val preferences = object : MapPreferences {
         override var showNotes = true
+        override var showPhotos = false
+    }
+
+    private fun photo(id: String, lat: Double) = MapPhoto(id, lat, 20.0, "thumb/$id")
+
+    private val photos = object : MapPhotos {
+        var answer: () -> List<MapPhoto> = { listOf(photo("a", 40.0), photo("b", 41.0), photo("c", 42.0)) }
+        val calls = mutableListOf<String>()
+
+        override suspend fun best(): List<MapPhoto> {
+            calls += "best"
+            return answer()
+        }
+
+        override suspend fun bestIdsOf(personId: String): Set<String> {
+            calls += personId
+            return if (personId == "p-kuba") setOf("b", "no location") else emptySet()
+        }
+
+        override fun viewerSource(ids: List<String>) = "map"
     }
 
     private fun note(id: Int, lat: Double = 10.0, author: String = "tata") =
@@ -115,7 +140,7 @@ class FamilyMapTest {
             override suspend fun all() = notes()
         }
         val clock = Clock.fixed(now, ZoneOffset.UTC)
-        val vm = FamilyMapViewModel(backend, family, reporter, {}, mapNotes, preferences, clock)
+        val vm = FamilyMapViewModel(backend, family, reporter, {}, mapNotes, photos, preferences, clock)
         backgroundScope.launch { vm.state.collect {} }
         backgroundScope.launch { vm.keepFresh() }
         runCurrent()
@@ -305,6 +330,107 @@ class FamilyMapTest {
         vm.showNotes(false)
         assertFalse(preferences.showNotes)
         assertEquals(emptyList<MapNote>(), vm.state.value.otherNotes)
+    }
+
+    @Test
+    fun `photos are loaded only while the switch is on, and it is remembered`() = runTest {
+        val vm = open()
+        assertEquals(emptyList<String>(), photos.calls)
+        assertEquals(listOf("mama", "tata"), vm.state.value.members.map { it.member.id })
+        val camera = vm.state.value.camera()?.key
+        vm.showPhotos(true)
+        runCurrent()
+        assertTrue(preferences.showPhotos)
+        assertEquals(listOf("a", "b", "c"), vm.state.value.photos?.map { it.id })
+        assertEquals(listOf("mama", "tata", "kuba", "ola"), vm.state.value.members.map { it.member.id })
+        assertEquals(setOf("tata", "ola"), vm.state.value.dimmedIds)
+        assertEquals(camera, vm.state.value.camera()?.key)
+        vm.showPhotos(false)
+        runCurrent()
+        assertNull(vm.state.value.photos)
+        vm.showPhotos(true)
+        runCurrent()
+        assertEquals(listOf("best"), photos.calls)
+    }
+
+    @Test
+    fun `a selected person filters the photos to those they are in`() = runTest {
+        preferences.showPhotos = true
+        val vm = open()
+        vm.select("kuba")
+        runCurrent()
+        assertEquals(listOf("b"), vm.state.value.photos?.map { it.id })
+        assertEquals("1 best photo on the map", vm.state.value.photoLine())
+        // No phone here: the map shows their photos.
+        val bounds = checkNotNull(vm.state.value.camera()).bounds
+        assertTrue(bounds.south > 40.9 && bounds.north < 41.1)
+        vm.select("mama")
+        runCurrent()
+        assertEquals("No best photos with a location", vm.state.value.photoLine())
+        assertTrue(checkNotNull(vm.state.value.camera()).bounds.north < 11)
+        vm.select(null)
+        runCurrent()
+        assertEquals(3, vm.state.value.photos?.size)
+        assertEquals(listOf("best", "p-kuba", "p-mama"), photos.calls)
+    }
+
+    @Test
+    fun `someone not linked has no photos until they are`() = runTest {
+        preferences.showPhotos = true
+        val vm = open()
+        vm.select("ola")
+        runCurrent()
+        assertEquals("Not linked to your Immich people", vm.state.value.photoLine())
+        assertEquals(emptyList<MapPhoto>(), vm.state.value.photos)
+        assertNull(vm.state.value.camera())
+        family.myPersonIds.value += "ola" to "p-kuba"
+        runCurrent()
+        assertEquals("1 best photo on the map", vm.state.value.photoLine())
+    }
+
+    @Test
+    fun `turning photos off leaves nobody selected who is only there for photos`() = runTest {
+        preferences.showPhotos = true
+        val vm = open()
+        vm.select("kuba")
+        runCurrent()
+        vm.showPhotos(false)
+        runCurrent()
+        assertNull(vm.state.value.selectedId)
+        vm.select("tata")
+        runCurrent()
+        vm.showPhotos(true)
+        runCurrent()
+        vm.showPhotos(false)
+        runCurrent()
+        assertEquals("tata", vm.state.value.selectedId)
+    }
+
+    @Test
+    fun `failing photos say so and can be tried again, the people stay`() = runTest {
+        val working = photos.answer
+        photos.answer = { error("offline") }
+        preferences.showPhotos = true
+        val vm = open()
+        assertTrue(vm.state.value.photosFailed)
+        assertFalse(vm.state.value.photosLoading)
+        assertEquals(1, vm.state.value.onMap.size)
+        photos.answer = working
+        vm.retryPhotos()
+        runCurrent()
+        assertFalse(vm.state.value.photosFailed)
+        assertEquals(3, vm.state.value.photos?.size)
+    }
+
+    @Test
+    fun `no best photo with a location is said, also when nothing is on the map`() = runTest {
+        photos.answer = { emptyList() }
+        preferences.showPhotos = true
+        val vm = open()
+        assertTrue(vm.state.value.noPhotos)
+        vm.select("kuba")
+        runCurrent()
+        assertFalse(vm.state.value.noPhotos) // the card says it
     }
 
     @Test

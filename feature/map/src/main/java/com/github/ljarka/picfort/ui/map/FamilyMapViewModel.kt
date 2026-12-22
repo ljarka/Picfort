@@ -6,6 +6,8 @@ import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.model.MapNote
 import com.github.ljarka.picfort.core.model.MapNotes
+import com.github.ljarka.picfort.core.model.MapPhoto
+import com.github.ljarka.picfort.core.model.MapPhotos
 import com.github.ljarka.picfort.core.model.NotificationPollTrigger
 import com.github.ljarka.picfort.core.model.pollEvery
 import com.github.ljarka.picfort.core.network.PicfortServerException
@@ -18,7 +20,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -33,6 +37,7 @@ internal class FamilyMapViewModel(
     private val reporter: LocationReporter,
     private val pollTrigger: NotificationPollTrigger,
     private val mapNotes: MapNotes,
+    private val mapPhotos: MapPhotos,
     private val preferences: MapPreferences,
     private val clock: Clock,
 ) : ViewModel() {
@@ -43,8 +48,9 @@ internal class FamilyMapViewModel(
         reporter: LocationReporter,
         pollTrigger: NotificationPollTrigger,
         mapNotes: MapNotes,
+        mapPhotos: MapPhotos,
         preferences: MapPreferences,
-    ) : this(backend, family, reporter, pollTrigger, mapNotes, preferences, Clock.systemUTC())
+    ) : this(backend, family, reporter, pollTrigger, mapNotes, mapPhotos, preferences, Clock.systemUTC())
 
     /** The screen without the members' names and pictures. */
     private data class Loaded(
@@ -59,43 +65,88 @@ internal class FamilyMapViewModel(
         val showNotes: Boolean,
         val noteIds: List<Int> = emptyList(),
         val noteIndex: Int = 0,
+        val showPhotos: Boolean,
+        val photos: List<MapPhoto>? = null,
+        val personPhotos: PersonPhotos? = null,
+        val photosFailed: Boolean = false,
+        /** A new number loads the photos again. */
+        val photosTry: Int = 0,
         val focus: MapFocus = MapFocus(),
     ) {
         fun focusedOn(memberId: String? = null, noteId: Int? = null) =
             copy(focus = MapFocus(memberId, noteId, focus.seq + 1))
     }
 
+    /** The best photos an Immich person is in. */
+    private data class PersonPhotos(val personId: String, val ids: Set<String>)
+
+    private data class PhotoQuery(val show: Boolean, val personId: String?, val attempt: Int)
+
+    private data class Family(
+        val members: List<FamilyMember> = emptyList(),
+        val everyone: List<FamilyMember> = emptyList(),
+        val hidden: Set<String> = emptySet(),
+        val personIds: Map<String, String> = emptyMap(),
+    )
+
     private val loaded = MutableStateFlow(
-        Loaded(backend.isConfigured, notSharing(), clock.instant(), showNotes = preferences.showNotes),
+        Loaded(
+            backend.isConfigured,
+            notSharing(),
+            clock.instant(),
+            showNotes = preferences.showNotes,
+            showPhotos = preferences.showPhotos,
+        ),
+    )
+    private val people = combine(
+        family.members,
+        family.allMembers,
+        family.hiddenIds.onStart { emit(emptySet()) },
+        family.myPersonIds,
+        ::Family,
     )
     private var noteOpened = false
 
     val state: StateFlow<FamilyMapUi> =
-        combine(loaded, family.members, family.hiddenIds.onStart { emit(emptySet()) }, ::ui)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ui(loaded.value, emptyList(), emptySet()))
+        combine(loaded, people, ::ui)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ui(loaded.value, Family()))
 
-    private fun ui(l: Loaded, members: List<FamilyMember>, hidden: Set<String>) = FamilyMapUi(
+    private fun ui(l: Loaded, people: Family) = FamilyMapUi(
         configured = l.configured,
         loaded = l.positions != null,
-        members = members.map { MapMember(it, l.positions?.get(it.id)) },
+        // Someone added by hand has no phone here, but has photos.
+        members = (if (l.showPhotos) people.everyone else people.members)
+            .map { MapMember(it, l.positions?.get(it.id)) },
         selectedId = l.selectedId,
         notSharing = l.notSharing,
         error = l.error,
         now = l.now,
         // Like on the Wall: no posts from hidden test accounts.
-        notes = l.notes?.filter { it.authorId !in hidden },
+        notes = l.notes?.filter { it.authorId !in people.hidden },
         notesFailed = l.notesFailed,
         showNotes = l.showNotes,
         noteIds = l.noteIds,
         noteIndex = l.noteIndex,
+        showPhotos = l.showPhotos,
+        photos = if (l.showPhotos) photosToShow(l, people.personIds) else null,
+        photosFailed = l.showPhotos && l.photosFailed,
+        linkedIds = people.personIds.keys,
         focus = l.focus,
     )
+
+    private fun photosToShow(l: Loaded, personIds: Map<String, String>): List<MapPhoto>? {
+        if (l.selectedId == null) return l.photos
+        val personId = personIds[l.selectedId] ?: return emptyList()
+        val with = l.personPhotos?.takeIf { it.personId == personId } ?: return null
+        return l.photos?.filter { it.id in with.ids }
+    }
 
     /** Runs while the map is on screen: positions every minute, and my own once, if I share it. */
     suspend fun keepFresh() = coroutineScope {
         recheck()
         if (!backend.isConfigured) return@coroutineScope
         launch { quietly { family.refresh() } }
+        launch { keepPhotos() }
         launch {
             reporter.report() // may take half a minute, so the others don't wait for it
             refresh()
@@ -114,6 +165,32 @@ internal class FamilyMapViewModel(
             throw e
         } catch (_: Exception) {
             loaded.update { it.copy(notesFailed = true) }
+        }
+    }
+
+    /** Loads the photos once per visit, and those of a selected person. Nothing while the switch is off. */
+    private suspend fun keepPhotos() {
+        var fresh = false
+        combine(loaded, family.myPersonIds) { l, personIds ->
+            PhotoQuery(l.showPhotos, l.selectedId?.let { personIds[it] }, l.photosTry)
+        }.distinctUntilChanged().collectLatest { query ->
+            if (!query.show) return@collectLatest
+            loaded.update { it.copy(photosFailed = false) }
+            try {
+                if (!fresh) {
+                    val photos = mapPhotos.best()
+                    fresh = true
+                    loaded.update { it.copy(photos = photos) }
+                }
+                if (query.personId != null) {
+                    val ids = mapPhotos.bestIdsOf(query.personId)
+                    loaded.update { it.copy(personPhotos = PersonPhotos(query.personId, ids)) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                loaded.update { it.copy(photosFailed = true) }
+            }
         }
     }
 
@@ -166,6 +243,18 @@ internal class FamilyMapViewModel(
         preferences.showNotes = show
         loaded.update { it.copy(showNotes = show, noteIds = emptyList()) }
     }
+
+    fun showPhotos(show: Boolean) {
+        preferences.showPhotos = show
+        // Someone added by hand is only in the row while photos are on.
+        val leaves = !show && state.value.selected?.member?.isImmichUser == false
+        loaded.update { it.copy(showPhotos = show, selectedId = it.selectedId.takeUnless { leaves }) }
+    }
+
+    fun retryPhotos() = loaded.update { it.copy(photosTry = it.photosTry + 1) }
+
+    /** The full-screen viewer's source for the tapped photos. */
+    fun viewerSource(ids: List<String>): String = mapPhotos.viewerSource(ids)
 
     fun turnSharingOn() {
         reporter.setSharing(true)

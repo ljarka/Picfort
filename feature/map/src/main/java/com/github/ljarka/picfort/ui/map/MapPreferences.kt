@@ -9,6 +9,9 @@ import javax.inject.Inject
 internal interface MapPreferences {
     /** The "Notes" switch (T-154), on by default. */
     var showNotes: Boolean
+
+    /** The "Photos" switch (T-153), off by default. */
+    var showPhotos: Boolean
 }
 
 internal class PhoneMapPreferences @Inject constructor(@ApplicationContext context: Context) : MapPreferences {
@@ -17,4 +20,8 @@ internal class PhoneMapPreferences @Inject constructor(@ApplicationContext conte
     override var showNotes: Boolean
         get() = prefs.getBoolean("notes", true)
         set(value) = prefs.edit { putBoolean("notes", value) }
+
+    override var showPhotos: Boolean
+        get() = prefs.getBoolean("photos", false)
+        set(value) = prefs.edit { putBoolean("photos", value) }
 }

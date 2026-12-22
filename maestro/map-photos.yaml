@@ -1,0 +1,58 @@
+# Best photos on the family map (T-153): the "Photos" switch shows them, Kuba (no phone, linked to "Osoba 01")
+# only those he is in; the test account, Ola, isn't linked. A pile of two at one place opens in the full-screen viewer, and
+# Back finds the map as it was.
+# Test server only: puts three photos of the test account on the map. English system language.
+appId: com.github.ljarka.picfort
+name: Photos on the family map
+---
+- runScript:
+    file: scripts/test-data.js
+    env:
+      PEOPLE: "1"
+      BEST: "1"
+- runScript:
+    file: scripts/test-data.js
+    env:
+      PHOTO_PLACES: "1"
+- setLocation:
+    latitude: 52.23
+    longitude: 21.01
+- launchApp:
+    stopApp: true
+    permissions:
+      android.permission.POST_NOTIFICATIONS: allow
+      android.permission.READ_MEDIA_IMAGES: allow
+      android.permission.READ_MEDIA_VIDEO: allow
+      android.permission.ACCESS_MEDIA_LOCATION: allow
+      android.permission.ACCESS_LOCAL_NETWORK: allow
+      android.permission.ACCESS_FINE_LOCATION: allow
+      android.permission.ACCESS_COARSE_LOCATION: allow
+- runFlow:
+    when:
+      visible: "Welcome to Picfort"
+    file: subflows/login.yaml
+- tapOn: "Wall"
+- tapOn: "Family map"
+- assertVisible: "Find things"
+- assertNotVisible: "Kuba"
+- tapOn: "Photos"
+- assertVisible: "Kuba"
+- assertNotVisible: "No best photos with a location yet."
+- assertNotVisible: "Can’t load the photos."
+- tapOn: "Kuba"
+- extendedWaitUntil:
+    visible: "${output.kubaPhotos} best photos? on the map"
+    timeout: 15000
+- tapOn: "Show everyone"
+- tapOn: "Ola"
+- assertVisible: "Not linked to your Immich people"
+- assertVisible: "Link"
+- tapOn: "Show everyone"
+- tapOn: "Photos"
+- assertNotVisible: "Kuba"
+- back
+- assertVisible: "Family Wall"
+- runScript:
+    file: scripts/test-data.js
+    env:
+      PHOTO_PLACES: clear

@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +26,7 @@ import com.github.ljarka.picfort.core.model.MapNote
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -65,7 +67,7 @@ import org.maplibre.geojson.Polygon
 private const val LIGHT_STYLE = "https://tiles.openfreemap.org/styles/positron"
 private const val DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
 private const val RETRY_STYLE_MS = 60_000L
-private const val MOVE_MS = 600
+internal const val MOVE_MS = 600
 
 private const val PINS = "picfort-pins"
 private const val CIRCLE = "picfort-accuracy"
@@ -82,8 +84,8 @@ private const val NOTE_PHOTO = "picfort-photo-"
 private const val CLUSTER_IMAGE = "picfort-pile-"
 private const val CLUSTER_COUNT = "point_count"
 
-/** Notes a few meters apart are still separate here. */
-private const val MAX_ZOOM = 19
+/** Notes and photos a few meters apart are still separate here. */
+internal const val MAX_ZOOM = 19
 
 /** A member's pin; a higher [order] is drawn on top. */
 internal class MapPin(val memberId: String, val position: Position, val image: Bitmap, val order: Int)
@@ -91,7 +93,7 @@ internal class MapPin(val memberId: String, val position: Position, val image: B
 internal class AccuracyCircle(val position: Position, @ColorInt val color: Int)
 
 /** Where the camera goes; a new [key] moves it, the same key leaves the map where the user dragged it. */
-internal class CameraTarget(val key: Any, val bounds: MapBounds)
+internal class CameraTarget(val key: String, val bounds: MapBounds)
 
 /** The Wall's notes on the map (T-154), apart from the [selected] one, which is bigger and on top. */
 internal class NoteMarkers(
@@ -117,6 +119,7 @@ internal data class MapInsets(val left: Int, val top: Int, val right: Int, val b
 internal fun FamilyMapView(
     pins: List<MapPin>,
     notes: NoteMarkers,
+    photos: PhotoMarkers,
     circle: AccuracyCircle?,
     camera: CameraTarget?,
     insets: MapInsets,
@@ -128,6 +131,7 @@ internal fun FamilyMapView(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentOnPinClick by rememberUpdatedState(onPinClick)
     val currentNotes by rememberUpdatedState(notes)
+    val currentPhotos by rememberUpdatedState(photos)
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
     val notePhotos = remember { mutableStateMapOf<Int, Bitmap>() }
@@ -136,7 +140,10 @@ internal fun FamilyMapView(
     var style by remember { mutableStateOf<Style?>(null) }
     var styleFailed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    var shownCamera by remember { mutableStateOf<Any?>(null) }
+    var shownCamera by rememberSaveable { mutableStateOf<String?>(null) }
+    // Coming back from a photo or the Wall finds the map where it was: latitude, longitude, zoom, then padding.
+    var place by rememberSaveable { mutableStateOf<DoubleArray?>(null) }
+    val photoLayer = remember { PhotoLayer(density, scope) { currentPhotos } }
 
     val mapView = remember {
         MapLibre.getInstance(context)
@@ -155,6 +162,7 @@ internal fun FamilyMapView(
             // Asked only for markers on screen, so only their photos are loaded.
             addOnStyleImageMissingListener { name ->
                 val into = map?.style ?: return@addOnStyleImageMissingListener
+                if (photoLayer.onImageMissing(into, name)) return@addOnStyleImageMissingListener
                 val markers = currentNotes
                 if (name.startsWith(CLUSTER_IMAGE)) {
                     val count = name.removePrefix(CLUSTER_IMAGE).toDoubleOrNull()?.toInt() ?: 0
@@ -177,6 +185,16 @@ internal fun FamilyMapView(
                 }
             }
             getMapAsync { ready ->
+                place?.let {
+                    ready.cameraPosition = CameraPosition.Builder().target(LatLng(it[0], it[1])).zoom(it[2])
+                        .padding(it.copyOfRange(3, it.size)).build()
+                }
+                ready.addOnCameraIdleListener {
+                    if (shownCamera == null) return@addOnCameraIdleListener
+                    val at = ready.cameraPosition
+                    val padding = at.padding ?: DoubleArray(4)
+                    at.target?.let { place = doubleArrayOf(it.latitude, it.longitude, at.zoom, *padding) }
+                }
                 ready.addOnMapClickListener { at ->
                     val point: PointF = ready.projection.toScreenLocation(at)
                     val member = ready.queryRenderedFeatures(point, PINS).firstOrNull { feature ->
@@ -187,8 +205,9 @@ internal fun FamilyMapView(
                     if (member != null) {
                         currentOnPinClick(member.getStringProperty(MEMBER_ID))
                     } else {
-                        ready.queryRenderedFeatures(point, NOTES).firstOrNull()
-                            ?.let { ready.onNoteClick(it, currentNotes) } ?: return@addOnMapClickListener false
+                        val note = ready.queryRenderedFeatures(point, NOTES).firstOrNull()
+                        if (note == null) return@addOnMapClickListener photoLayer.onTap(ready, point)
+                        ready.onNoteClick(note, currentNotes)
                     }
                     true
                 }
@@ -220,12 +239,12 @@ internal fun FamilyMapView(
         val ready = map ?: return@LaunchedEffect
         style = null
         styleFailed = false
-        ready.setStyle(if (dark) DARK_STYLE else LIGHT_STYLE) { style = it.withFamilyLayers() }
+        ready.setStyle(if (dark) DARK_STYLE else LIGHT_STYLE) { style = it.withFamilyLayers(photoLayer) }
     }
     LaunchedEffect(map, styleFailed) {
         if (!styleFailed) return@LaunchedEffect
         // Tiles can't be reached: the pins still show, on an empty background.
-        if (style == null) map?.setStyle(emptyStyle(dark)) { style = it.withFamilyLayers() }
+        if (style == null) map?.setStyle(emptyStyle(dark)) { style = it.withFamilyLayers(photoLayer) }
         delay(RETRY_STYLE_MS)
         attempt++
     }
@@ -250,6 +269,7 @@ internal fun FamilyMapView(
         ready.getSourceAs<GeoJsonSource>(NOTES)
             ?.setGeoJson(FeatureCollection.fromFeatures(notes.notes.map { noteFeature(it, withPhoto) }))
     }
+    LaunchedEffect(style, photos.photos) { if (style != null) photoLayer.show(photos.photos) }
     LaunchedEffect(style, notes.selected, withPhoto) {
         val ready = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
         ready.getSourceAs<GeoJsonSource>(SELECTED_NOTE)
@@ -278,7 +298,7 @@ internal fun FamilyMapView(
     }
     LaunchedEffect(map, camera?.key) {
         val ready = map ?: return@LaunchedEffect
-        val target = camera ?: return@LaunchedEffect
+        val target = camera?.takeIf { it.key != shownCamera } ?: return@LaunchedEffect
         val bounds = with(target.bounds) {
             LatLngBounds.Builder().include(LatLng(south, west)).include(LatLng(north, east)).build()
         }
@@ -346,7 +366,7 @@ private fun emptyStyle(dark: Boolean): Style.Builder {
     )
 }
 
-private fun Style.withFamilyLayers(): Style = apply {
+private fun Style.withFamilyLayers(photos: PhotoLayer): Style = apply {
     addSource(GeoJsonSource(CIRCLE))
     addSource(GeoJsonSource(PINS))
     addSource(
@@ -359,6 +379,7 @@ private fun Style.withFamilyLayers(): Style = apply {
     addSource(GeoJsonSource(SELECTED_NOTE))
     addLayer(FillLayer(CIRCLE, CIRCLE).withProperties(fillOpacity(0.15f)))
     addLayer(LineLayer(CIRCLE_LINE, CIRCLE).withProperties(lineOpacity(0.5f), lineWidth(2f)))
+    photos.addTo(this)
     addLayer(
         SymbolLayer(NOTES, NOTES).withProperties(
             iconImage(

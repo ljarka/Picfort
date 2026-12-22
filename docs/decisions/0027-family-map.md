@@ -29,7 +29,8 @@ closed because of the MapLibre SDK's size and external map tiles.
    positions, names or photos: pins are drawn on the phone.
 6. **Photos on the map** are a layer that is off by default, read from Immich
    (`GET /api/map/markers`) with the viewer's own token. Only photos tagged `ai/best/frame-worthy` are
-   shown (owner decision, 2026-12-22). Picfort stores no photo coordinates.
+   shown, and only the viewer's own: Immich tags belong to one user, so partners' best photos aren't known
+   to the phone (owner decisions, 2026-12-22). Picfort stores no photo coordinates.
 7. **Coordinates never go to logs, crash reports or the dashboard.**
 8. **A Wall post can carry a place** (T-154). It is added by hand
    to one post, separate from sharing, always where the person is now. Added on the Wall it is rounded to

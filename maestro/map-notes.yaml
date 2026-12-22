@@ -1,13 +1,13 @@
 # Places on Wall posts and notes on the family map (T-154): a post with a (rounded) place opens the map
 # there; a note added on the map keeps the exact place and opens on the Wall; removing a place keeps the post.
-# Test server only: deletes the test account's posts "T154 post" and "T154 note". English system language.
+# Test server only: deletes the test account's posts "T154 place" and "T154 note". English system language.
 appId: com.github.ljarka.picfort
 name: Map notes
 ---
 - runScript:
     file: scripts/test-data.js
     env:
-      WALL_CLEAN: "T154 post|T154 note"
+      WALL_CLEAN: "T154 place|T154 note"
       LOCATION: clear
 - setLocation:
     latitude: 52.23456
@@ -29,7 +29,7 @@ name: Map notes
 - tapOn: "Wall"
 - tapOn: "New post"
 - tapOn: "Write something to the family…"
-- inputText: "T154 post"
+- inputText: "T154 place"
 - tapOn: "Add place"
 - extendedWaitUntil:
     visible: "Remove place"
@@ -41,7 +41,7 @@ name: Map notes
 - runScript:
     file: scripts/test-data.js
     env:
-      WALL_PLACE: "T154 post|52.235|21.012"
+      WALL_PLACE: "T154 place|52.235|21.012"
 # The place row is under the text; its name depends on the test Immich's map data.
 - tapOn:
     text: "Warsaw|Warszawa|On the map"
@@ -49,7 +49,7 @@ name: Map notes
 - extendedWaitUntil:
     visible: "Open on the Wall"
     timeout: 15000
-- assertVisible: "T154 post"
+- assertVisible: "T154 place"
 - tapOn: "Close note"
 - assertNotVisible: "Open on the Wall"
 - tapOn: "Add note"
@@ -87,5 +87,5 @@ name: Map notes
 - runScript:
     file: scripts/test-data.js
     env:
-      WALL_CLEAN: "T154 post|T154 note"
+      WALL_CLEAN: "T154 place|T154 note"
       LOCATION: clear

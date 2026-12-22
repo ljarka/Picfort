@@ -373,6 +373,10 @@ internal fun PicfortNavHost(
                     onOpenWallPost(postId)
                     navController.popBackStack(Screen.FamilyWall, inclusive = false)
                 },
+                onOpenPhoto = { id, source ->
+                    navController.navigate(ImageDetailsRoute(id, AssetType.REMOTE, 0, source))
+                },
+                onLinkMember = { id -> navController.navigate(Screen.FamilySettings(id)) },
                 noteSheet = { onDismiss, onPosted -> WallNoteSheet(onDismiss, onPosted) },
             )
         }

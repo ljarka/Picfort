@@ -101,10 +101,7 @@ internal fun drawNote(look: NoteLook, density: Float, photo: Bitmap? = null, cou
     bitmap.density = (density * 160).toInt()
     val canvas = Canvas(bitmap)
     canvas.scale(density, density)
-    val card = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = look.card
-        setShadowLayer(3f, 0f, 1.5f, 0x59000000)
-    }
+    val card = cardPaint(look.card)
     if (count != null) canvas.drawRoundRect(RectF(10f, 4f, 48f, 42f), 11f, 11f, card)
     val body = if (count != null) RectF(4f, 9f, 42f, 47f) else RectF(5f, 5f, 47f, 47f)
     canvas.drawRoundRect(body, 12f, 12f, card)
@@ -131,6 +128,40 @@ internal fun drawNote(look: NoteLook, density: Float, photo: Bitmap? = null, cou
         }
     }
     return bitmap
+}
+
+private const val PHOTO_SIZE_DP = 48f
+
+/** A best photo (T-153): smaller than a note and with a thinner frame; an empty tile until it is loaded. */
+internal fun drawPhoto(look: NoteLook, density: Float, photo: Bitmap?): Bitmap = photoMarker(density) { canvas ->
+    val body = RectF(4f, 4f, 44f, 44f)
+    canvas.drawRoundRect(body, 7f, 7f, cardPaint(look.card))
+    body.inset(2f, 2f)
+    val inside = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = look.accent }
+    if (photo != null) inside.shader = photo.filling(body)
+    canvas.drawRoundRect(body, 5f, 5f, inside)
+}
+
+/** Several best photos: a circle with their number, unlike a pile of notes. */
+internal fun drawPhotoPile(look: NoteLook, density: Float, count: String): Bitmap = photoMarker(density) { canvas ->
+    val center = PHOTO_SIZE_DP / 2
+    canvas.drawCircle(center, center, 20f, cardPaint(look.card))
+    canvas.drawCircle(center, center, 17.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.accent })
+    val text = textPaint(look.onAccent, if (count.length > 3) 12f else 14f)
+    canvas.drawText(count, center, center - (text.ascent() + text.descent()) / 2, text)
+}
+
+private fun photoMarker(density: Float, draw: (Canvas) -> Unit): Bitmap {
+    val size = (PHOTO_SIZE_DP * density).toInt()
+    val bitmap = createBitmap(size, size)
+    bitmap.density = (density * 160).toInt()
+    draw(Canvas(bitmap).apply { scale(density, density) })
+    return bitmap
+}
+
+private fun cardPaint(@ColorInt card: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = card
+    setShadowLayer(3f, 0f, 1.5f, 0x59000000)
 }
 
 /** The picture cropped to fill [area]. */

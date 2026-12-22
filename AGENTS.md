@@ -43,7 +43,7 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 | `:feature:school` | School timetables: child chips, "finishes at" card, week by day, bell schedule, editing | done |
 | `:feature:timeline` | Photo timeline, justified layout, full-screen viewer, albums, search, sync | done |
 | `:feature:school-journal` | School-server grades & messages, "new" dot on Wall/School, notifications; removable (ADR 0017) | done |
-| `:feature:map` | Family map: everyone's last position, notes (Wall posts with a place), sending this phone's, Settings → "Location" (photos: T-153) | in progress |
+| `:feature:map` | Family map: everyone's last position, notes (Wall posts with a place), my best photos, sending this phone's, Settings → "Location" | in progress |
 | `:app` | Thin shell: `MainActivity`, root navigation graph, `AppShell`, Hilt assembly | done |
 
 ## Architecture rules

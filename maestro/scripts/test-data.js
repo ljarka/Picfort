@@ -27,6 +27,9 @@
 // in the app (T-152).
 // WALL_PLACE=<text>|<lat>|<lon> to check the newest Wall post with this text has exactly that place, or none
 // with WALL_PLACE=<text> (T-154).
+// PHOTO_PLACES=1 (after BEST=1 and PEOPLE=1) to put the test account's three best photos on the map (T-153):
+// two at one place, the third ~1 km away, and to link Kuba to "Osoba 01" and unlink Ola. output.kubaPhotos is
+// how many best photos "Osoba 01" is in. PHOTO_PLACES=clear unlinks Kuba; the places stay.
 // Credentials come from MAESTRO_* (scripts/maestro-smoke.sh); nothing is logged.
 
 function check(res, what) {
@@ -264,6 +267,42 @@ if (typeof BEST !== "undefined" && BEST === "1") {
   const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
     "October", "November", "December"]
   output.bestMonth = names[parseInt(month.substring(5, 7), 10) - 1] + ", " + month.substring(0, 4)
+}
+
+if (typeof PHOTO_PLACES !== "undefined" && PHOTO_PLACES) {
+  function linkPerson(name, personId) {
+    check(http.request(server + "/family/" + memberId(name) + "/person", personId
+      ? { method: "PUT", headers: headers, body: JSON.stringify({ person_id: personId }) }
+      : { method: "DELETE", headers: headers }), "link " + name)
+  }
+  linkPerson("Kuba", null)
+  linkPerson("Ola", null)
+  if (PHOTO_PLACES === "1") {
+    const tag = check(http.get(immich + "/api/tags", { headers: headers }), "GET tags")
+      .find(function (t) { return t.value === "ai/best/frame-worthy" })
+    function best(personIds) {
+      return check(http.post(immich + "/api/search/metadata", {
+        headers: headers,
+        body: JSON.stringify({ type: "IMAGE", size: 100, order: "desc", tagIds: [tag.id], personIds: personIds }),
+      }), "search best photos").assets.items
+    }
+    const osoba = check(http.get(immich + "/api/people?withHidden=true&size=500", { headers: headers }), "GET people").people
+      .find(function (p) { return p.name === "Osoba 01" })
+    const all = best([])
+    if (all.length !== 3) throw new Error("Expected 3 best photos, found " + all.length)
+    const his = best([osoba.id])
+    if (!his.length) throw new Error("Osoba 01 is in none of the best photos")
+    output.kubaPhotos = his.length
+    // His and another at one place, the last one apart.
+    const ordered = [his[0]].concat(all.filter(function (a) { return a.id !== his[0].id }))
+    ordered.forEach(function (a, i) {
+      check(http.request(immich + "/api/assets/" + a.id, {
+        method: "PUT", headers: headers,
+        body: JSON.stringify({ latitude: i < 2 ? 52.23 : 52.24, longitude: 21.02 }),
+      }), "place a photo")
+    })
+    linkPerson("Kuba", osoba.id)
+  }
 }
 
 if (typeof INVITE !== "undefined" && INVITE === "1") {

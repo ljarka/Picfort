@@ -31,6 +31,7 @@ class DebugLoggingTest {
         assertFalse(logsBody(request("/locations")))
         assertFalse(logsBody(request("/wall?limit=100")))
         assertFalse(logsBody(request("/picfort/wall/places")))
+        assertFalse(logsBody(request("/api/map/markers?withPartners=false")))
         assertFalse(logsAnything(request("/api/map/reverse-geocode?lat=1.0&lon=2.0")))
         assertTrue(logsAnything(request("/wall")))
         assertFalse(logsBody(request("/picfort/locations/me", """{"lat":1.0}""".toRequestBody())))

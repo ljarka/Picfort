@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.github.ljarka.picfort.core.model.MapNote
+import com.github.ljarka.picfort.core.ui.R as CoreR
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
 import com.github.ljarka.picfort.core.ui.avatar.MemberCarousel
 import com.github.ljarka.picfort.core.ui.avatar.initials
@@ -90,7 +92,7 @@ fun FamilyMapTopBarAction(onClick: () -> Unit) {
     }
 }
 
-/** Where everyone is (T-152), and the family's notes (T-154, ADR 0027). */
+/** Where everyone is (T-152), the family's notes (T-154) and my best photos (T-153, ADR 0027). */
 @Composable
 fun FamilyMapScreen(
     onBack: () -> Unit,
@@ -98,6 +100,10 @@ fun FamilyMapScreen(
     /** A note to open the map at: a Wall post's place. */
     noteId: Int? = null,
     onOpenOnWall: (Int) -> Unit = {},
+    /** Opens the full-screen viewer at the first photo of its list [source]. */
+    onOpenPhoto: (id: String, source: String) -> Unit = { _, _ -> },
+    /** Family settings of a member not linked to a person in Immich. */
+    onLinkMember: (memberId: String) -> Unit = {},
     /** The Wall's sheet for a new note at the phone's position, from `:app`; [onPosted] gets the note's id. */
     noteSheet: @Composable (onDismiss: () -> Unit, onPosted: (Int) -> Unit) -> Unit = { _, _ -> },
 ) {
@@ -132,7 +138,18 @@ fun FamilyMapScreen(
         onNextNote = viewModel::nextNote,
         onCloseNote = viewModel::closeNote,
         onOpenOnWall = onOpenOnWall,
-        map = { modifier -> FamilyMap(state, viewModel::select, viewModel::selectNotes, modifier) },
+        onShowPhotos = viewModel::showPhotos,
+        onRetryPhotos = viewModel::retryPhotos,
+        onLinkMember = onLinkMember,
+        map = { modifier ->
+            FamilyMap(
+                state = state,
+                onSelect = viewModel::select,
+                onSelectNotes = viewModel::selectNotes,
+                onOpenPhotos = { ids -> ids.firstOrNull()?.let { onOpenPhoto(it, viewModel.viewerSource(ids)) } },
+                modifier = modifier,
+            )
+        },
     )
 }
 
@@ -154,6 +171,7 @@ private fun FamilyMap(
     state: FamilyMapUi,
     onSelect: (String) -> Unit,
     onSelectNotes: (List<Int>) -> Unit,
+    onOpenPhotos: (List<String>) -> Unit,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
@@ -191,8 +209,8 @@ private fun FamilyMap(
             right = 48.dp.roundToPx(),
             bottom = when {
                 state.selectedNote != null -> 344.dp
-                selected != null -> 216.dp
-                else -> 112.dp
+                selected != null -> 232.dp
+                else -> 168.dp
             }.roundToPx(),
         )
     }
@@ -206,8 +224,14 @@ private fun FamilyMap(
             photo = { url -> loadBitmap(context, url, NOTE_PHOTO_PX) },
             onClick = onSelectNotes,
         ),
+        photos = PhotoMarkers(
+            photos = state.photos.orEmpty(),
+            look = photoLook(),
+            thumbnail = { url -> loadBitmap(context, url, NOTE_PHOTO_PX) },
+            onClick = onOpenPhotos,
+        ),
         circle = circle,
-        camera = state.camera(),
+        camera = remember(state) { state.camera() },
         insets = insets,
         dark = isDark(),
         onPinClick = onSelect,
@@ -244,6 +268,11 @@ internal fun noteLook() = with(MaterialTheme.colorScheme) {
     )
 }
 
+@Composable
+internal fun photoLook() = with(MaterialTheme.colorScheme) {
+    NoteLook(card = mapCardColor().toArgb(), accent = primaryContainer.toArgb(), onAccent = onPrimaryContainer.toArgb())
+}
+
 /** Null when it can't be loaded. */
 private suspend fun loadBitmap(context: Context, url: String, sizePx: Int): Bitmap? {
     val request = ImageRequest.Builder(context).data(url).size(sizePx).allowHardware(false).build()
@@ -277,6 +306,9 @@ internal fun FamilyMapContent(
     onNextNote: () -> Unit = {},
     onCloseNote: () -> Unit = {},
     onOpenOnWall: (Int) -> Unit = {},
+    onShowPhotos: (Boolean) -> Unit = {},
+    onRetryPhotos: () -> Unit = {},
+    onLinkMember: (String) -> Unit = {},
     /** The map itself; a placeholder in screenshot tests, which can't draw it. */
     map: @Composable (Modifier) -> Unit,
 ) {
@@ -306,21 +338,21 @@ internal fun FamilyMapContent(
                 selectedId = state.selectedId,
                 onSelect = onSelect,
                 onEditMember = null,
-                dimmedIds = state.members.filter { it.position == null }.map { it.member.id }.toSet(),
+                dimmedIds = state.dimmedIds,
             )
             Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))) {
                 map(Modifier.fillMaxSize())
-                if (!state.loaded && state.error == null) {
+                if ((!state.loaded && state.error == null) || state.photosLoading) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
-                Notices(state, onShare, Modifier.align(Alignment.TopCenter))
+                Notices(state, onShare, onRetryPhotos, Modifier.align(Alignment.TopCenter))
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    MapButtons(state, onSelect, onFindThings, onShowNotes, onAddNote)
-                    state.selected?.let { SelectedCard(it, state) }
+                    MapButtons(state, onSelect, onFindThings, onShowNotes, onAddNote, onShowPhotos)
+                    state.selected?.let { SelectedCard(it, state, onLinkMember) }
                     state.selectedNote?.let { NoteCard(it, state, onNextNote, onCloseNote, onOpenOnWall) }
                     Attribution()
                 }
@@ -331,7 +363,7 @@ internal fun FamilyMapContent(
 
 /** What's wrong or missing, over the top of the map. */
 @Composable
-private fun Notices(state: FamilyMapUi, onShare: () -> Unit, modifier: Modifier) {
+private fun Notices(state: FamilyMapUi, onShare: () -> Unit, onRetryPhotos: () -> Unit, modifier: Modifier) {
     Column(modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.notSharing) {
             NoticeCard("Your family can’t see where you are.") { Button(onClick = onShare) { Text("Share") } }
@@ -342,6 +374,11 @@ private fun Notices(state: FamilyMapUi, onShare: () -> Unit, modifier: Modifier)
             NoticeCard("Nobody shares their location yet.")
         }
         if (state.notesFailed && state.error == null) NoticeCard("Can’t load the notes.")
+        if (state.photosFailed) {
+            NoticeCard("Can’t load the photos.") { TextButton(onClick = onRetryPhotos) { Text("Try again") } }
+        } else if (state.noPhotos) {
+            NoticeCard("No best photos with a location yet.")
+        }
     }
 }
 
@@ -365,6 +402,7 @@ private fun MapButtons(
     onFindThings: () -> Unit,
     onShowNotes: (Boolean) -> Unit,
     onAddNote: () -> Unit,
+    onShowPhotos: (Boolean) -> Unit,
 ) {
     val somethingSelected = state.selected != null || state.selectedNote != null
     FlowRow(
@@ -373,19 +411,9 @@ private fun MapButtons(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (somethingSelected) MapButton("Show everyone", { onSelect(null) })
+        MapSwitch("Photos", CoreR.drawable.ic_image, state.showPhotos, onShowPhotos)
         if (state.notes != null) {
-            MapButton(
-                "Notes",
-                { onShowNotes(!state.showNotes) },
-                Modifier.semantics {
-                    role = Role.Switch
-                    toggleableState = ToggleableState(state.showNotes)
-                },
-                highlighted = state.showNotes,
-            ) {
-                Icon(painterResource(R.drawable.ic_note), contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-            }
+            MapSwitch("Notes", R.drawable.ic_note, state.showNotes, onShowNotes)
             if (!somethingSelected) {
                 MapButton("Add note", onAddNote) {
                     Icon(Icons.Default.Add, contentDescription = null)
@@ -393,9 +421,12 @@ private fun MapButtons(
                 }
             }
         }
-        MapButton("Find things", onFindThings) {
-            Icon(Icons.Default.Search, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
+        // Over a card there is room for one row.
+        if (!somethingSelected) {
+            MapButton("Find things", onFindThings) {
+                Icon(Icons.Default.Search, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+            }
         }
     }
 }
@@ -406,6 +437,21 @@ private fun Attribution() = Text(
     style = MaterialTheme.typography.labelSmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
+
+/** What the map shows, on or off. */
+@Composable
+private fun MapSwitch(text: String, @DrawableRes icon: Int, on: Boolean, onChange: (Boolean) -> Unit) = MapButton(
+    text,
+    { onChange(!on) },
+    Modifier.semantics {
+        role = Role.Switch
+        toggleableState = ToggleableState(on)
+    },
+    highlighted = on,
+) {
+    Icon(painterResource(icon), contentDescription = null)
+    Spacer(Modifier.width(8.dp))
+}
 
 @Composable
 private fun MapButton(
@@ -490,7 +536,7 @@ private fun NoteCard(
 }
 
 @Composable
-private fun SelectedCard(selected: MapMember, state: FamilyMapUi) {
+private fun SelectedCard(selected: MapMember, state: FamilyMapUi, onLink: (String) -> Unit) {
     MapCard(RoundedCornerShape(24.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -498,18 +544,22 @@ private fun SelectedCard(selected: MapMember, state: FamilyMapUi) {
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             MemberAvatar(selected.member, size = 60.dp, ring = 3.dp)
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(selected.member.name, style = MaterialTheme.typography.titleMedium)
                 val lines = selected.position
                     ?.let { listOfNotNull(it.ageLine(state.now), it.accuracyLine()) }
-                    ?: listOf("Not sharing location")
-                lines.forEach {
+                    // Someone added by hand has no phone here.
+                    ?: listOfNotNull("Not sharing location".takeIf { selected.member.isImmichUser })
+                (lines + listOfNotNull(state.photoLine())).forEach {
                     Text(
                         it,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            if (state.showPhotos && selected.member.id !in state.linkedIds) {
+                TextButton(onClick = { onLink(selected.member.id) }) { Text("Link") }
             }
         }
     }

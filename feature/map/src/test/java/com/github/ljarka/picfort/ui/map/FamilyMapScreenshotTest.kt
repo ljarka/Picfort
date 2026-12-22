@@ -16,6 +16,7 @@ import app.cash.paparazzi.Paparazzi
 import com.android.resources.NightMode
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.MapNote
+import com.github.ljarka.picfort.core.model.MapPhoto
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import java.time.Duration
@@ -55,6 +56,16 @@ class FamilyMapScreenshotTest {
         ),
     )
     private val sunset by lazy { createBitmap(90, 60).apply { eraseColor(0xFFE58A4F.toInt()) } }
+    private val kuba = MapMember(
+        FamilyMember("kuba", "Kuba", null, avatarColor("red"), isImmichUser = false),
+        position = null,
+    )
+    private val withPhotos = withNotes.copy(
+        members = withNotes.members + kuba,
+        showPhotos = true,
+        photos = List(12) { MapPhoto("$it", 0.0, 0.0, "photo") },
+        linkedIds = setOf("mama", "ola", "kuba"),
+    )
     private val nobody = all.copy(members = all.members.map { it.copy(position = null) })
 
     /** The real pins on a plain background: Paparazzi can't draw MapLibre. */
@@ -92,6 +103,22 @@ class FamilyMapScreenshotTest {
                                 )
                             }
                         }
+                        if (state.photos != null) {
+                            val look = photoLook()
+                            val markers = listOf(
+                                drawPhoto(look, density, null),
+                                drawPhoto(look, density, sunset),
+                                drawPhotoPile(look, density, "12"),
+                                drawPhotoPile(look, density, "1.2k"),
+                            )
+                            markers.forEachIndexed { i, marker ->
+                                Image(
+                                    marker.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.offset(x = (50 + 80 * i).dp, y = 400.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -124,6 +151,31 @@ class FamilyMapScreenshotTest {
 
     @Test
     fun note_several_here_dark() = snap(withNotes.copy(noteIds = listOf(2, 1)), dark = true)
+
+    @Test
+    fun photos() = snap(withPhotos)
+
+    @Test
+    fun photos_dark() = snap(withPhotos, dark = true)
+
+    @Test
+    fun photos_loading() = snap(withPhotos.copy(photos = null))
+
+    @Test
+    fun photos_none() = snap(withPhotos.copy(photos = emptyList()))
+
+    @Test
+    fun photos_failed() = snap(withPhotos.copy(photos = null, photosFailed = true))
+
+    @Test
+    fun photos_of_a_person() = snap(withPhotos.copy(selectedId = "ola"))
+
+    @Test
+    fun photos_of_a_child_without_a_phone() = snap(withPhotos.copy(selectedId = "kuba"))
+
+    @Test
+    fun photos_person_not_linked_dark() =
+        snap(withPhotos.copy(selectedId = "babcia zosia", photos = emptyList()), dark = true)
 
     @Test
     fun not_sharing_selected() = snap(all.copy(selectedId = "dziadek"))

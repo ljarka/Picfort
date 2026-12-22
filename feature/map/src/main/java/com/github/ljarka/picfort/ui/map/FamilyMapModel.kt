@@ -2,6 +2,7 @@ package com.github.ljarka.picfort.ui.map
 
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.MapNote
+import com.github.ljarka.picfort.core.model.MapPhoto
 import com.github.ljarka.picfort.core.ui.avatar.UNKNOWN_MEMBER_COLOR
 import java.time.Duration
 import java.time.Instant
@@ -48,8 +49,22 @@ internal data class FamilyMapUi(
     /** The tapped notes: one, or several at the same place; [noteIndex] is the one on the card. */
     val noteIds: List<Int> = emptyList(),
     val noteIndex: Int = 0,
+    val showPhotos: Boolean = false,
+    /** My best photos to show (T-153): all, or those with the selected person in them. Null while loading or off. */
+    val photos: List<MapPhoto>? = null,
+    val photosFailed: Boolean = false,
+    /** Members linked to a person in my Immich, whose photos can be found. */
+    val linkedIds: Set<String> = emptySet(),
     val focus: MapFocus = MapFocus(),
 ) {
+    val photosLoading: Boolean get() = showPhotos && photos == null && !photosFailed
+    val noPhotos: Boolean get() = showPhotos && !photosFailed && selectedId == null && photos?.isEmpty() == true
+
+    /** Nothing of theirs is on the map. */
+    val dimmedIds: Set<String>
+        get() = members.filter { it.position == null && !(showPhotos && it.member.id in linkedIds) }
+            .mapTo(HashSet()) { it.member.id }
+
     /** The notes at the tapped place that still exist. */
     val tappedNotes: List<MapNote> get() = noteIds.mapNotNull { id -> notes?.firstOrNull { it.id == id } }
     val selectedNote: MapNote? get() = tappedNotes.let { it.getOrNull(noteIndex) ?: it.lastOrNull() }
@@ -99,9 +114,12 @@ internal fun Position.accuracyLine(): String? = accuracyM?.let {
     }
 }
 
-internal fun sameSpot(notes: List<MapNote>): Boolean {
-    val first = notes.firstOrNull() ?: return true
-    return notes.all { metersBetween(first.lat, first.lon, it.lat, it.lon) <= SAME_SPOT_M }
+internal fun sameSpot(notes: List<MapNote>): Boolean = closeTogether(notes.map { it.lat to it.lon })
+
+/** [places] as (lat, lon). */
+internal fun closeTogether(places: List<Pair<Double, Double>>): Boolean {
+    val first = places.firstOrNull() ?: return true
+    return places.all { (lat, lon) -> metersBetween(first.first, first.second, lat, lon) <= SAME_SPOT_M }
 }
 
 /** Good enough for a few kilometers. */
@@ -113,8 +131,8 @@ private fun metersBetween(lat1: Double, lon1: Double, lat2: Double, lon2: Double
 /** Where the camera goes for the state's focus; null keeps the map where it is. */
 internal fun FamilyMapUi.camera(): CameraTarget? {
     val everyone = boundsOf(onMap.map { checkNotNull(it.position) })
-        // Nobody shares: the notes are all there is to see.
-        ?: if (nobodyShares) boundsOf(otherNotes.map { it.position }) else null
+        // Nobody shares: the notes, or else the photos, are all there is to see.
+        ?: if (nobodyShares) boundsOf(otherNotes.map { it.position }) ?: photoBounds() else null
     val note = focus.noteId?.let { id -> notes?.firstOrNull { it.id == id } }
     val member = members.firstOrNull { it.member.id == focus.memberId }
     val bounds = when {
@@ -123,12 +141,25 @@ internal fun FamilyMapUi.camera(): CameraTarget? {
         // Opened at a note that is still loading; if it's gone, everyone is a good start.
         focus.noteId != null && notes == null && !notesFailed -> null
 
-        // Someone who doesn't share: the map stays where it is.
-        member != null -> member.position?.let { boundsOf(listOf(it)) }
+        // Someone who doesn't share: the photos they are in; without any the map stays where it is.
+        member != null -> member.position?.let { boundsOf(listOf(it)) } ?: photoBounds()
 
         else -> everyone
     }
     return bounds?.let { CameraTarget("${focus.seq}-${note?.id ?: member?.member?.id}", it) }
+}
+
+private fun FamilyMapUi.photoBounds() =
+    photos?.let { all -> boundsOf(all.map { Position(it.lat, it.lon, null, Instant.EPOCH) }) }
+
+/** What the selected person's card says about their photos; null while off, loading or failed. */
+internal fun FamilyMapUi.photoLine(): String? = when {
+    !showPhotos || selected == null -> null
+    selectedId !in linkedIds -> "Not linked to your Immich people"
+    photosFailed || photos == null -> null
+    photos.isEmpty() -> "No best photos with a location"
+    photos.size == 1 -> "1 best photo on the map"
+    else -> "${photos.size} best photos on the map"
 }
 
 internal val MapNote.position: Position get() = Position(lat, lon, null, created)

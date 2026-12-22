@@ -8,6 +8,7 @@ import retrofit2.Response
  * calls it checks, so a new [CollectionsService] method is added here once, not in every test.
  */
 open class FakeCollectionsService : CollectionsService {
+    override suspend fun mapMarkers(withPartners: Boolean): List<MapMarkerDto> = emptyList()
     override suspend fun albums(): List<AlbumDto> = emptyList()
     override suspend fun album(albumId: String): AlbumDto = error("unused")
     override suspend fun createAlbum(body: CreateAlbumRequest): AlbumDto = error("unused")

@@ -205,7 +205,15 @@ data class SearchAssetsPage(
 @Serializable
 data class SearchResponse(val assets: SearchAssetsPage = SearchAssetsPage())
 
+/** Where a photo was taken (`GET /api/map/markers`, T-153). */
+@Serializable
+data class MapMarkerDto(val id: String, val lat: Double, val lon: Double)
+
 interface CollectionsService {
+    /** My photos and videos with a location, newest first; only those on the timeline (no archive, no Locked Folder). */
+    @GET("/api/map/markers")
+    suspend fun mapMarkers(@Query("withPartners") withPartners: Boolean = false): List<MapMarkerDto>
+
     @GET("/api/albums")
     suspend fun albums(): List<AlbumDto>
 
