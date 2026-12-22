@@ -28,7 +28,8 @@ closed because of the MapLibre SDK's size and external map tiles.
    OpenFreeMap sees the phone's IP address and the map area being viewed. It never gets
    positions, names or photos: pins are drawn on the phone.
 6. **Photos on the map** are a layer that is off by default, read from Immich
-   (`GET /api/map/markers`) with the viewer's own token. Picfort stores no photo coordinates.
+   (`GET /api/map/markers`) with the viewer's own token. Only photos tagged `ai/best/frame-worthy` are
+   shown (owner decision, 2026-12-22). Picfort stores no photo coordinates.
 7. **Coordinates never go to logs, crash reports or the dashboard.**
 8. **A Wall post can carry a place** (T-154). It is added by hand
    to one post, separate from sharing, and rounded to about 100 m. It lives as long as the post, so it
