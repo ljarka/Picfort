@@ -1,6 +1,6 @@
-# T-154 — A place on a Family Wall post
+# T-154 — A place on a Family Wall post, and notes on the map
 
-**Status:** ready (mockup approved by the owner, 2026-12-22)
+**Status:** in-progress (notes on the map added by the owner, 2026-12-22)
 **Component:** server (`wall.py`, `routes/wall.py`) and Android (`:feature:wall`, `:feature:map`, `:core:model`)
 **Depends on:** T-150 (order only), T-151 (location permission), T-152 (map)  
 **Decisions:** [ADR 0027](../decisions/0027-family-map.md) §8  
@@ -9,7 +9,24 @@
 ## Goal
 
 When writing a post, a person can add where they are. The post shows the place; tapping it opens the
-family map there.
+family map there. The same posts are notes on the map (owner decision, 2026-12-22): they can be added from
+the map too, always at the place where the person is now, and show both on the Wall and on the map.
+
+## Notes on the map
+
+- **One thing, not two:** a note is a Wall post with a place. Comments, reactions, notifications and
+  deleting work as for any post.
+- **Add:** an "Add note" button on the map opens the Wall's `ComposeSheet` (text, photo) with the place
+  already attached. No fresh position: it says so, and nothing is posted without a place.
+- **Only here:** the place is always the phone's current position. There is no way to pick or move it.
+  The app enforces this; the server can't check it.
+- **Pins:** the post's photo, or a note icon, clearly different from people's pins and below them. Notes
+  close together form a cluster with a count.
+- **Tap a note:** a card with text, author, date and place, and "Open on the Wall" (the post's comments).
+- **"Notes" switch** on the map, on by default, remembered on the phone.
+- **Server:** `GET /wall/places` returns all posts with a place, without paging.
+- **Isolation:** `:feature:map` reads notes and opens the compose sheet through a contract in
+  `:core:model`, implemented by `:feature:wall` and bound with Hilt.
 
 ## Design
 
@@ -19,7 +36,8 @@ family map there.
 - **Permission:** location while using the app is enough; ask on the first tap.
 - **Place name:** Immich `GET /api/map/reverse-geocode?lat&lon` with the person's token (city, state,
   country), so no outside service. No name: the chip says "Location added".
-- **Precision:** the post keeps coordinates rounded to 3 decimals (about 100 m), not the exact fix.
+- **Precision:** exact when the note is added from the map, where the spot is the point; rounded to
+  3 decimals (about 100 m) when a place is added to a post on the Wall.
 - **Server:** `POST /wall` takes optional `lat`, `lon`, `place` (at most 100 characters; `lat` and `lon`
   only together). `posts` gets three nullable columns: next schema version with a migration (ADR 0016).
   Older apps ignore the new fields.

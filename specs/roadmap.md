@@ -38,7 +38,7 @@ See where everyone is, from the Family Wall ([ADR 0027](../docs/decisions/0027-f
 | **T-151** Sending from the phone | Send the position in the shared 15-minute job. | A closed app still sends; Settings has a switch. |
 | **T-152** Map screen | Photo pins on a map, opened from the Wall's toolbar. | Tapping a person shows where they are and how old that is. |
 | **T-153** Photos on the map | A switch that shows the best Immich photos by place. | Clusters open into the full-screen viewer. |
-| **T-154** Place on a Wall post | Add where you are to one post. | The post shows the place; tapping it opens the map. |
+| **T-154** Place on a Wall post, notes on the map | Add where you are to a post, from the Wall or the map. | The post shows on the Wall and on the map. |
 
 ## Later, not planned yet
 

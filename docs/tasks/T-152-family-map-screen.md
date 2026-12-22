@@ -1,6 +1,6 @@
 # T-152 — Family map screen
 
-**Status:** in-progress (mockup approved by the owner, 2026-12-22)
+**Status:** done (d9c3a75)
 **Component:** Android (`:feature:map`, navigation in `:app`)
 **Depends on:** T-150, T-151  
 **Decisions:** [ADR 0027](../decisions/0027-family-map.md)  

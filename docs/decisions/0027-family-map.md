@@ -32,7 +32,9 @@ closed because of the MapLibre SDK's size and external map tiles.
    shown (owner decision, 2026-12-22). Picfort stores no photo coordinates.
 7. **Coordinates never go to logs, crash reports or the dashboard.**
 8. **A Wall post can carry a place** (T-154). It is added by hand
-   to one post, separate from sharing, and rounded to about 100 m. It lives as long as the post, so it
+   to one post, separate from sharing, always where the person is now. Added on the Wall it is rounded to
+   about 100 m; added from the map as a note it is exact (owner decision, 2026-12-22). These posts show
+   on the Wall and on the map. It lives as long as the post, so it
    is the one place where a position is kept longer than §1 allows.
 
 ## Rejected
