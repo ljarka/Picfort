@@ -39,6 +39,8 @@ dependencies {
     implementation(libs.kotlin.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.coil)
+    implementation(libs.maplibre.android)
+    implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit)

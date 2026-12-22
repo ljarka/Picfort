@@ -27,6 +27,8 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 
 - `LocationSharing` (`:feature:map`, T-151): `MainActivity` runs `shareWhileOpen()` while started; `SettingsViewModel.logout()`
   calls `onSignOut()` before the token is cleared. Settings embeds `LocationSharingSettings` (with a Picfort server).
+- `Screen.FamilyMap` (T-152): opened by `FamilyMapTopBarAction` in the Wall's `topBarActions`. Release APKs carry only
+  ARM native libraries (`abiFilters`): MapLibre is about 11 MB per processor type.
 - `:app` is the only module that depends on all `:feature:*` modules.
 - **NEVER** put feature-specific domain logic, database DAOs, or feature UI in `:app`.
 - Cross-feature dependencies must be wired in `AppModule.kt` via interfaces in `:core:model`.

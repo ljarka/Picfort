@@ -39,6 +39,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            // Phones only: MapLibre adds about 11 MB for each processor type (T-152). x86 is for emulators.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

@@ -34,6 +34,8 @@ import com.github.ljarka.picfort.ui.frame.FrameSettingsDialog
 import com.github.ljarka.picfort.ui.frame.PicfortServerSetupScreen
 import com.github.ljarka.picfort.ui.image.ImageDetailsScreen
 import com.github.ljarka.picfort.ui.init.InitScreen
+import com.github.ljarka.picfort.ui.map.FamilyMapScreen
+import com.github.ljarka.picfort.ui.map.FamilyMapTopBarAction
 import com.github.ljarka.picfort.ui.school.SchoolScreen
 import com.github.ljarka.picfort.ui.schooljournal.JournalTab
 import com.github.ljarka.picfort.ui.schooljournal.SchoolJournalMessageScreen
@@ -117,6 +119,7 @@ internal fun PicfortNavHost(
                         onOpenFrame = { navController.navigate(Screen.Frame) },
                         onOpenMemories = { navController.navigate(Screen.Memories) },
                         topBarActions = {
+                            FamilyMapTopBarAction { navController.navigate(Screen.FamilyMap) }
                             SchoolJournalTopBarAction {
                                 navController.navigate(Screen.SchoolJournal())
                             }
@@ -355,6 +358,12 @@ internal fun PicfortNavHost(
                         navController.popBackStack()
                     }
                 },
+            )
+        }
+        composable<Screen.FamilyMap> {
+            FamilyMapScreen(
+                onBack = { navController.popBackStack() },
+                onSetUpServer = { navController.navigate(Screen.Servers) },
             )
         }
         composable<Screen.SchoolJournal> { entry ->

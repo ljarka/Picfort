@@ -40,5 +40,8 @@ internal object MapModule {
     fun locationChecker(reporter: LocationReporter): NotificationChecker = reporter
 
     @Provides
+    fun familyPositions(api: LocationsApi): FamilyPositionsBackend = api
+
+    @Provides
     fun locationSharing(reporter: LocationReporter): LocationSharing = reporter
 }

@@ -1,6 +1,6 @@
 # T-152 — Family map screen
 
-**Status:** ready (mockup approved by the owner, 2026-12-22)
+**Status:** in-progress (mockup approved by the owner, 2026-12-22)
 **Component:** Android (`:feature:map`, navigation in `:app`)
 **Depends on:** T-150, T-151  
 **Decisions:** [ADR 0027](../decisions/0027-family-map.md)  
@@ -38,7 +38,7 @@ A map icon in the Family Wall's **top toolbar** (owner decision). `:app` adds it
 
 ## Map
 
-- MapLibre Android SDK (check the current version; Toad uses 11.8.0), only in `:feature:map`.
+- MapLibre Android SDK 13.8.1, the `android-sdk-opengl` artifact (the plain one needs Vulkan), only in `:feature:map`.
 - Start from Toad's `ForestMapView.kt` (lifecycle handling). It never calls `onDestroy` when the
   composable just leaves the screen: fix that here.
 - Styles: `https://tiles.openfreemap.org/styles/positron` in light theme, `…/dark` in dark theme.
@@ -49,9 +49,11 @@ A map icon in the Family Wall's **top toolbar** (owner decision). `:app` adds it
 ## Done when
 
 - [x] Mockup approved by the owner (2026-12-22).
-- [ ] Unit tests: joining members with positions, age and "old" rule, selection.
-- [ ] Paparazzi: all pins, one selected, old position, nobody shares, offline, banner; light and dark.
-- [ ] Maestro on the test server: Wall → map icon → select a member → age shown.
-- [ ] APK size before and after is written here.
-- [ ] `feature/map/AGENTS.md` and `app/AGENTS.md` updated; the Definition of Done in the root
+- [x] Unit tests: joining members with positions, age and "old" rule, selection.
+- [x] Paparazzi: all pins, one selected, old position, nobody shares, offline, banner; light and dark.
+- [x] Maestro on the test server: Wall → map icon → select a member → age shown.
+- [x] APK size before and after is written here.
+  Release: 6.9 MB before; 49.3 MB with MapLibre for four processor types; **26.4 MB** with ARM only
+  (`abiFilters`, release and benchmark builds).
+- [x] `feature/map/AGENTS.md` and `app/AGENTS.md` updated; the Definition of Done in the root
   `AGENTS.md` is met.

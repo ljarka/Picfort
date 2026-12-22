@@ -23,7 +23,8 @@
 // INVITE=1 to create a family invite (T-148) on the test server with the fake school-server
 // (10.0.2.2:5101, key test-key); output.inviteLink is the picfort://join link the QR code holds.
 // LOCATION=clear to delete the test account's position (T-151); LOCATION=<lat>,<lon> to wait until the
-// server has that position; LOCATION=gone to wait until it has none.
+// server has that position; LOCATION=gone to wait until it has none. output.myName is the account's name
+// in the app (T-152).
 // Credentials come from MAESTRO_* (scripts/maestro-smoke.sh); nothing is logged.
 
 function check(res, what) {
@@ -264,6 +265,9 @@ if (typeof INVITE !== "undefined" && INVITE === "1") {
 }
 
 if (typeof LOCATION !== "undefined" && LOCATION) {
+  const me = check(http.get(server + "/family", { headers: headers }), "GET /family").profiles
+    .find(function (p) { return p.user_id === login.userId })
+  output.myName = (me && me.display_name) || login.name
   const mine = function () {
     return check(http.get(server + "/locations", { headers: headers }), "GET /locations").locations
       .find(function (l) { return l.user_id === login.userId })

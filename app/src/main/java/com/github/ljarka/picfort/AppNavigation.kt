@@ -90,6 +90,10 @@ sealed interface Screen {
     @Serializable
     data class EventForm(val eventId: Long = 0L) : Screen
 
+    /** Where everyone is (T-152), opened from the Wall's top bar. */
+    @Serializable
+    object FamilyMap : Screen
+
     @Serializable
     object School : Screen
 

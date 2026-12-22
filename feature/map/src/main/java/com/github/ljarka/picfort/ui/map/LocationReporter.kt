@@ -50,6 +50,8 @@ class LocationReporter internal constructor(
 
     val isSharing: Boolean get() = store.isSharing(account().userId)
 
+    internal val access: LocationAccess get() = phone.access()
+
     override fun isEnabled(): Boolean = canCall() &&
         (store.isDeletePending(account().userId) || (isSharing && phone.access() == LocationAccess.Always))
 

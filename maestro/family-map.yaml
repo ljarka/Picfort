@@ -1,0 +1,45 @@
+# Family map (T-152): Wall → map icon → my position is sent and shown; tapping me shows its age and
+# accuracy, tapping again shows everyone; Back returns to the Wall.
+# Test server only: changes the test account's position. English system language.
+appId: com.github.ljarka.picfort
+name: Family map
+---
+- runScript:
+    file: scripts/test-data.js
+    env:
+      LOCATION: clear
+- setLocation:
+    latitude: 52.23
+    longitude: 21.01
+- launchApp:
+    stopApp: true
+    permissions:
+      android.permission.POST_NOTIFICATIONS: allow
+      android.permission.READ_MEDIA_IMAGES: allow
+      android.permission.READ_MEDIA_VIDEO: allow
+      android.permission.ACCESS_MEDIA_LOCATION: allow
+      android.permission.ACCESS_LOCAL_NETWORK: allow
+      android.permission.ACCESS_FINE_LOCATION: allow
+      android.permission.ACCESS_COARSE_LOCATION: allow
+- runFlow:
+    when:
+      visible: "Welcome to Picfort"
+    file: subflows/login.yaml
+- tapOn: "Wall"
+- tapOn: "Family map"
+- assertVisible: "Find things"
+- assertVisible: "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+- runScript:
+    file: scripts/test-data.js
+    env:
+      LOCATION: "52.23,21.01"
+- assertNotVisible: "Your family can’t see where you are."
+- tapOn: ${output.myName}
+- extendedWaitUntil:
+    visible: "Now|[0-9]+ min ago"
+    timeout: 15000
+- assertVisible: "Accurate to about .*"
+- tapOn: "Show everyone"
+- assertNotVisible: "Accurate to about .*"
+- back
+- assertVisible: "Family Wall"
