@@ -29,6 +29,7 @@ from video_ai import (
     immich_description,
     keyframe_positions,
     local_url_problem,
+    owner_library,
     parse_duration,
     parse_silences,
     plan_pieces,
@@ -514,6 +515,45 @@ class WorkerTest(unittest.TestCase):
                           resolve=no_dns, media_available=lambda: True)
         self.assertEqual(1, w.run_batch())
         self.assertEqual(["m1"], immich.downloaded)
+
+    def test_partner_video_seen_by_the_server_key_is_written_with_the_owners_key(self):
+        # The server key may read a partner's video but Immich answers 400 to its update.
+        refused = requests.HTTPError("400 Client Error: Bad Request")
+        server_immich = FakeVideoImmich({1: [video("t1", TATA)]}, update_error=refused)
+        tata_immich = FakeVideoImmich()
+        server = SimpleNamespace(key="server", immich=server_immich, user_id=None, name="server")
+        tata = SimpleNamespace(key=TATA, immich=tata_immich, user_id=TATA, name="Tata")
+        config = VideoAiConfig(transcribe_model="gemma4:e4b", transcribe_url="http://localhost:11434")
+        w = VideoAiWorker(config, self.store, lambda: [server, tata], FakeTranscriber(), media=self.media,
+                          resolve=no_dns, media_available=lambda: True)
+        self.assertEqual(1, w.run_batch())
+        self.assertEqual({"t1": SPEECH}, tata_immich.written)
+        self.assertEqual({}, server_immich.written)
+        self.assertEqual(1, self.store.dashboard_stats()["written_to_immich"])
+
+    def test_corrupted_partner_video_is_tagged_with_the_owners_key(self):
+        def library(key, user_id, immich):
+            tagged = []
+            tagger = SimpleNamespace(apply=lambda asset_id, tags: tagged.append((asset_id, tags)))
+            return SimpleNamespace(key=key, immich=immich, user_id=user_id, name=key, tagger=tagger, tagged=tagged)
+
+        server = library("server", None, FakeVideoImmich({1: [video("broken1", TATA)]}))
+        tata = library("tata", TATA, FakeVideoImmich())
+        config = VideoAiConfig(transcribe_model="gemma4:e4b", transcribe_url="http://localhost:11434")
+        w = VideoAiWorker(config, self.store, lambda: [server, tata], FakeTranscriber(), media=self.media,
+                          resolve=no_dns, media_available=lambda: True)
+        for _ in range(2 * MAX_ATTEMPTS):  # the libraries take turns
+            w.run_batch()
+        self.assertEqual([("broken1", ["ai/cleanup/low-quality"])], tata.tagged)
+        self.assertEqual([], server.tagged)
+
+    def test_own_video_without_a_member_key_stays_with_the_library_that_found_it(self):
+        immich = FakeVideoImmich({1: [video("m1", MAMA)]})
+        server = SimpleNamespace(key="server", immich=immich, user_id=None, name="server")
+        tata = SimpleNamespace(key=TATA, immich=FakeVideoImmich(), user_id=TATA, name="Tata")
+        self.assertIs(server, owner_library(server, MAMA, [server, tata]))
+        self.assertIs(tata, owner_library(server, TATA, [server, tata]))
+        self.assertIs(server, owner_library(server, TATA, None))
 
 
 class FakeResponse:

@@ -844,6 +844,17 @@ class VideoDescriber:
         }
 
 
+def owner_library(lib, owner_id: str, libs) -> object:
+    """The library whose key may change this video. The server key also sees partners' videos,
+    but Immich lets only the owner's key update them (description, tags): such a video is
+    written, tagged and face-matched with its owner's own member key when they gave one."""
+    if owner_id and getattr(lib, "user_id", None) != owner_id:
+        for other in libs or ():
+            if getattr(other, "user_id", None) == owner_id:
+                return other
+    return lib
+
+
 class VideoAiWorker:
     """Periodically transcribes (and describes) unanalyzed Immich videos into VideoAiStore.
 
@@ -942,16 +953,17 @@ class VideoAiWorker:
                     if self._stop.is_set():
                         break
                     try:
-                        self.process(lib, item)
+                        self.process(lib, item, libs)
                     except (requests.ConnectionError, requests.Timeout, TranscriberUnavailable):
                         raise  # a service is down, overloaded or set up wrong: not this video's fault
                     except MediaError as e:
                         attempts = self.store.record_failure(
                             item["id"], item.get("ownerId") or lib.user_id or "", str(e), corrupted=True
                         )
-                        if attempts >= MAX_ATTEMPTS and getattr(lib, "tagger", None) is not None:
+                        tagger = getattr(owner_library(lib, item.get("ownerId") or "", libs), "tagger", None)
+                        if attempts >= MAX_ATTEMPTS and tagger is not None:
                             try:
-                                lib.tagger.apply(item["id"], ["ai/cleanup/low-quality"])
+                                tagger.apply(item["id"], ["ai/cleanup/low-quality"])
                             except Exception as tag_err:
                                 log.info("Video AI: could not tag corrupted video %s: %s", item["id"], tag_err)
                         log.warning("Video AI analysis of %s failed (attempt %s/%s): %s",
@@ -975,10 +987,11 @@ class VideoAiWorker:
                 self._set(running=False)
         return saved
 
-    def process(self, lib, item: dict):
+    def process(self, lib, item: dict, libs=None):
         """Download, transcribe and save one video's captions; the AI description goes to Immich only."""
         asset_id = item["id"]
         owner_id = item.get("ownerId") or lib.user_id or ""
+        writer = owner_library(lib, owner_id, libs)
         max_duration = self.config.max_duration_seconds
         duration = parse_duration(item.get("duration"))
         if duration and duration > max_duration:
@@ -1027,9 +1040,9 @@ class VideoAiWorker:
                         interest = _clamp_score(answer.get("interest"))
                         is_best = is_best_video(quality, interest, answer.get("is_best") is True, duration)
                         model_llm = self.describer.model
-        people = self._match_faces(lib, asset_id, frames, has_face)
+        people = self._match_faces(writer, asset_id, frames, has_face)
         if model_llm:
-            self._tag_best(lib, asset_id, is_best)
+            self._tag_best(writer, asset_id, is_best)
         self.store.save(
             asset_id, owner_id, status, language=language, transcript=text,
             segments=segments,
@@ -1038,7 +1051,7 @@ class VideoAiWorker:
             quality=quality, interest=interest, is_best=is_best,
         )
         if self.config.write_immich_description:
-            self._write_description(lib, asset_id, immich_description(summary, description, text))
+            self._write_description(writer, asset_id, immich_description(summary, description, text))
 
     def _tag_best(self, lib, asset_id: str, is_best: bool):
         """Applies or removes `ai/best/video` in Immich (T-125). Errors never fail the video's insight."""

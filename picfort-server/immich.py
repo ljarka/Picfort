@@ -229,10 +229,13 @@ class ImmichClient:
 
     def people(self, size: int = 1000) -> list[dict]:
         """The key owner's named/unnamed people, for face reference embeddings (T-131)."""
-        r = self.session.get(f"{self.base_url}/api/people", params={"size": size, "withHidden": False},
+        # Immich validates booleans as the strings "true"/"false"; requests would send "False".
+        r = self.session.get(f"{self.base_url}/api/people", params={"size": size, "withHidden": "false"},
                              headers=self.headers, timeout=self.timeout)
         r.raise_for_status()
-        return [{"id": p["id"], "name": p.get("name") or ""} for p in r.json()]
+        body = r.json()
+        people = body.get("people", []) if isinstance(body, dict) else body
+        return [{"id": p["id"], "name": p.get("name") or ""} for p in people]
 
     def person_thumbnail(self, person_id: str) -> bytes:
         """A person's face thumbnail JPEG, the reference for face matching (T-131)."""

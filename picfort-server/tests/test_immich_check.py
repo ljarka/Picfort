@@ -83,5 +83,30 @@ class StatusImmichTest(unittest.TestCase):
         self.assertEqual("ok", self.client.get("/status").get_json()["immich"])
 
 
+class PeopleTest(unittest.TestCase):
+    """Immich validates booleans as "true"/"false" and wraps the list in {"people": [...]}."""
+
+    def test_sends_lowercase_false_and_reads_the_people_list(self):
+        from immich import ImmichClient
+
+        class Resp:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"people": [{"id": "p1", "name": "Ola"}, {"id": "p2", "name": None}], "total": 2}
+
+        class Session:
+            def get(self, url, params=None, **kw):
+                self.url, self.params = url, params
+                return Resp()
+
+        client = ImmichClient("http://immich:2283", "key")
+        client.session = Session()
+        self.assertEqual([{"id": "p1", "name": "Ola"}, {"id": "p2", "name": ""}], client.people())
+        self.assertEqual("false", client.session.params["withHidden"])
+        self.assertTrue(client.session.url.endswith("/api/people"))
+
+
 if __name__ == "__main__":
     unittest.main()
