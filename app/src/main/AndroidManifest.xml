@@ -9,6 +9,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Direct dialog to exempt Picfort from battery optimization so background notifications aren't deferred. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- "Share my location" on the family map (T-151, ADR 0027): the last position goes to the family's own server. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Phones without GPS can still run Picfort. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <!-- Original files with their GPS: backup's checksums must match Immich's (T-067). -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />

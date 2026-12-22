@@ -22,6 +22,8 @@
 // server's photo AI would (T-094, T-097, T-101); output.bestMonth is that month ("July, 2025").
 // INVITE=1 to create a family invite (T-148) on the test server with the fake school-server
 // (10.0.2.2:5101, key test-key); output.inviteLink is the picfort://join link the QR code holds.
+// LOCATION=clear to delete the test account's position (T-151); LOCATION=<lat>,<lon> to wait until the
+// server has that position; LOCATION=gone to wait until it has none.
 // Credentials come from MAESTRO_* (scripts/maestro-smoke.sh); nothing is logged.
 
 function check(res, what) {
@@ -259,4 +261,24 @@ if (typeof INVITE !== "undefined" && INVITE === "1") {
   }), "POST /invites")
   output.inviteLink = "picfort://join?server=" + encodeURIComponent(MAESTRO_PICFORT_SERVER) +
     "&code=" + encodeURIComponent(invite.code)
+}
+
+if (typeof LOCATION !== "undefined" && LOCATION) {
+  const mine = function () {
+    return check(http.get(server + "/locations", { headers: headers }), "GET /locations").locations
+      .find(function (l) { return l.user_id === login.userId })
+  }
+  if (LOCATION === "clear") {
+    check(http.request(server + "/locations/me", { method: "DELETE", headers: headers }), "DELETE /locations/me")
+  } else {
+    const want = LOCATION === "gone" ? null : LOCATION.split(",").map(Number)
+    const near = function (l) { return Math.abs(l.lat - want[0]) < 0.01 && Math.abs(l.lon - want[1]) < 0.01 }
+    const reached = function () { const l = mine(); return want ? !!l && near(l) : !l }
+    const end = Date.now() + 45000
+    while (!reached()) {
+      if (Date.now() > end) throw new Error("The server's position never became: " + LOCATION)
+      const pause = Date.now() + 1000
+      while (Date.now() < pause) { /* no sleep in Maestro scripts */ }
+    }
+  }
 }

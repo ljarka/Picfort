@@ -42,6 +42,7 @@ class AuthScopeTest {
         assertEquals(
             setOf(
                 "invites", "wall", "lists", "receipts", "spending", "wishlist", "events", "school", "family", "crashes",
+                "locations",
             ),
             PICFORT_FAMILY_PATHS.toSet(),
         )

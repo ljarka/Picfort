@@ -69,6 +69,7 @@ import com.github.ljarka.picfort.backup.BackupQueueState
 import com.github.ljarka.picfort.backup.BackupStatus
 import com.github.ljarka.picfort.local.RequestMediaPermission
 import com.github.ljarka.picfort.ui.events.reminders.EventReminderSettings
+import com.github.ljarka.picfort.ui.map.LocationSharingSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,6 +152,11 @@ fun SettingsScreen(
         } else {
             null
         },
+        location = if (picfortServer.isNotEmpty()) {
+            { LocationSharingSettings() }
+        } else {
+            null
+        },
     )
 }
 
@@ -187,6 +193,8 @@ fun SettingsContent(
     onFoldersClick: () -> Unit = {},
     /** The "Event reminders" section from `:feature:events` (T-039); null hides it (no Picfort server). */
     eventReminders: (@Composable () -> Unit)? = null,
+    /** The "Location" section from `:feature:map` (T-151); null hides it (no Picfort server). */
+    location: (@Composable () -> Unit)? = null,
     /** Fixed "now" for screenshot tests. */
     now: Long = System.currentTimeMillis(),
     relativeTimeSpan: (lastRunAt: Long, now: Long) -> CharSequence =
@@ -370,6 +378,12 @@ fun SettingsContent(
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 SectionTitle("Event reminders")
                 eventReminders()
+            }
+
+            if (location != null) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                SectionTitle("Location")
+                location()
             }
 
             if (wallpaperColors != null) {

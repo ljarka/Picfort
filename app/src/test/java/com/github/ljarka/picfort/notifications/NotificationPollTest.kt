@@ -22,6 +22,20 @@ class NotificationPollTest {
     }
 
     @Test
+    fun `slow work runs after the notifications`() = runTest {
+        val ran = mutableListOf<String>()
+        val checkers = listOf(
+            fakeChecker("location", enabled = true, runsLast = true) { ran += "location" },
+            fakeChecker("wall", enabled = true) { ran += "wall" },
+            fakeChecker("school-journal", enabled = true) { ran += "school-journal" },
+        )
+
+        runNotificationCheckers(checkers)
+
+        assertEquals(listOf("wall", "school-journal", "location"), ran)
+    }
+
+    @Test
     fun `one failing checker does not stop the others`() = runTest {
         val ran = mutableListOf<String>()
         val errors = mutableListOf<String>()
@@ -47,9 +61,11 @@ class NotificationPollTest {
         }
     }
 
-    private fun fakeChecker(id: String, enabled: Boolean, block: suspend () -> Unit) = object : NotificationChecker {
-        override val id: String = id
-        override fun isEnabled(): Boolean = enabled
-        override suspend fun check() = block()
-    }
+    private fun fakeChecker(id: String, enabled: Boolean, runsLast: Boolean = false, block: suspend () -> Unit) =
+        object : NotificationChecker {
+            override val id: String = id
+            override val runsLast: Boolean = runsLast
+            override fun isEnabled(): Boolean = enabled
+            override suspend fun check() = block()
+        }
 }

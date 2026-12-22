@@ -9,9 +9,9 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 | `MainActivity.kt`, `PicfortNavHost.kt` | Android activity, tab bar coordination, shared element transitions, root `NavHost` (`PicfortNavHost.kt`, T-110) |
 | `AppNavigation.kt` | Navigation contracts and tab graph mapping (`Screen`, `TabGraph`, `Tab.graph`, `Tab.root`) |
 | `PicfortApplication.kt` | Application class, Hilt AndroidApp entry, Coil image loader init (incl. GIF decoders, T-147), installs `CrashRecorder` first, starts crash upload / backup / reminders / shared notification poll schedulers |
-| `notifications/*` | `NotificationPollWorker` + `NotificationPollScheduler` (`NotificationPollTrigger`): single 15-min WorkManager job running all `@IntoSet` `NotificationChecker`s in one JobScheduler session; cancels legacy per-feature jobs |
+| `notifications/*` | `NotificationPollWorker` + `NotificationPollScheduler` (`NotificationPollTrigger`): single 15-min WorkManager job running all `@IntoSet` `NotificationChecker`s in one JobScheduler session; `runsLast` ones after the rest; cancels legacy per-feature jobs |
 | `crash/*` | `CrashRecorder` (uncaught exceptions + Android 11+ `ApplicationExitInfo` ANR/native, no messages), `CrashUploader`, `CrashUploadWorker` / `CrashUploadScheduler` (`POST /crashes`, T-116, ADR 0021) |
-| `network/*` | OkHttp/Retrofit (`@Singleton` `Json`, explicit 15s/30s timeouts, T-110); `AuthInterceptor` (token for Immich and its home address), `PicfortAuthInterceptor` (token for `PICFORT_FAMILY_PATHS` = the server's `AUTH_PREFIXES`), `DebugLoggingInterceptor` (no bodies for uploads/downloads), `UploadTimeoutInterceptor` (5 min for `POST /api/assets` on a slow uplink, T-006) |
+| `network/*` | OkHttp/Retrofit (`@Singleton` `Json`, explicit 15s/30s timeouts, T-110); `AuthInterceptor` (token for Immich and its home address), `PicfortAuthInterceptor` (token for `PICFORT_FAMILY_PATHS` = the server's `AUTH_PREFIXES`), `DebugLoggingInterceptor` (no bodies for uploads/downloads and `/locations`), `UploadTimeoutInterceptor` (5 min for `POST /api/assets` on a slow uplink, T-006) |
 | `AppModule.kt` | Top-level Hilt module: binds cross-feature bridges (e.g. `ImmichUsersSync`) |
 | `assistant/*` | `BasePicfortAppFunctionService` & `PicfortAssistantHandler`: Android 16+ Gemini AppFunctions (T-074) |
 | `ui/shell/AppShell.kt` | Floating navigation bar (`TabBar`), `TabRoot`; `Tab.accent` (Wall coral, Shopping mint, Events amber, School sky, Photos periwinkle), applied in `MainActivity` via `AccentTheme` |
@@ -25,6 +25,8 @@ Thin Android application shell, navigation root, and Hilt root assembler.
 
 ## Architecture & Rules
 
+- `LocationSharing` (`:feature:map`, T-151): `MainActivity` runs `shareWhileOpen()` while started; `SettingsViewModel.logout()`
+  calls `onSignOut()` before the token is cleared. Settings embeds `LocationSharingSettings` (with a Picfort server).
 - `:app` is the only module that depends on all `:feature:*` modules.
 - **NEVER** put feature-specific domain logic, database DAOs, or feature UI in `:app`.
 - Cross-feature dependencies must be wired in `AppModule.kt` via interfaces in `:core:model`.

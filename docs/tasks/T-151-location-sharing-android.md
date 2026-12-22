@@ -20,8 +20,9 @@ Each phone sends its position about every 15 minutes, unless its owner turns tha
 - **Position:** `LocationManagerCompat.getCurrentLocation`, fused provider on Android 12+, otherwise
   network, then GPS; 30 s limit in total. If there is no fix, use the last known one when it is
   younger than 15 min, otherwise send nothing. `recorded_at` is the time of the fix, not of sending.
-- **`isEnabled()`:** server set up, signed in, and either sharing on with location permission granted
-  or a delete still waiting (below).
+- **`isEnabled()`:** server set up, signed in, and either sharing on with location allowed
+  all the time, or a delete still waiting (below). With "while using the app" only, `MainActivity` sends
+  instead, about every 15 min while Picfort is on screen (`LocationSharing.shareWhileOpen`).
 
 ### Switch and permissions
 
@@ -47,11 +48,12 @@ No coordinates in logs or crash reports; log only "sent", "no fix", "failed".
 
 ## Done when
 
-- [ ] Unit tests: `runsLast` order, one failing checker doesn't stop the others, time limit, last-known
+- [x] Unit tests: `runsLast` order, one failing checker doesn't stop the others, time limit, last-known
   fallback, `isEnabled` cases, delete waiting while offline.
-- [ ] Paparazzi: the "Location" section in each state.
-- [ ] Emulator, test server only: mock position → row in `GET /locations`; switch off → row gone.
-- [ ] With notifications off and sharing on, the job still runs.
+- [x] Paparazzi: the "Location" section in each state.
+- [x] Emulator, test server only: mock position → row in `GET /locations`; switch off → row gone
+  (`maestro/location-sharing.yaml`).
+- [x] With notifications off and sharing on, the job still runs.
 - [ ] Real phone, Picfort closed: a new position arrives within about 30 min.
-- [ ] `feature/map/AGENTS.md`, `core/model/AGENTS.md`, the module maps and the boundary script's module
+- [x] `feature/map/AGENTS.md`, `core/model/AGENTS.md`, the module maps and the boundary script's module
   list updated; the Definition of Done in the root `AGENTS.md` is met.

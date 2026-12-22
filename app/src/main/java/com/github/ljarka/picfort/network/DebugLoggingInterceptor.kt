@@ -21,8 +21,9 @@ class DebugLoggingInterceptor(private val bodies: Interceptor, private val heade
         (if (logsBody(chain.request())) bodies else headers).intercept(chain)
 }
 
-/** False for uploads, bodies over 64 KB (or of unknown size) and large downloads. */
+/** False for positions, uploads, bodies over 64 KB (or of unknown size) and large downloads. */
 fun logsBody(request: Request): Boolean {
+    if ("locations" in request.url.pathSegments) return false // never log where people are (ADR 0027)
     if (LARGE_RESPONSE.containsMatchIn(request.url.encodedPath)) return false
     val body = request.body ?: return true
     if (body is MultipartBody) return false

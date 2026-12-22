@@ -41,7 +41,7 @@ Tech stack: Kotlin, Jetpack Compose, Room, Hilt, Retrofit, WorkManager, Media3
 
 ```
 :app  (thin shell: MainActivity, root navigation, Hilt assembly)
-  └─► :feature:{wall, shopping, events, family, frame, school, timeline, school-journal}
+  └─► :feature:{wall, shopping, events, family, frame, school, timeline, map, school-journal}
         └─► :core:ui, :core:database, :core:network
               └─► :core:model  (domain models + cross-feature contracts)
 ```

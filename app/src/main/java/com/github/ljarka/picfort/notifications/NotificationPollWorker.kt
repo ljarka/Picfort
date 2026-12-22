@@ -37,7 +37,7 @@ internal suspend fun runNotificationCheckers(
         Log.w(TAG, "Notification check '$id' failed: ${error.message}")
     },
 ) {
-    for (checker in checkers) {
+    for (checker in checkers.sortedBy { it.runsLast }) {
         if (!checker.isEnabled()) continue
         try {
             checker.check()

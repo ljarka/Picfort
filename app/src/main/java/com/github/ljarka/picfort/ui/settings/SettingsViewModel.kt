@@ -12,6 +12,8 @@ import com.github.ljarka.picfort.backup.BackupStatus
 import com.github.ljarka.picfort.backup.LocalMediaScanner
 import com.github.ljarka.picfort.backup.NEEDS_HOME_NETWORK
 import com.github.ljarka.picfort.core.database.BackupDao
+import com.github.ljarka.picfort.core.model.LocationSharing
+import com.github.ljarka.picfort.core.network.AppScope
 import com.github.ljarka.picfort.core.network.FrameSettingsStore
 import com.github.ljarka.picfort.core.network.ServerUrlStore
 import com.github.ljarka.picfort.local.hasMediaAccess
@@ -21,6 +23,7 @@ import com.github.ljarka.picfort.ui.timeline.TimelineRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +78,8 @@ class SettingsViewModel @Inject constructor(
     private val sessionManager: SessionManager,
     private val appearance: AppearanceSettingsStore,
     private val timelineRepository: TimelineRepository,
+    private val locationSharing: LocationSharing,
+    @AppScope private val appScope: CoroutineScope,
     backupQueue: BackupQueue,
 ) : ViewModel() {
 
@@ -213,6 +218,10 @@ class SettingsViewModel @Inject constructor(
 
     fun logout() {
         scheduler.cancelAll()
-        sessionManager.logout()
+        // Not viewModelScope: signing out must finish even when Settings closes meanwhile.
+        appScope.launch {
+            locationSharing.onSignOut() // needs the token, so before it is cleared (T-151)
+            sessionManager.logout()
+        }
     }
 }

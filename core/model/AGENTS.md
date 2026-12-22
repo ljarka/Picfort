@@ -8,7 +8,8 @@ Pure Kotlin/Android domain models shared across all features and core modules.
   `DayPhotosProvider` (`DayPhoto`: photos taken on given days, from `:feature:timeline`, T-055),
   `SchoolAssistantProvider`, `ShoppingAssistantProvider`, `WallAssistantProvider` (`AssistantProviders.kt`, T-074),
   `JoinableServer` + `JoinServerConfig` (a feature's own server in the family invite and Settings → Servers; features bind `@IntoSet`, T-148),
-  `NotificationChecker` + `NotificationPollTrigger` (shared background notification poll; features bind `@IntoSet`).
+  `NotificationChecker` + `NotificationPollTrigger` (shared 15-min background job; features bind `@IntoSet`; `runsLast` = slow work after the notifications),
+  `LocationSharing` (send my position while the app is open, delete it on sign-out; from `:feature:map`, T-151).
 - Shared coroutine helper: `pollEvery` for periodic refresh loops (fixed delay or start-to-start cadence).
 - Zero UI presentation logic, zero network dependencies, zero database dependencies.
 - Models MUST remain immutable (`val` properties, data classes).

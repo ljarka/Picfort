@@ -27,6 +27,12 @@ class DebugLoggingTest {
     }
 
     @Test
+    fun `positions on the family map are never logged`() {
+        assertFalse(logsBody(request("/locations")))
+        assertFalse(logsBody(request("/picfort/locations/me", """{"lat":1.0}""".toRequestBody())))
+    }
+
+    @Test
     fun `uploads, big bodies and big downloads only by headers`() {
         val upload = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("assetData", "v.mp4", ByteArray(10).toRequestBody()).build()

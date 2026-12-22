@@ -65,6 +65,7 @@ MODULES=(
     "feature/wall"
     "feature/frame"
     "feature/timeline"
+    "feature/map"
     "app"
 )
 # Optional modules (ADR 0017): checked only while they exist, so removing one keeps this green.

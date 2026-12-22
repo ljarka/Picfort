@@ -1,0 +1,70 @@
+# Share my location (T-151): Settings → "Location" asks for the permission in two steps, the
+# position reaches the Picfort server, and turning the switch off deletes it there.
+# Test server only: changes the test account's position. English system language.
+appId: com.github.ljarka.picfort
+name: Settings — share my location
+---
+- runScript:
+    file: scripts/test-data.js
+    env:
+      LOCATION: clear
+- setLocation:
+    latitude: 10.5
+    longitude: 20.5
+- launchApp:
+    stopApp: true
+    permissions:
+      android.permission.POST_NOTIFICATIONS: allow
+      android.permission.READ_MEDIA_IMAGES: allow
+      android.permission.READ_MEDIA_VIDEO: allow
+      android.permission.ACCESS_MEDIA_LOCATION: allow
+      android.permission.ACCESS_LOCAL_NETWORK: allow
+      android.permission.ACCESS_BACKGROUND_LOCATION: unset
+      android.permission.ACCESS_FINE_LOCATION: unset
+      android.permission.ACCESS_COARSE_LOCATION: unset
+- runFlow:
+    when:
+      visible: "Welcome to Picfort"
+    file: subflows/login.yaml
+- tapOn: "Photos"
+- tapOn:
+    text: "Allow all"
+    optional: true
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Share my location"
+    centerElement: true
+# On by default, but nothing is shared before the permission
+- assertVisible: "No permission"
+- tapOn: "No permission"
+- tapOn: "While using the app"
+- extendedWaitUntil:
+    visible: "Share when Picfort is closed?"
+    timeout: 10000
+- tapOn: "Not now"
+- assertVisible: "Only while Picfort is open"
+- runScript:
+    file: scripts/test-data.js
+    env:
+      LOCATION: "10.5,20.5"
+
+# Second step: Android's own page
+- tapOn: "Only while Picfort is open"
+- tapOn: "Continue"
+- tapOn: "Allow all the time"
+- back
+- extendedWaitUntil:
+    visible: "Your family sees where you are, updated about every 15 minutes"
+    timeout: 10000
+- assertNotVisible: "Only while Picfort is open"
+
+# Off: gone from the server
+- tapOn: "Share my location"
+- assertVisible: "Off. Your position is removed from the family map"
+- runScript:
+    file: scripts/test-data.js
+    env:
+      LOCATION: gone
+# On again for the next run
+- tapOn: "Share my location"
+- assertVisible: "Your family sees where you are, updated about every 15 minutes"

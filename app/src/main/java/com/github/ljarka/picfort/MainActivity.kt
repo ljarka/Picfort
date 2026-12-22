@@ -21,12 +21,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.github.ljarka.picfort.core.model.LocationSharing
 import com.github.ljarka.picfort.core.network.AccessTokenStore
 import com.github.ljarka.picfort.core.ui.theme.AccentTheme
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
@@ -43,6 +47,7 @@ import com.github.ljarka.picfort.ui.wall.EXTRA_OPEN_WALL_POST_ID
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @AndroidEntryPoint
@@ -53,6 +58,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var appearanceSettings: AppearanceSettingsStore
+
+    @Inject
+    lateinit var locationSharing: LocationSharing
 
     @Inject
     lateinit var pendingJoinLink: PendingJoinLink
@@ -112,6 +120,10 @@ class MainActivity : ComponentActivity() {
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
+        }
+        lifecycleScope.launch {
+            // My position for the family map while Picfort is open (T-151); never asks for the permission.
+            repeatOnLifecycle(Lifecycle.State.STARTED) { locationSharing.shareWhileOpen() }
         }
         setContent {
             val navController = rememberNavController()
