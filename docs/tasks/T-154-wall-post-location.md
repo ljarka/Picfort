@@ -25,8 +25,8 @@ the map too, always at the place where the person is now, and show both on the W
 - **Tap a note:** a card with text, author, date and place, and "Open on the Wall" (the post's comments).
 - **"Notes" switch** on the map, on by default, remembered on the phone.
 - **Server:** `GET /wall/places` returns all posts with a place, without paging.
-- **Isolation:** `:feature:map` reads notes and opens the compose sheet through a contract in
-  `:core:model`, implemented by `:feature:wall` and bound with Hilt.
+- **Isolation:** `:feature:map` reads notes through `MapNotes` in `:core:model`, implemented by
+  `:feature:wall` and bound with Hilt. The compose sheet (`WallNoteSheet`) is a slot filled by `:app`.
 
 ## Design
 
@@ -42,7 +42,7 @@ the map too, always at the place where the person is now, and show both on the W
   only together). `posts` gets three nullable columns: next schema version with a migration (ADR 0016).
   Older apps ignore the new fields.
 - **Post card:** pin icon and place under the text. Tap → `:app` opens the family map centred there
-  with a marker for the post. `:feature:wall` only gets a callback, `onOpenPlace(lat, lon, place)`.
+  with a marker for the post. `:feature:wall` only gets a callback, `onOpenPlace(postId)`: no coordinates in the navigation.
 - **Lifetime:** the place belongs to the post: it doesn't expire after 7 days and goes with the post
   when that is deleted. The author can remove the place alone from the ⋮ menu.
 - **Shared code:** getting a position moves behind a `CurrentLocation` contract in `:core:model`,
@@ -51,9 +51,17 @@ the map too, always at the place where the person is now, and show both on the W
 ## Done when
 
 - [x] Mockup approved by the owner (2026-12-22).
-- [ ] Server tests: post with and without a place, validation, migration keeps old posts, removing a place.
-- [ ] Unit tests: rounding, no name, no fix, permission refused (the post can still be sent).
-- [ ] Paparazzi: compose sheet with a place, post card with a place, light and dark.
-- [ ] Maestro on the test server: add a place, post, tap it → map.
-- [ ] `API.md` and the touched modules' `AGENTS.md` updated; the Definition of Done in the root
+- [x] Server tests: post with and without a place, validation, migration keeps old posts, removing a place.
+- [x] Unit tests: rounding, no name, no fix, permission refused (the post can still be sent).
+- [x] Paparazzi: compose sheet with a place, post card with a place, light and dark.
+- [x] Maestro on the test server: add a place, post, tap it → map.
+- [x] `API.md` and the touched modules' `AGENTS.md` updated; the Definition of Done in the root
   `AGENTS.md` is met.
+
+## Notes from the work
+
+- `GET /wall/<id>` was added: a map note can be older than the 100 posts the Wall loads.
+- "Now" for a place means a last known position under 2 minutes old (the 15-minute job accepts 15).
+- With only approximate location allowed, the chip says how rough the place is ("within about 2 km").
+- The home server has to be updated first. On an older one the map hides notes, and a post from the Wall
+  goes without its place and says so.

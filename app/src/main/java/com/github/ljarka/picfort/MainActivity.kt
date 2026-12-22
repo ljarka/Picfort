@@ -201,6 +201,7 @@ class MainActivity : ComponentActivity() {
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     pendingWallPost = pendingWallPost,
                                     onWallPostOpened = { openWallPostId.value = null },
+                                    onOpenWallPost = { openWallPostId.value = it },
                                     photosScrollToTop = photosScrollToTop,
                                     openSettings = openSettings,
                                 )

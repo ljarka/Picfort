@@ -17,13 +17,20 @@ private val LARGE_RESPONSE = Regex("/(original|thumbnail|video/playback|sync/str
  * mid-backup (T-064).
  */
 class DebugLoggingInterceptor(private val bodies: Interceptor, private val headers: Interceptor) : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response =
-        (if (logsBody(chain.request())) bodies else headers).intercept(chain)
+    override fun intercept(chain: Interceptor.Chain): Response = when {
+        !logsAnything(chain.request()) -> chain.proceed(chain.request())
+        logsBody(chain.request()) -> bodies.intercept(chain)
+        else -> headers.intercept(chain)
+    }
 }
 
-/** False for positions, uploads, bodies over 64 KB (or of unknown size) and large downloads. */
+/** False when the address itself holds a position: Immich's place names (T-154, ADR 0027). */
+fun logsAnything(request: Request): Boolean = "reverse-geocode" !in request.url.pathSegments
+
+/** False for positions (also places on Wall posts), uploads, bodies over 64 KB (or of unknown size) and large downloads. */
 fun logsBody(request: Request): Boolean {
-    if ("locations" in request.url.pathSegments) return false // never log where people are (ADR 0027)
+    // Never log where people are (ADR 0027).
+    if (request.url.pathSegments.any { it == "locations" || it == "wall" }) return false
     if (LARGE_RESPONSE.containsMatchIn(request.url.encodedPath)) return false
     val body = request.body ?: return true
     if (body is MultipartBody) return false

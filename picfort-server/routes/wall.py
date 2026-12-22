@@ -44,11 +44,19 @@ def wall_blueprint(wall: WallStore) -> Blueprint:
         upload = request.files.get("photo")
         photo = upload.read() if upload and upload.filename else None
         try:
-            post = wall.create(g.user.id, g.user.name, request.form.get("text"), photo)
+            form = request.form
+            post = wall.create(
+                g.user.id, g.user.name, form.get("text"), photo, form.get("lat"), form.get("lon"), form.get("place")
+            )
         except WallError as e:
             return error(str(e), e.status)
         log.info("Wall post %s by %s", post["id"], post["author"])
         return jsonify(post), 201
+
+    @bp.route("/wall/<int:post_id>", methods=["GET"])
+    def get_post(post_id):
+        post = wall.get(post_id)
+        return jsonify(post) if post else error("Post not found", 404)
 
     @bp.route("/wall/<int:post_id>", methods=["DELETE"])
     def delete_post(post_id):
@@ -64,6 +72,19 @@ def wall_blueprint(wall: WallStore) -> Blueprint:
         if failure:
             return failure
         return jsonify(wall.toggle_pin(post_id))
+
+    @bp.route("/wall/places", methods=["GET"])
+    def list_places():
+        resp = jsonify(items=wall.places())
+        resp.headers["Cache-Control"] = "private, no-store"
+        return resp
+
+    @bp.route("/wall/<int:post_id>/place", methods=["DELETE"])
+    def remove_place(post_id):
+        _, failure = own_post(post_id)
+        if failure:
+            return failure
+        return jsonify(wall.remove_place(post_id))
 
     @bp.route("/wall/<int:post_id>/reactions", methods=["PUT"])
     def add_reaction(post_id):

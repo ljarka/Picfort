@@ -90,6 +90,8 @@ fun FamilyWallScreen(
     onOpenFrame: (() -> Unit)? = null,
     onOpenMemories: (() -> Unit)? = null,
     onSetUpServer: () -> Unit = onSettingsClick,
+    /** Opens the family map at a post's place (T-154), by the post's id. */
+    onOpenPlace: (Int) -> Unit = {},
     /** Extra top bar icons from `:app`, before Settings; this screen doesn't know what they are. */
     topBarActions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -105,8 +107,16 @@ fun FamilyWallScreen(
             onPostOpened()
         }
     }
+    val composer = hiltViewModel<ComposePlaceViewModel>()
+    val compose by composer.state.collectAsStateWithLifecycle()
     FamilyWallContent(
         state = state,
+        compose = compose,
+        onAddPlace = rememberPlaceRequest(composer, exact = false),
+        onRemoveComposedPlace = composer::removePlace,
+        onComposeClosed = composer::reset,
+        onOpenPlace = { onOpenPlace(it.id) },
+        onRemovePlace = viewModel::removePlace,
         onSettingsClick = onSettingsClick,
         onRefresh = viewModel::refreshNow,
         onSelect = viewModel::select,
@@ -134,6 +144,13 @@ fun FamilyWallScreen(
 @Composable
 fun FamilyWallContent(
     state: FamilyWallUiState,
+    /** The new post's place (T-154). */
+    compose: ComposeState = ComposeState(),
+    onAddPlace: () -> Unit = {},
+    onRemoveComposedPlace: () -> Unit = {},
+    onComposeClosed: () -> Unit = {},
+    onOpenPlace: (WallPost) -> Unit = {},
+    onRemovePlace: (WallPost) -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onRefresh: () -> Unit = {},
     onSelect: (String?) -> Unit = {},
@@ -143,7 +160,7 @@ fun FamilyWallContent(
     onOpenEvents: () -> Unit = {},
     onOpenFrame: (() -> Unit)? = null,
     onOpenMemories: (() -> Unit)? = null,
-    onPost: (String, Uri?) -> Unit = { _, _ -> },
+    onPost: (String, Uri?, PostPlace?) -> Unit = { _, _, _ -> },
     onDelete: (WallPost) -> Unit = {},
     onTogglePin: (WallPost) -> Unit = {},
     onToggleReaction: (WallPost, String) -> Unit = { _, _ -> },
@@ -200,6 +217,7 @@ fun FamilyWallContent(
             onSend = { onAddComment(post, it) },
             onDeleteComment = onDeleteComment,
             onPhotoClick = { openPhotoId = post.id },
+            onOpenPlace = { onOpenPlace(post) },
             onDismiss = onCloseComments,
         )
     }
@@ -229,10 +247,17 @@ fun FamilyWallContent(
     }
     if (composing) {
         ComposeSheet(
-            onDismiss = { composing = false },
+            compose = compose,
+            onAddPlace = onAddPlace,
+            onRemovePlace = onRemoveComposedPlace,
+            onDismiss = {
+                composing = false
+                onComposeClosed()
+            },
             onSend = { text, photo ->
                 composing = false
-                onPost(text, photo)
+                onPost(text, photo, (compose.place as? PlaceState.Found)?.place)
+                onComposeClosed()
             },
         )
     }
@@ -312,6 +337,8 @@ fun FamilyWallContent(
                                 onOpenComments = onOpenComments,
                                 onDelete = { confirmDelete = it },
                                 onTogglePin = onTogglePin,
+                                onOpenPlace = onOpenPlace,
+                                onRemovePlace = onRemovePlace,
                             )
                         }
                     }
@@ -333,6 +360,8 @@ private fun WallFeed(
     onOpenComments: (WallPost) -> Unit,
     onDelete: (WallPost) -> Unit,
     onTogglePin: (WallPost) -> Unit,
+    onOpenPlace: (WallPost) -> Unit,
+    onRemovePlace: (WallPost) -> Unit,
 ) {
     val feed = state.feed
     // One scrolling list of cards (T-146): today panel, the frame's photo, then every post.
@@ -393,6 +422,8 @@ private fun WallFeed(
                 onOpenComments = { onOpenComments(post) },
                 onDelete = { onDelete(post) },
                 onTogglePin = { onTogglePin(post) },
+                onOpenPlace = { onOpenPlace(post) },
+                onRemovePlace = { onRemovePlace(post) },
             )
         }
     }

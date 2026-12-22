@@ -92,7 +92,8 @@ class WallApiTest(unittest.TestCase):
         self.assertEqual(
             {"author_id": MAMA, "author": "Mama", "text": "Pierwsze pomidory!", "photo_url": None,
              "photo_width": None, "photo_height": None, "pinned": False, "created": "2026-11-10T12:01:00Z",
-             "reactions": [], "comment_count": 0, "comments_preview": [], "link": None},
+             "reactions": [], "comment_count": 0, "comments_preview": [], "link": None,
+             "location": None},
             {k: v for k, v in post.items() if k != "id"},
         )
         self.assertEqual([post], self.client.get("/wall").get_json())

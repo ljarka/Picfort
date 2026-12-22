@@ -10,10 +10,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.NightMode
 import com.github.ljarka.picfort.core.model.FamilyMember
+import com.github.ljarka.picfort.core.model.MapNote
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import java.time.Duration
@@ -43,6 +45,16 @@ class FamilyMapScreenshotTest {
         ),
         now = now,
     )
+    private val withNotes = all.copy(
+        notes = listOf(
+            MapNote(
+                1, "mama", "Mama", "Tu są najlepsze lody w mieście, koniecznie pistacjowe!", "photo",
+                now - Duration.ofHours(3), 0.0, 0.0, "Zakopane",
+            ),
+            MapNote(2, "ola", "Ola", "Widziałam sarnę", null, now - Duration.ofDays(40), 0.0, 0.0, null),
+        ),
+    )
+    private val sunset by lazy { createBitmap(90, 60).apply { eraseColor(0xFFE58A4F.toInt()) } }
     private val nobody = all.copy(members = all.members.map { it.copy(position = null) })
 
     /** The real pins on a plain background: Paparazzi can't draw MapLibre. */
@@ -64,6 +76,22 @@ class FamilyMapScreenshotTest {
                                 modifier = Modifier.offset(x = (40 + 80 * i).dp, y = (150 + 60 * (i % 2)).dp),
                             )
                         }
+                        if (state.notes != null && state.showNotes) {
+                            val look = noteLook()
+                            val markers = listOf(
+                                drawNote(look, density),
+                                drawNote(look, density, photo = sunset),
+                                drawNote(look, density, count = "3"),
+                                drawNote(look, density, count = "99+"),
+                            )
+                            markers.forEachIndexed { i, marker ->
+                                Image(
+                                    marker.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.offset(x = (50 + 80 * i).dp, y = 330.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -81,6 +109,21 @@ class FamilyMapScreenshotTest {
 
     @Test
     fun old_position_selected_dark() = snap(all.copy(selectedId = "babcia zosia"), dark = true)
+
+    @Test
+    fun notes() = snap(withNotes)
+
+    @Test
+    fun notes_dark() = snap(withNotes, dark = true)
+
+    @Test
+    fun notes_off() = snap(withNotes.copy(showNotes = false))
+
+    @Test
+    fun note_selected() = snap(withNotes.copy(noteIds = listOf(1)))
+
+    @Test
+    fun note_several_here_dark() = snap(withNotes.copy(noteIds = listOf(2, 1)), dark = true)
 
     @Test
     fun not_sharing_selected() = snap(all.copy(selectedId = "dziadek"))

@@ -14,6 +14,8 @@ import android.graphics.Typeface
 import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 
 /** The pin's tip, in dp from the top of its bitmap: this point sits on the position. */
@@ -58,15 +60,7 @@ internal fun drawPin(look: PinLook, density: Float): Bitmap {
     val face = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { if (look.old) colorFilter = grey }
     val radius = 23f
     if (look.photo != null) {
-        val scale = 2 * radius / minOf(look.photo.width, look.photo.height)
-        face.shader = BitmapShader(look.photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(
-                Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(center - look.photo.width * scale / 2, 31f - look.photo.height * scale / 2)
-                },
-            )
-        }
+        face.shader = look.photo.filling(RectF(center - radius, 31f - radius, center + radius, 31f + radius))
         canvas.drawCircle(center, 31f, radius, face)
     } else {
         face.color = ColorUtils.blendARGB(look.card, look.color, 0.25f)
@@ -89,6 +83,79 @@ internal fun drawPin(look: PinLook, density: Float): Bitmap {
     )
     canvas.drawText(look.age, center, chip.centerY() - (label.ascent() + label.descent()) / 2, label)
     return bitmap
+}
+
+/** The side of a note's marker; its middle is the place. */
+private const val NOTE_SIZE_DP = 52f
+
+/** Colors of the notes' markers. */
+internal data class NoteLook(@ColorInt val card: Int, @ColorInt val accent: Int, @ColorInt val onAccent: Int)
+
+/**
+ * A note's marker: a square card, unlike the members' drops, with the post's [photo] or lines of text.
+ * With a [count], a pile of notes.
+ */
+internal fun drawNote(look: NoteLook, density: Float, photo: Bitmap? = null, count: String? = null): Bitmap {
+    val size = (NOTE_SIZE_DP * density).toInt()
+    val bitmap = createBitmap(size, size)
+    bitmap.density = (density * 160).toInt()
+    val canvas = Canvas(bitmap)
+    canvas.scale(density, density)
+    val card = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = look.card
+        setShadowLayer(3f, 0f, 1.5f, 0x59000000)
+    }
+    if (count != null) canvas.drawRoundRect(RectF(10f, 4f, 48f, 42f), 11f, 11f, card)
+    val body = if (count != null) RectF(4f, 9f, 42f, 47f) else RectF(5f, 5f, 47f, 47f)
+    canvas.drawRoundRect(body, 12f, 12f, card)
+    body.inset(3f, 3f)
+    val inside = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = look.accent }
+    if (photo != null) inside.shader = photo.filling(body)
+    canvas.drawRoundRect(body, 9f, 9f, inside)
+    when {
+        count != null -> {
+            val text = textPaint(look.onAccent, 15f)
+            canvas.drawText(count, body.centerX(), body.centerY() - (text.ascent() + text.descent()) / 2, text)
+        }
+
+        photo == null -> {
+            val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = look.onAccent
+                strokeWidth = 2.5f
+                strokeCap = Paint.Cap.ROUND
+            }
+            listOf(17f, 17f, 10f).forEachIndexed { i, width ->
+                val y = body.centerY() + (i - 1) * 6.5f
+                canvas.drawLine(body.centerX() - 8.5f, y, body.centerX() - 8.5f + width, y, line)
+            }
+        }
+    }
+    return bitmap
+}
+
+/** The picture cropped to fill [area]. */
+private fun Bitmap.filling(area: RectF): Shader {
+    val scale = max(area.width() / width, area.height() / height)
+    return BitmapShader(this, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        setLocalMatrix(
+            Matrix().apply {
+                setScale(scale, scale)
+                postTranslate(area.centerX() - width * scale / 2, area.centerY() - height * scale / 2)
+            },
+        )
+    }
+}
+
+/**
+ * Whether a tap [dx], [dy] dp from a member's position is on their drop or its label, and not on the
+ * empty corners of the picture, where a note may show.
+ */
+internal fun hitsPin(dx: Float, dy: Float): Boolean {
+    val y = dy + PIN_TIP_DP
+    val head = hypot(dx, y - 31f) <= 31f
+    val tail = y in 31f..PIN_TIP_DP && abs(dx) <= 30f * (PIN_TIP_DP - y) / 37f
+    val label = abs(dx) <= 26f && dy in 3f..28f
+    return head || tail || label
 }
 
 private fun textPaint(@ColorInt ink: Int, size: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {

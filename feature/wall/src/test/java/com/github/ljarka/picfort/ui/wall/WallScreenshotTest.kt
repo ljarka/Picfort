@@ -1,8 +1,15 @@
 package com.github.ljarka.picfort.ui.wall
 
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import coil3.asImage
@@ -48,6 +55,7 @@ class WallScreenshotTest {
         reactions: List<WallReaction> = emptyList(),
         comments: List<WallComment> = emptyList(),
         commentCount: Int = comments.size,
+        place: PostPlace? = null,
     ) = WallPost(
         id = id,
         authorId = author,
@@ -61,6 +69,7 @@ class WallScreenshotTest {
         reactions = reactions,
         commentCount = commentCount,
         latestComments = comments,
+        place = place,
     )
 
     private fun said(id: Int, author: String, minutesAgo: Long, text: String) = WallComment(
@@ -434,6 +443,77 @@ class WallScreenshotTest {
 
     @Test
     fun wall_post_detail_loading() = detail(dark = false, post = wallPosts[2], loading = true)
+
+    /** Posts with a place (T-154): with a name, with a photo, and one Immich has no name for. */
+    private fun places(dark: Boolean) = snap(dark) {
+        FamilyWallContent(
+            FamilyWallUiState(
+                members = members,
+                posts = listOf(
+                    wallPost(1, "mama", 25, "Wycieczka w Tatry", 1920 to 1280, place = PostPlace(0.0, 0.0, "Zakopane")),
+                    wallPost(2, "tata", 90, "Dobre lody!", place = PostPlace(0.0, 0.0, null)),
+                ),
+                myId = "mama",
+                isLoading = false,
+            ),
+            now = NOW,
+        )
+    }
+
+    @Test
+    fun wall_places() = places(dark = false)
+
+    @Test
+    fun wall_places_dark() = places(dark = true)
+
+    @Test
+    fun wall_post_detail_place() =
+        detail(dark = false, post = wallPosts[1].copy(place = PostPlace(0.0, 0.0, "Zakopane")))
+
+    private fun compose(place: PlaceState, dark: Boolean = false, note: Boolean = false, error: String? = null) =
+        snap(dark) {
+            // The photo picker and the camera register here; nothing is launched.
+            val results = object : ActivityResultRegistryOwner {
+                override val activityResultRegistry = object : ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(
+                        requestCode: Int,
+                        contract: ActivityResultContract<I, O>,
+                        input: I,
+                        options: ActivityOptionsCompat?,
+                    ) = Unit
+                }
+            }
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides results) {
+                Surface { ComposeSheetContent(ComposeState(place = place, error = error), note = note) }
+            }
+        }
+
+    private val found = PlaceState.Found(PostPlace(0.0, 0.0, "Zakopane"))
+
+    @Test
+    fun compose_no_place() = compose(PlaceState.None)
+
+    @Test
+    fun compose_place() = compose(found)
+
+    @Test
+    fun compose_place_dark() = compose(found, dark = true)
+
+    @Test
+    fun compose_finding() = compose(PlaceState.Finding)
+
+    @Test
+    fun compose_not_allowed() = compose(PlaceState.Failed(denied = true))
+
+    @Test
+    fun note_rough_place() = compose(found.copy(accuracyM = 2_000.0), note = true)
+
+    @Test
+    fun note_no_position_dark() = compose(PlaceState.Failed(denied = false), dark = true, note = true)
+
+    @Test
+    fun note_not_sent() =
+        compose(found, note = true, error = "Couldn't post: Can't reach the Picfort server at photos.example.com")
 
     /** Cards on their own (T-146): no comments, one comment, five (the last two and "View all"). */
     @Test

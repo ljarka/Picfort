@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -72,6 +73,7 @@ internal fun WallPostWindow(
     onSend: (String) -> Unit,
     onDeleteComment: (WallComment) -> Unit,
     onPhotoClick: () -> Unit,
+    onOpenPlace: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Dialog(
@@ -100,6 +102,7 @@ internal fun WallPostWindow(
                 onSend = onSend,
                 onDeleteComment = onDeleteComment,
                 onPhotoClick = onPhotoClick,
+                onOpenPlace = onOpenPlace,
                 modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding(),
             )
         }
@@ -117,6 +120,7 @@ internal fun WallPostDetail(
     onDeleteComment: (WallComment) -> Unit,
     onPhotoClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPlace: () -> Unit = {},
 ) {
     var draft by rememberSaveable(post.id) { mutableStateOf("") }
     val author = state.authorOf(post)
@@ -146,6 +150,7 @@ internal fun WallPostDetail(
                             modifier = Modifier.padding(top = 12.dp),
                         )
                     }
+                    post.place?.let { PostPlaceRow(it, onOpenPlace, Modifier.offset(x = (-8).dp).padding(top = 4.dp)) }
                     post.link?.let { WallLinkCard(it, Modifier.padding(top = 12.dp)) }
                     if (post.photoUrl != null) {
                         AsyncImage(

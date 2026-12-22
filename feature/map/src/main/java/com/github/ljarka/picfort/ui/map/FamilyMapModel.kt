@@ -1,9 +1,16 @@
 package com.github.ljarka.picfort.ui.map
 
 import com.github.ljarka.picfort.core.model.FamilyMember
+import com.github.ljarka.picfort.core.model.MapNote
+import com.github.ljarka.picfort.core.ui.avatar.UNKNOWN_MEMBER_COLOR
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private const val METERS_PER_DEGREE = 111_320.0
@@ -17,6 +24,12 @@ private val OLD_AFTER: Duration = Duration.ofHours(1)
 /** A member on the map; [position] is null when they don't share. */
 internal data class MapMember(val member: FamilyMember, val position: Position?)
 
+/** Notes this close together are one place: zooming in would never take them apart. */
+private const val SAME_SPOT_M = 20.0
+
+/** What the camera was last told to show. A new [seq] moves it there again after the user dragged the map. */
+internal data class MapFocus(val memberId: String? = null, val noteId: Int? = null, val seq: Int = 0)
+
 internal data class FamilyMapUi(
     val configured: Boolean = true,
     /** False until the server answered once. */
@@ -28,7 +41,26 @@ internal data class FamilyMapUi(
     /** Why the last refresh failed; the last known positions stay. */
     val error: String? = null,
     val now: Instant = Instant.EPOCH,
+    /** Wall posts with a place (T-154); null while unknown and on a server too old for them. */
+    val notes: List<MapNote>? = null,
+    val notesFailed: Boolean = false,
+    val showNotes: Boolean = true,
+    /** The tapped notes: one, or several at the same place; [noteIndex] is the one on the card. */
+    val noteIds: List<Int> = emptyList(),
+    val noteIndex: Int = 0,
+    val focus: MapFocus = MapFocus(),
 ) {
+    /** The notes at the tapped place that still exist. */
+    val tappedNotes: List<MapNote> get() = noteIds.mapNotNull { id -> notes?.firstOrNull { it.id == id } }
+    val selectedNote: MapNote? get() = tappedNotes.let { it.getOrNull(noteIndex) ?: it.lastOrNull() }
+
+    /** The selected note has its own marker, also when the others are hidden. */
+    val otherNotes: List<MapNote>
+        get() = if (showNotes) notes.orEmpty().filter { it.id != selectedNote?.id } else emptyList()
+
+    fun authorOf(note: MapNote): FamilyMember = members.firstOrNull { it.member.id == note.authorId }?.member
+        ?: FamilyMember(note.authorId, note.authorName, avatarUrl = null, color = UNKNOWN_MEMBER_COLOR)
+
     val selected: MapMember? get() = members.firstOrNull { it.member.id == selectedId }
     val onMap: List<MapMember> get() = members.filter { it.position != null }
     val nobodyShares: Boolean get() = loaded && error == null && onMap.isEmpty()
@@ -64,6 +96,51 @@ internal fun Position.accuracyLine(): String? = accuracyM?.let {
         "Accurate to about ${it.roundToInt().coerceAtLeast(1)} m"
     } else {
         "Accurate to about ${(it / 1000).roundToInt()} km"
+    }
+}
+
+internal fun sameSpot(notes: List<MapNote>): Boolean {
+    val first = notes.firstOrNull() ?: return true
+    return notes.all { metersBetween(first.lat, first.lon, it.lat, it.lon) <= SAME_SPOT_M }
+}
+
+/** Good enough for a few kilometers. */
+private fun metersBetween(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double = hypot(
+    (lat2 - lat1) * METERS_PER_DEGREE,
+    (lon2 - lon1) * METERS_PER_DEGREE * cos(Math.toRadians(lat1)),
+)
+
+/** Where the camera goes for the state's focus; null keeps the map where it is. */
+internal fun FamilyMapUi.camera(): CameraTarget? {
+    val everyone = boundsOf(onMap.map { checkNotNull(it.position) })
+        // Nobody shares: the notes are all there is to see.
+        ?: if (nobodyShares) boundsOf(otherNotes.map { it.position }) else null
+    val note = focus.noteId?.let { id -> notes?.firstOrNull { it.id == id } }
+    val member = members.firstOrNull { it.member.id == focus.memberId }
+    val bounds = when {
+        note != null -> boundsOf(listOf(note.position))
+
+        // Opened at a note that is still loading; if it's gone, everyone is a good start.
+        focus.noteId != null && notes == null && !notesFailed -> null
+
+        // Someone who doesn't share: the map stays where it is.
+        member != null -> member.position?.let { boundsOf(listOf(it)) }
+
+        else -> everyone
+    }
+    return bounds?.let { CameraTarget("${focus.seq}-${note?.id ?: member?.member?.id}", it) }
+}
+
+internal val MapNote.position: Position get() = Position(lat, lon, null, created)
+
+/** "Today, 14:05", "Yesterday, 9:30", "3 Oct 2025". */
+internal fun noteDate(created: Instant, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+    val at = created.atZone(zone)
+    val time = DateTimeFormatter.ofPattern("H:mm", Locale.ENGLISH).format(at)
+    return when (ChronoUnit.DAYS.between(at.toLocalDate(), now.atZone(zone).toLocalDate())) {
+        0L -> "Today, $time"
+        1L -> "Yesterday, $time"
+        else -> DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).format(at)
     }
 }
 

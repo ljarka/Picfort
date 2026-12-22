@@ -86,6 +86,8 @@ internal fun WallPostCard(
     onDelete: () -> Unit,
     onTogglePin: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPlace: () -> Unit = {},
+    onRemovePlace: () -> Unit = {},
 ) {
     val sent = post.id > 0
     Surface(
@@ -103,6 +105,7 @@ internal fun WallPostCard(
                 enabled = sent,
                 onDelete = onDelete,
                 onTogglePin = onTogglePin,
+                onRemovePlace = onRemovePlace,
             )
             if (!post.text.isNullOrBlank()) {
                 Text(
@@ -115,6 +118,9 @@ internal fun WallPostCard(
                         .clickable(enabled = sent, onClick = onOpenComments)
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
+            }
+            post.place?.let {
+                PostPlaceRow(it, onOpenPlace, Modifier.padding(horizontal = 8.dp), enabled = sent)
             }
             post.link?.let { link ->
                 WallLinkCard(link, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp))
@@ -182,6 +188,7 @@ private fun PostHeader(
     enabled: Boolean,
     onDelete: () -> Unit,
     onTogglePin: () -> Unit,
+    onRemovePlace: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -220,9 +227,14 @@ private fun PostHeader(
                 IconButton(onClick = { menu = true }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Post options")
                 }
-                PostMenu(menu, post.pinned, onDismiss = {
-                    menu = false
-                }, onDelete = onDelete, onTogglePin = onTogglePin)
+                PostMenu(
+                    expanded = menu,
+                    pinned = post.pinned,
+                    onDismiss = { menu = false },
+                    onDelete = onDelete,
+                    onTogglePin = onTogglePin,
+                    onRemovePlace = onRemovePlace.takeIf { post.place != null },
+                )
             }
         } else {
             Spacer(Modifier.width(12.dp))
@@ -325,6 +337,35 @@ private fun FooterButton(
     }
 }
 
+/** Where the post was written (T-154); a tap opens the family map there. */
+@Composable
+internal fun PostPlaceRow(
+    place: PostPlace,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .height(FOOTER_HEIGHT)
+            .clip(RoundedCornerShape(50))
+            .clickable(enabled = enabled, onClickLabel = "Show on the map", role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp),
+    ) {
+        val color = MaterialTheme.colorScheme.primary
+        Icon(ImageVector.vectorResource(CoreR.drawable.ic_location), null, Modifier.size(18.dp), tint = color)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            place.label,
+            style = MaterialTheme.typography.labelLarge,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** One comment: avatar, name in bold before the text; [compact] on the card (2 lines). */
 @Composable
 internal fun CommentLine(
@@ -367,6 +408,8 @@ internal fun PostMenu(
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
     onTogglePin: () -> Unit,
+    /** Null for a post without a place. */
+    onRemovePlace: (() -> Unit)?,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(
@@ -377,6 +420,16 @@ internal fun PostMenu(
                 onTogglePin()
             },
         )
+        onRemovePlace?.let {
+            DropdownMenuItem(
+                text = { Text("Remove place") },
+                leadingIcon = { Icon(ImageVector.vectorResource(CoreR.drawable.ic_location), null) },
+                onClick = {
+                    onDismiss()
+                    it()
+                },
+            )
+        }
         DropdownMenuItem(
             text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
             onClick = {

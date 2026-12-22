@@ -50,6 +50,8 @@ data class FamilyWallUiState(
     val openPostId: Int? = null,
     /** True while the open post's comments are being loaded. */
     val commentsLoading: Boolean = false,
+    /** The open post when it is older than the feed reaches (T-154); it leaves [posts] when closed. */
+    val olderPostId: Int? = null,
 ) {
     /** All posts in one feed of cards (T-146): pinned first, then newest. */
     val feed: List<WallPost>
@@ -176,8 +178,13 @@ class FamilyWallViewModel @Inject constructor(
                         fresh
                     }
                 }
-                s.copy(posts = merged + s.posts.filter { it.id < 0 }, isLoading = false, loadError = null)
+                val kept = s.posts.filter { old ->
+                    old.id < 0 || (old.id == s.olderPostId && posts.none { it.id == old.id })
+                }
+                s.copy(posts = merged + kept, isLoading = false, loadError = null)
             }
+            // Asked for before the posts were here (a tapped notification or note).
+            if (open == null) _state.value.openPostId?.let { showOpenPost(it) }
             // Someone else commented (or deleted) while the post is open: show their change too.
             if (reloadComments && open != null) loadComments(open.id)
         } catch (e: CancellationException) {
@@ -219,7 +226,7 @@ class FamilyWallViewModel @Inject constructor(
         _state.update { it.copy(selectedMemberId = if (it.selectedMemberId == memberId) null else memberId) }
     }
 
-    fun post(text: String, photo: Uri?) {
+    fun post(text: String, photo: Uri?, place: PostPlace? = null) {
         val me = _state.value.members.firstOrNull { it.id == repository.myId }
         val temp = WallPost(
             id = nextTempId--,
@@ -231,12 +238,22 @@ class FamilyWallViewModel @Inject constructor(
             photoHeight = null,
             pinned = false,
             created = Instant.now(),
+            place = place,
         )
         _state.update { it.copy(posts = listOf(temp) + it.posts, loadError = null) }
         viewModelScope.launch {
             try {
-                val created = repository.create(text, photo)
-                _state.update { s -> s.copy(posts = s.posts.map { if (it.id == temp.id) created else it }) }
+                val created = repository.create(text, photo, place)
+                _state.update { s ->
+                    s.copy(
+                        posts = s.posts.map { if (it.id == temp.id) created else it },
+                        message = if (place != null && created.place == null) {
+                            "Posted without the place: update your Picfort server"
+                        } else {
+                            s.message
+                        },
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // e.g. unexpected JSON or an unreadable photo, not only server errors
@@ -256,6 +273,25 @@ class FamilyWallViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) { // e.g. unexpected JSON or an unreadable photo, not only server errors
                 _state.update { s -> s.copy(posts = (s.posts + post), message = "Couldn't delete: ${e.message}") }
+            }
+        }
+    }
+
+    /** Takes the place off my post (T-154); the post stays. */
+    fun removePlace(post: WallPost) {
+        _state.update { s -> s.copy(posts = s.posts.updated(post.id) { it.copy(place = null) }) }
+        viewModelScope.launch {
+            try {
+                repository.removePlace(post.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { s ->
+                    s.copy(
+                        posts = s.posts.updated(post.id) { it.copy(place = post.place) },
+                        message = "Couldn't remove the place: ${e.message}",
+                    )
+                }
             }
         }
     }
@@ -345,7 +381,30 @@ class FamilyWallViewModel @Inject constructor(
     fun openComments(postId: Int) {
         if (postId < 0) return
         _state.update { it.copy(openPostId = postId, commentsLoading = true) }
-        viewModelScope.launch { loadComments(postId) }
+        // Before the first refresh there is nothing to show; refresh() goes on from there.
+        if (_state.value.posts.any { it.id > 0 }) viewModelScope.launch { showOpenPost(postId) }
+    }
+
+    /** Fetches the post when the feed doesn't reach that far back, then all its comments. */
+    private suspend fun showOpenPost(postId: Int) {
+        if (_state.value.posts.none { it.id == postId }) {
+            try {
+                val older = repository.post(postId)
+                _state.update { s ->
+                    if (s.openPostId != postId || s.posts.any { it.id == postId }) return@update s
+                    s.copy(posts = s.posts + older, olderPostId = postId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { s ->
+                    if (s.openPostId != postId) return@update s
+                    s.copy(openPostId = null, commentsLoading = false, message = "Couldn't open the post: ${e.message}")
+                }
+                return
+            }
+        }
+        loadComments(postId)
     }
 
     private suspend fun loadComments(postId: Int) {
@@ -367,7 +426,14 @@ class FamilyWallViewModel @Inject constructor(
     }
 
     fun closeComments() {
-        _state.update { it.copy(openPostId = null, commentsLoading = false) }
+        _state.update { s ->
+            s.copy(
+                posts = s.posts.filterNot { it.id == s.olderPostId },
+                openPostId = null,
+                olderPostId = null,
+                commentsLoading = false,
+            )
+        }
     }
 
     /** Shows my comment at once, then the server's copy; takes it back with a message when that fails. */

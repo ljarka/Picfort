@@ -11,6 +11,9 @@ deletes it. `new_comments` feeds the author's phone notifications (comments by o
 
 Links (T-147): the first URL of a new post's text is previewed once by `unfurl` (`wall_links`),
 its image stored next to the photos as `link_image`. GIFs are stored unchanged (memes).
+
+Places (T-154, ADR 0027): a post can say where it was written (`lat`, `lon`, `place`); those posts are
+also the notes on the family map. Coordinates never go to the log or into error messages.
 """
 
 import os
@@ -29,6 +32,7 @@ FIRST_REACTIONS_LIMIT = 50
 MAX_COMMENT_LENGTH = 1000
 COMMENTS_PREVIEW = 1
 NEW_COMMENTS_LIMIT = 50
+MAX_PLACE_LENGTH = 100
 
 REACTIONS_TABLE = """
 CREATE TABLE reactions (
@@ -57,7 +61,7 @@ WallError = StoreError
 
 
 class WallStore(SqliteStore):
-    SCHEMA_VERSION = 4
+    SCHEMA_VERSION = 5
     NAME = "wall"
     SCHEMA = """
     CREATE TABLE posts (
@@ -77,7 +81,10 @@ class WallStore(SqliteStore):
       link_title TEXT,
       link_site  TEXT,
       link_kind  TEXT,
-      link_image TEXT
+      link_image TEXT,
+      lat   REAL,
+      lon   REAL,
+      place TEXT
     );
     """ + REACTIONS_TABLE + ";" + COMMENTS_TABLE + ";" + COMMENTS_INDEX + ";"
     MIGRATIONS = {
@@ -90,6 +97,7 @@ class WallStore(SqliteStore):
         2: [COMMENTS_TABLE, COMMENTS_INDEX],
         3: [f"ALTER TABLE posts ADD COLUMN {c} TEXT" for c in
             ("link_url", "link_title", "link_site", "link_kind", "link_image")],
+        4: [f"ALTER TABLE posts ADD COLUMN {c}" for c in ("lat REAL", "lon REAL", "place TEXT")],
     }
 
     def __init__(self, db_path: str, photo_dir: str, clock=utc_now, unfurl=None):
@@ -111,6 +119,24 @@ class WallStore(SqliteStore):
             reactions = self._reactions(conn, ids)
             comments = self._comment_summaries(conn, ids)
         return [self._json(r, reactions.get(r["id"], []), comments.get(r["id"])) for r in rows]
+
+    def places(self) -> list:
+        """Every post with a place, newest first: the notes on the family map (T-154)."""
+        where = "lat IS NOT NULL AND lon IS NOT NULL"
+        with closing(self.connect()) as conn:
+            rows = conn.execute(f"SELECT * FROM posts WHERE {where} ORDER BY created DESC, id DESC").fetchall()
+        return [
+            {
+                "id": r["id"],
+                "author_id": r["author_id"],
+                "author": r["author"],
+                "text": r["text"],
+                "photo_url": PHOTO_URL_PREFIX + r["photo"] if r["photo"] else None,
+                "created": r["created"],
+                "location": self._location_json(r),
+            }
+            for r in rows
+        ]
 
     def get(self, post_id: int):
         with closing(self.connect()) as conn:
@@ -188,7 +214,7 @@ class WallStore(SqliteStore):
 
     # Writing
 
-    def create(self, author_id: str, author: str, text, photo: bytes = None) -> dict:
+    def create(self, author_id: str, author: str, text, photo: bytes = None, lat=None, lon=None, place=None) -> dict:
         author_id = (author_id or "").strip()
         author = (author or "").strip()
         text = (text or "").strip() or None
@@ -196,6 +222,7 @@ class WallStore(SqliteStore):
             raise WallError("author_id and author are required", 400)
         if text is None and not photo:
             raise WallError("A post needs text or a photo", 400)
+        lat, lon, place = self._location(lat, lon, place)
 
         filename = width = height = None
         if photo:
@@ -213,11 +240,11 @@ class WallStore(SqliteStore):
             with closing(self.connect()) as conn, conn:
                 cur = conn.execute(
                     "INSERT INTO posts (author_id, author, text, photo, photo_width, photo_height, created,"
-                    " link_url, link_title, link_site, link_kind, link_image)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " link_url, link_title, link_site, link_kind, link_image, lat, lon, place)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (author_id, author, text, filename, width, height, self.clock(),
                      link and link["url"], link and link.get("title"), link and link.get("site"),
-                     link and link.get("kind"), link_image),
+                     link and link.get("kind"), link_image, lat, lon, place),
                 )
                 post_id = cur.lastrowid
         except Exception:
@@ -316,7 +343,46 @@ class WallStore(SqliteStore):
                 return None
         return self.get(post_id)
 
+    def remove_place(self, post_id: int):
+        """The post without its place; None when it doesn't exist."""
+        with closing(self.connect()) as conn, conn:
+            cur = conn.execute("UPDATE posts SET lat = NULL, lon = NULL, place = NULL WHERE id = ?", (post_id,))
+            if cur.rowcount == 0:
+                return None
+        return self.get(post_id)
+
     # Helpers
+
+    @staticmethod
+    def _location(lat, lon, place) -> tuple:
+        """Checked (lat, lon, place) of a new post, from form fields; all None without a place."""
+        place = (place or "").strip() or None
+        if lat is None and lon is None:
+            if place:
+                raise WallError("place needs lat and lon", 400)
+            return None, None, None
+        if lat is None or lon is None:
+            raise WallError("lat and lon only go together", 400)
+        if place and len(place) > MAX_PLACE_LENGTH:
+            raise WallError(f"place is at most {MAX_PLACE_LENGTH} characters", 400)
+        return WallStore._degrees(lat, "lat", 90), WallStore._degrees(lon, "lon", 180), place
+
+    @staticmethod
+    def _degrees(value, name: str, limit: int) -> float:
+        try:
+            degrees = float(value)
+        except (TypeError, ValueError):
+            degrees = None
+        # The range check also refuses NaN and infinity.
+        if degrees is None or not -limit <= degrees <= limit:
+            raise WallError(f"{name} must be a number from -{limit} to {limit}", 400)
+        return degrees
+
+    @staticmethod
+    def _location_json(row):
+        if row["lat"] is None or row["lon"] is None:
+            return None
+        return {"lat": row["lat"], "lon": row["lon"], "place": row["place"]}
 
     @staticmethod
     def _emoji(value) -> str:
@@ -404,4 +470,5 @@ class WallStore(SqliteStore):
                 "kind": row["link_kind"] or "page",
                 "image_url": PHOTO_URL_PREFIX + row["link_image"] if row["link_image"] else None,
             } if row["link_url"] else None,
+            "location": WallStore._location_json(row),
         }

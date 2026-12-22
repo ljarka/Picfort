@@ -15,9 +15,12 @@ All family endpoints require `Authorization: Bearer <Immich access token>` (veri
 | `GET /albums` | `[{"id","name"}]`, for choosing a slideshow album |
 | `GET /frame/photo` | Current frame photo metadata and preview for the Family Wall card |
 | `GET /wall?limit=20` | Family Wall posts, pinned first, then newest first (`limit` 1–100) |
-| `POST /wall` | New post by the caller, `multipart/form-data`: `text` and/or `photo` (JPEG, PNG, HEIC or GIF, max 10 MB; GIFs are stored unchanged so memes stay animated). The first `http(s)://` URL in `text` gets a link preview (T-147), fetched once by the server (public addresses only, ≤3 redirects, 8 s). `201` with the post; `400` neither text nor photo, `413` photo too large, `415` not a supported image. |
+| `POST /wall` | New post by the caller, `multipart/form-data`: `text` and/or `photo` (JPEG, PNG, HEIC or GIF, max 10 MB; GIFs are stored unchanged so memes stay animated). Optional `lat`, `lon` (only together) and `place` (its name, ≤100 characters) say where it was written (T-154); `400` if they are wrong. The first `http(s)://` URL in `text` gets a link preview (T-147), fetched once by the server (public addresses only, ≤3 redirects, 8 s). `201` with the post; `400` neither text nor photo, `413` photo too large, `415` not a supported image. |
+| `GET /wall/<id>` | One post, also one older than the list reaches (T-154); `404` if no such post |
 | `DELETE /wall/<id>` | `204`; also deletes the photo. Own posts only (`403`), `404` if no such post. |
 | `PUT /wall/<id>/pin` | Toggles `pinned` and returns the post. Own posts only (`403`). |
+| `GET /wall/places` | `{"items": [{"id","author_id","author","text","photo_url","created","location"}]}`: every post with a place, newest first, no paging: the notes on the family map (T-154) |
+| `DELETE /wall/<id>/place` | Removes the place and returns the post, which stays. Own posts only (`403`), `404` if no such post |
 | `POST /wall/<id>/reactions`, `DELETE /wall/<id>/reactions/<emoji>` | Add or remove the caller's emoji reaction on a post. |
 | `GET /wall/<id>/comments` | `{"items": [...]}` all comments on the post, oldest first (T-146); `404` if no such post |
 | `POST /wall/<id>/comments` | The caller's comment `{"text"}` (1–1000 characters, any post). `201` with the comment; `400` empty or too long |
@@ -35,7 +38,7 @@ All family endpoints require `Authorization: Bearer <Immich access token>` (veri
 | `POST /video-insights/<id>/retry` | Forgets the caller's own video's result or failures so the next cycle analyzes it again; `404` otherwise |
 | `GET /wishlist`, `POST /wishlist`, `PATCH /wishlist/<id>`, `DELETE /wishlist/<id>`, `POST /wishlist/preview` | Shared family wishlist items, reservations and link metadata preview |
 
-A post looks like `{"id","author_id","author","text","photo_url","photo_width","photo_height","pinned","created","reactions","comment_count","comments_preview"}`; `comments_preview` holds the latest comment, each `{"id","post_id","author_id","author","text","created"}`. `link` is `null` or `{"url","title","site","kind","image_url"}`: `kind` is `video` for Instagram reels/posts, TikTok and YouTube, else `page`; `image_url` (or `null`) is a copy kept on this server under `/wall/photo/`. `photo_width`/`photo_height` are the upright size, so the app can lay out photos before they load. Stored in `wall.db`.
+A post looks like `{"id","author_id","author","text","photo_url","photo_width","photo_height","pinned","created","reactions","comment_count","comments_preview","link","location"}`; `location` is `null` or `{"lat","lon","place"}` (`place` may be `null`), never logged; `comments_preview` holds the latest comment, each `{"id","post_id","author_id","author","text","created"}`. `link` is `null` or `{"url","title","site","kind","image_url"}`: `kind` is `video` for Instagram reels/posts, TikTok and YouTube, else `page`; `image_url` (or `null`) is a copy kept on this server under `/wall/photo/`. `photo_width`/`photo_height` are the upright size, so the app can lay out photos before they load. Stored in `wall.db`.
 
 ## Shopping lists
 

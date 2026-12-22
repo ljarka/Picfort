@@ -112,7 +112,7 @@ class WallCommentsMigrationTest(unittest.TestCase):
             conn.executescript(
                 "DROP TABLE comments;"
                 + "".join(f"ALTER TABLE posts DROP COLUMN {c};" for c in
-                          ("link_url", "link_title", "link_site", "link_kind", "link_image"))
+                          ("link_url", "link_title", "link_site", "link_kind", "link_image", "lat", "lon", "place"))
                 + "PRAGMA user_version = 2;"
             )
         store = WallStore(db, photos, clock=Clock())

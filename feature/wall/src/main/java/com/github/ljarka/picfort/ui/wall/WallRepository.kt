@@ -37,12 +37,13 @@ class WallRepository @Inject constructor(
      * [photo] is compressed before upload (longest edge 1920 px, JPEG 85%), except a GIF, which
      * goes as it is so the meme stays animated (T-147).
      */
-    suspend fun create(text: String?, photo: Uri?): WallPost {
+    suspend fun create(text: String?, photo: Uri?, place: PostPlace? = null): WallPost {
         val gif = photo?.let { readGif(it) }
         return api.create(
             text?.trim()?.takeIf { it.isNotEmpty() },
             gif ?: photo?.let { compress(it) },
             gif = gif != null,
+            place = place,
         )
     }
 
@@ -57,6 +58,10 @@ class WallRepository @Inject constructor(
             bytes
         }
     }
+
+    suspend fun post(id: Int): WallPost = api.post(id)
+
+    suspend fun removePlace(id: Int): WallPost = api.removePlace(id)
 
     suspend fun delete(id: Int) = api.delete(id)
 

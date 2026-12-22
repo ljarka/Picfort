@@ -1,5 +1,6 @@
 package com.github.ljarka.picfort.ui.wall
 
+import com.github.ljarka.picfort.core.model.MapNotes
 import com.github.ljarka.picfort.core.model.NotificationChecker
 import com.github.ljarka.picfort.core.model.WallAssistantProvider
 import com.github.ljarka.picfort.core.network.PicfortHttpClient
@@ -27,6 +28,12 @@ class WallModule {
         .connectTimeout(5, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS) // photo uploads over home Wi-Fi
         .build()
+
+    @Provides
+    fun placeNames(impl: ImmichPlaceNames): PlaceNames = impl
+
+    @Provides
+    fun mapNotes(impl: WallMapNotes): MapNotes = impl
 
     @Provides
     fun wallAssistant(impl: WallAssistantImpl): WallAssistantProvider = impl

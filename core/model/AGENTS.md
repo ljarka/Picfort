@@ -9,6 +9,7 @@ Pure Kotlin/Android domain models shared across all features and core modules.
   `SchoolAssistantProvider`, `ShoppingAssistantProvider`, `WallAssistantProvider` (`AssistantProviders.kt`, T-074),
   `JoinableServer` + `JoinServerConfig` (a feature's own server in the family invite and Settings → Servers; features bind `@IntoSet`, T-148),
   `NotificationChecker` + `NotificationPollTrigger` (shared 15-min background job; features bind `@IntoSet`; `runsLast` = slow work after the notifications),
+  `CurrentLocation` (where the phone is now, from `:feature:map`) and `MapNotes` (Wall posts with a place, from `:feature:wall`, T-154),
   `LocationSharing` (send my position while the app is open, delete it on sign-out; from `:feature:map`, T-151).
 - Shared coroutine helper: `pollEvery` for periodic refresh loops (fixed delay or start-to-start cadence).
 - Zero UI presentation logic, zero network dependencies, zero database dependencies.

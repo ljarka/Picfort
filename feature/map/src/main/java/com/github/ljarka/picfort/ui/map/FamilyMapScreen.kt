@@ -4,20 +4,25 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,20 +33,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -50,10 +66,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.SingletonImageLoader
+import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.github.ljarka.picfort.core.model.MapNote
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
 import com.github.ljarka.picfort.core.ui.avatar.MemberCarousel
 import com.github.ljarka.picfort.core.ui.avatar.initials
@@ -62,6 +80,7 @@ import com.github.ljarka.picfort.feature.map.R
 
 private const val FIND_HUB = "com.google.android.apps.adm"
 private const val AVATAR_PX = 192
+private const val NOTE_PHOTO_PX = 160
 
 /** Opens the family map; `:app` puts it in the Family Wall's top bar. */
 @Composable
@@ -71,15 +90,31 @@ fun FamilyMapTopBarAction(onClick: () -> Unit) {
     }
 }
 
-/** Where everyone is (T-152, ADR 0027). */
+/** Where everyone is (T-152), and the family's notes (T-154, ADR 0027). */
 @Composable
-fun FamilyMapScreen(onBack: () -> Unit, onSetUpServer: () -> Unit) {
+fun FamilyMapScreen(
+    onBack: () -> Unit,
+    onSetUpServer: () -> Unit,
+    /** A note to open the map at: a Wall post's place. */
+    noteId: Int? = null,
+    onOpenOnWall: (Int) -> Unit = {},
+    /** The Wall's sheet for a new note at the phone's position, from `:app`; [onPosted] gets the note's id. */
+    noteSheet: @Composable (onDismiss: () -> Unit, onPosted: (Int) -> Unit) -> Unit = { _, _ -> },
+) {
     val viewModel: FamilyMapViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.keepFresh() }
+    }
+    LaunchedEffect(noteId) { noteId?.let(viewModel::openAt) }
+    var addingNote by rememberSaveable { mutableStateOf(false) }
+    if (addingNote) {
+        noteSheet({ addingNote = false }) {
+            addingNote = false
+            viewModel.onNotePosted(it)
+        }
     }
     val askForAccess = rememberLocationAccessRequest { viewModel.onAccessChanged() }
     FamilyMapContent(
@@ -92,7 +127,12 @@ fun FamilyMapScreen(onBack: () -> Unit, onSetUpServer: () -> Unit) {
             if (locationAccess(context) != LocationAccess.Always) askForAccess()
         },
         onFindThings = { openFindHub(context) },
-        map = { modifier -> FamilyMap(state, viewModel::select, modifier) },
+        onShowNotes = viewModel::showNotes,
+        onAddNote = { addingNote = true },
+        onNextNote = viewModel::nextNote,
+        onCloseNote = viewModel::closeNote,
+        onOpenOnWall = onOpenOnWall,
+        map = { modifier -> FamilyMap(state, viewModel::select, viewModel::selectNotes, modifier) },
     )
 }
 
@@ -110,7 +150,13 @@ private fun openFindHub(context: Context) {
 
 /** The state as pins, circle and camera for [FamilyMapView]. */
 @Composable
-private fun FamilyMap(state: FamilyMapUi, onSelect: (String) -> Unit, modifier: Modifier) {
+private fun FamilyMap(
+    state: FamilyMapUi,
+    onSelect: (String) -> Unit,
+    onSelectNotes: (List<Int>) -> Unit,
+    modifier: Modifier,
+) {
+    val context = LocalContext.current
     val density = LocalDensity.current
     val photos = rememberAvatars(state.onMap.mapNotNull { it.member.avatarUrl })
     val drawn = remember(density) { mutableMapOf<PinLook, Bitmap>() }
@@ -138,26 +184,30 @@ private fun FamilyMap(state: FamilyMapUi, onSelect: (String) -> Unit, modifier: 
     val circle = remember(selected) {
         selected?.position?.takeIf { it.accuracyM != null }?.let { AccuracyCircle(it, selected.member.color.toArgb()) }
     }
-    val camera = when {
-        selected == null -> boundsOf(state.onMap.map { checkNotNull(it.position) })?.let { CameraTarget("all", it) }
-
-        // Someone who doesn't share: the map stays where it is.
-        selected.position == null -> null
-
-        else -> boundsOf(listOf(selected.position))?.let { CameraTarget(selected.member.id, it) }
-    }
     val insets = with(density) {
         MapInsets(
             left = 48.dp.roundToPx(),
             top = 88.dp.roundToPx(),
             right = 48.dp.roundToPx(),
-            bottom = (if (selected == null) 112.dp else 216.dp).roundToPx(),
+            bottom = when {
+                state.selectedNote != null -> 344.dp
+                selected != null -> 216.dp
+                else -> 112.dp
+            }.roundToPx(),
         )
     }
     FamilyMapView(
         pins = pins,
+        notes = NoteMarkers(
+            notes = state.otherNotes,
+            selected = state.selectedNote,
+            look = noteLook(),
+            tapped = state.focus.noteId != state.selectedNote?.id,
+            photo = { url -> loadBitmap(context, url, NOTE_PHOTO_PX) },
+            onClick = onSelectNotes,
+        ),
         circle = circle,
-        camera = camera,
+        camera = state.camera(),
         insets = insets,
         dark = isDark(),
         onPinClick = onSelect,
@@ -185,6 +235,21 @@ internal fun pinLook(member: MapMember, position: Position, state: FamilyMapUi, 
     ink = MaterialTheme.colorScheme.onSurface.toArgb(),
 )
 
+@Composable
+internal fun noteLook() = with(MaterialTheme.colorScheme) {
+    NoteLook(
+        card = mapCardColor().toArgb(),
+        accent = secondaryContainer.toArgb(),
+        onAccent = onSecondaryContainer.toArgb(),
+    )
+}
+
+/** Null when it can't be loaded. */
+private suspend fun loadBitmap(context: Context, url: String, sizePx: Int): Bitmap? {
+    val request = ImageRequest.Builder(context).data(url).size(sizePx).allowHardware(false).build()
+    return (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
+}
+
 /** Member pictures as bitmaps, loaded once each with the app's image loader. */
 @Composable
 private fun rememberAvatars(urls: List<String>): Map<String, Bitmap> {
@@ -192,9 +257,7 @@ private fun rememberAvatars(urls: List<String>): Map<String, Bitmap> {
     val photos = remember { mutableStateMapOf<String, Bitmap>() }
     LaunchedEffect(urls) {
         (urls - photos.keys).forEach { url ->
-            val request = ImageRequest.Builder(context).data(url).size(AVATAR_PX).allowHardware(false).build()
-            val result = SingletonImageLoader.get(context).execute(request)
-            if (result is SuccessResult) photos[url] = result.image.toBitmap()
+            loadBitmap(context, url, AVATAR_PX)?.let { photos[url] = it }
         }
     }
     return photos
@@ -209,6 +272,11 @@ internal fun FamilyMapContent(
     onSelect: (String?) -> Unit = {},
     onShare: () -> Unit = {},
     onFindThings: () -> Unit = {},
+    onShowNotes: (Boolean) -> Unit = {},
+    onAddNote: () -> Unit = {},
+    onNextNote: () -> Unit = {},
+    onCloseNote: () -> Unit = {},
+    onOpenOnWall: (Int) -> Unit = {},
     /** The map itself; a placeholder in screenshot tests, which can't draw it. */
     map: @Composable (Modifier) -> Unit,
 ) {
@@ -246,7 +314,16 @@ internal fun FamilyMapContent(
                     LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
                 Notices(state, onShare, Modifier.align(Alignment.TopCenter))
-                BottomControls(state, onSelect, onFindThings, Modifier.align(Alignment.BottomCenter))
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    MapButtons(state, onSelect, onFindThings, onShowNotes, onAddNote)
+                    state.selected?.let { SelectedCard(it, state) }
+                    state.selectedNote?.let { NoteCard(it, state, onNextNote, onCloseNote, onOpenOnWall) }
+                    Attribution()
+                }
             }
         }
     }
@@ -264,6 +341,7 @@ private fun Notices(state: FamilyMapUi, onShare: () -> Unit, modifier: Modifier)
         } else if (state.nobodyShares) {
             NoticeCard("Nobody shares their location yet.")
         }
+        if (state.notesFailed && state.error == null) NoticeCard("Can’t load the notes.")
     }
 }
 
@@ -281,47 +359,132 @@ private fun NoticeCard(text: String, action: @Composable () -> Unit = {}) {
 }
 
 @Composable
-private fun BottomControls(
+private fun MapButtons(
     state: FamilyMapUi,
     onSelect: (String?) -> Unit,
     onFindThings: () -> Unit,
-    modifier: Modifier,
+    onShowNotes: (Boolean) -> Unit,
+    onAddNote: () -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.selected != null) MapButton("Show everyone", { onSelect(null) })
-            MapButton("Find things", onFindThings) {
-                Icon(Icons.Default.Search, contentDescription = null)
+    val somethingSelected = state.selected != null || state.selectedNote != null
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (somethingSelected) MapButton("Show everyone", { onSelect(null) })
+        if (state.notes != null) {
+            MapButton(
+                "Notes",
+                { onShowNotes(!state.showNotes) },
+                Modifier.semantics {
+                    role = Role.Switch
+                    toggleableState = ToggleableState(state.showNotes)
+                },
+                highlighted = state.showNotes,
+            ) {
+                Icon(painterResource(R.drawable.ic_note), contentDescription = null)
                 Spacer(Modifier.width(8.dp))
             }
+            if (!somethingSelected) {
+                MapButton("Add note", onAddNote) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                }
+            }
         }
-        state.selected?.let {
-            Spacer(Modifier.height(12.dp))
-            SelectedCard(it, state)
+        MapButton("Find things", onFindThings) {
+            Icon(Icons.Default.Search, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
         }
-        Text(
-            "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
     }
 }
 
 @Composable
-private fun MapButton(text: String, onClick: () -> Unit, icon: @Composable () -> Unit = {}) {
+private fun Attribution() = Text(
+    "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+    style = MaterialTheme.typography.labelSmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+@Composable
+private fun MapButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    icon: @Composable () -> Unit = {},
+) {
     Surface(
         onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(24.dp),
-        color = mapCardColor(),
+        color = if (highlighted) MaterialTheme.colorScheme.primary else mapCardColor(),
         shadowElevation = 4.dp,
     ) {
         Row(
-            Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             icon()
             Text(text, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** A tapped note: the Wall post without its comments, which are on the Wall. */
+@Composable
+private fun NoteCard(
+    note: MapNote,
+    state: FamilyMapUi,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+    onOpenOnWall: (Int) -> Unit,
+) {
+    val author = state.authorOf(note)
+    MapCard(RoundedCornerShape(24.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MemberAvatar(author, size = 40.dp, ring = 2.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(author.name, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        listOfNotNull(noteDate(note.created, state.now), note.place).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Close note") }
+            }
+            Row(Modifier.padding(top = 8.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (note.photoUrl != null) {
+                    AsyncImage(
+                        model = note.photoUrl,
+                        contentDescription = "Photo by ${author.name}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(88.dp).clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    )
+                }
+                if (!note.text.isNullOrBlank()) {
+                    Text(
+                        note.text.orEmpty(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onOpenOnWall(note.id) }) { Text("Open on the Wall") }
+                Spacer(Modifier.weight(1f))
+                val here = state.tappedNotes
+                if (here.size > 1) {
+                    TextButton(onClick = onNext) { Text("${here.indexOf(note) + 1} of ${here.size} here · Next") }
+                }
+            }
         }
     }
 }

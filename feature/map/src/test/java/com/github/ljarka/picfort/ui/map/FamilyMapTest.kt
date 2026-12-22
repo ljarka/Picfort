@@ -3,6 +3,8 @@ package com.github.ljarka.picfort.ui.map
 import androidx.compose.ui.graphics.Color
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
+import com.github.ljarka.picfort.core.model.MapNote
+import com.github.ljarka.picfort.core.model.MapNotes
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import java.time.Clock
 import java.time.Duration
@@ -24,6 +26,7 @@ import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -48,10 +51,19 @@ class FamilyMapTest {
 
     private val family = object : FamilyMemberProvider {
         override val myId = "mama"
+        override val hiddenIds = MutableStateFlow(setOf("test"))
         override val members = MutableStateFlow(listOf(member("mama"), member("tata")))
 
         override suspend fun refresh() = null
     }
+
+    private var notes: () -> List<MapNote>? = { listOf(note(1), note(2), note(3, lat = 11.0)) }
+    private val preferences = object : MapPreferences {
+        override var showNotes = true
+    }
+
+    private fun note(id: Int, lat: Double = 10.0, author: String = "tata") =
+        MapNote(id, author, author, "n$id", null, now, lat, 20.0, null)
 
     private val sent = mutableListOf<String>()
     private var access = LocationAccess.Always
@@ -99,7 +111,11 @@ class FamilyMapTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open(): FamilyMapViewModel {
-        val vm = FamilyMapViewModel(backend, family, reporter, {}, Clock.fixed(now, ZoneOffset.UTC))
+        val mapNotes = object : MapNotes {
+            override suspend fun all() = notes()
+        }
+        val clock = Clock.fixed(now, ZoneOffset.UTC)
+        val vm = FamilyMapViewModel(backend, family, reporter, {}, mapNotes, preferences, clock)
         backgroundScope.launch { vm.state.collect {} }
         backgroundScope.launch { vm.keepFresh() }
         runCurrent()
@@ -208,6 +224,110 @@ class FamilyMapTest {
         val points = circle(at(Duration.ZERO, 1_113.2))
         assertEquals(points.first(), points.last())
         assertEquals(10.01, points.maxOf { it.second }, 1e-6)
+    }
+
+    @Test
+    fun `notes at one place open together and leave the map where it is`() = runTest {
+        val vm = open()
+        val camera = vm.state.value.camera()?.key
+        vm.selectNotes(listOf(1, 2))
+        assertEquals(1, vm.state.value.selectedNote?.id)
+        assertEquals(listOf(2, 3), vm.state.value.otherNotes.map { it.id })
+        vm.nextNote()
+        assertEquals(2, vm.state.value.selectedNote?.id)
+        vm.nextNote()
+        assertEquals(1, vm.state.value.selectedNote?.id)
+        vm.closeNote()
+        assertNull(vm.state.value.selectedNote)
+        assertEquals(camera, vm.state.value.camera()?.key)
+    }
+
+    @Test
+    fun `a person and a note are never selected together, and Show everyone moves the map again`() = runTest {
+        val vm = open()
+        val start = vm.state.value.camera()?.key
+        vm.select("mama")
+        vm.selectNotes(listOf(3))
+        assertNull(vm.state.value.selected)
+        vm.select(null)
+        assertNull(vm.state.value.selectedNote)
+        assertNotEquals(start, vm.state.value.camera()?.key)
+    }
+
+    @Test
+    fun `opened from a post the map waits for its place, also with notes off`() = runTest {
+        preferences.showNotes = false
+        val loadedNotes = notes
+        notes = { null }
+        val vm = open()
+        vm.openAt(3)
+        assertNull(vm.state.value.camera())
+        notes = loadedNotes
+        advanceTimeBy(60_001)
+        val state = vm.state.value
+        assertEquals(3, state.selectedNote?.id)
+        assertEquals(emptyList<MapNote>(), state.otherNotes)
+        val bounds = checkNotNull(state.camera()).bounds
+        assertTrue(bounds.south < 11 && bounds.north > 11)
+        vm.closeNote()
+        vm.openAt(3) // back from another screen
+        assertNull(vm.state.value.selectedNote)
+    }
+
+    @Test
+    fun `a deleted note closes its card, and failing notes keep the last ones`() = runTest {
+        val vm = open()
+        vm.selectNotes(listOf(1))
+        notes = { throw PicfortServerException.Unreachable("example.com") }
+        advanceTimeBy(60_001)
+        assertTrue(vm.state.value.notesFailed)
+        assertEquals(1, vm.state.value.selectedNote?.id)
+        notes = { listOf(note(2)) }
+        advanceTimeBy(60_001)
+        assertFalse(vm.state.value.notesFailed)
+        assertNull(vm.state.value.selectedNote)
+    }
+
+    @Test
+    fun `my new note is shown, posts of hidden accounts aren't`() = runTest {
+        val vm = open()
+        notes = { listOf(note(9, author = "mama"), note(10, author = "test")) }
+        vm.onNotePosted(9)
+        runCurrent()
+        assertEquals(9, vm.state.value.selectedNote?.id)
+        assertEquals("Mama", vm.state.value.authorOf(checkNotNull(vm.state.value.selectedNote)).name)
+        assertEquals(listOf(9), vm.state.value.notes?.map { it.id })
+    }
+
+    @Test
+    fun `the Notes switch is remembered`() = runTest {
+        val vm = open()
+        vm.showNotes(false)
+        assertFalse(preferences.showNotes)
+        assertEquals(emptyList<MapNote>(), vm.state.value.otherNotes)
+    }
+
+    @Test
+    fun `one spot is about twenty meters`() {
+        assertTrue(sameSpot(listOf(note(1), note(2, lat = 10.0001))))
+        assertFalse(sameSpot(listOf(note(1), note(2, lat = 10.0003))))
+    }
+
+    @Test
+    fun `taps on a member's drop, not on the empty corners around it`() {
+        assertTrue(hitsPin(0f, -37f)) // the picture
+        assertTrue(hitsPin(0f, -5f)) // the tip
+        assertTrue(hitsPin(10f, 15f)) // the age
+        assertFalse(hitsPin(20f, -5f))
+        assertFalse(hitsPin(38f, -60f))
+    }
+
+    @Test
+    fun `dates of notes`() {
+        fun date(at: String) = noteDate(Instant.parse(at), now, ZoneOffset.UTC)
+        assertEquals("Today, 9:05", date("2026-12-22T09:05:00Z"))
+        assertEquals("Yesterday, 23:59", date("2026-12-21T23:59:00Z"))
+        assertEquals("3 Oct 2025", date("2025-10-03T12:00:00Z"))
     }
 
     @Test

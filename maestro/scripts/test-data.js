@@ -25,6 +25,8 @@
 // LOCATION=clear to delete the test account's position (T-151); LOCATION=<lat>,<lon> to wait until the
 // server has that position; LOCATION=gone to wait until it has none. output.myName is the account's name
 // in the app (T-152).
+// WALL_PLACE=<text>|<lat>|<lon> to check the newest Wall post with this text has exactly that place, or none
+// with WALL_PLACE=<text> (T-154).
 // Credentials come from MAESTRO_* (scripts/maestro-smoke.sh); nothing is logged.
 
 function check(res, what) {
@@ -165,6 +167,18 @@ if (typeof WALL_CLEAN !== "undefined" && WALL_CLEAN) {
   list.filter(function (p) { return texts.indexOf(p.text) >= 0 }).forEach(function (p) {
     check(http.request(server + "/wall/" + p.id, { method: "DELETE", headers: headers }), "DELETE old post " + p.text)
   })
+}
+
+if (typeof WALL_PLACE !== "undefined" && WALL_PLACE) {
+  const want = WALL_PLACE.split("|")
+  const post = check(http.get(server + "/wall?limit=100", { headers: headers }), "GET /wall")
+    .filter(function (p) { return p.text === want[0] }).sort(function (a, b) { return b.id - a.id })[0]
+  if (!post) throw new Error("No Wall post " + want[0])
+  const at = post.location
+  const off = function (a, b) { return Math.abs(a - Number(b)) > 0.0000101 }
+  if (want.length === 1 ? !!at : !at || off(at.lat, want[1]) || off(at.lon, want[2])) {
+    throw new Error("Wrong place on the Wall post " + want[0])
+  }
 }
 
 if (typeof ALBUM_EMPTY !== "undefined" && ALBUM_EMPTY) {

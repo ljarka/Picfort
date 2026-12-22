@@ -1,5 +1,6 @@
 package com.github.ljarka.picfort.ui.wall
 
+import com.github.ljarka.picfort.core.model.MapNote
 import com.github.ljarka.picfort.core.network.FrameSettingsStore
 import com.github.ljarka.picfort.core.network.PicfortServerClient
 import com.github.ljarka.picfort.core.network.PicfortServerException
@@ -34,7 +35,42 @@ data class WallPostDto(
     @SerialName("comment_count") val commentCount: Int = 0,
     @SerialName("comments_preview") val commentsPreview: List<WallCommentDto> = emptyList(),
     val link: WallLinkDto? = null,
+    val location: WallLocationDto? = null,
 )
+
+/** Where a post was written (T-154). */
+@Serializable
+class WallLocationDto(val lat: Double, val lon: Double, val place: String? = null)
+
+/** A post in `GET /wall/places`: only what the map shows. */
+@Serializable
+private class PlacedPostDto(
+    val id: Int,
+    @SerialName("author_id") val authorId: String,
+    val author: String,
+    val text: String? = null,
+    @SerialName("photo_url") val photoUrl: String? = null,
+    val created: String,
+    val location: WallLocationDto,
+)
+
+@Serializable
+private class PlacedPostsDto(val items: List<PlacedPostDto> = emptyList())
+
+internal fun parseMapNotes(json: Json, body: String, base: HttpUrl): List<MapNote> =
+    json.decodeFromString<PlacedPostsDto>(body).items.map {
+        MapNote(
+            id = it.id,
+            authorId = it.authorId,
+            authorName = it.author,
+            text = it.text,
+            photoUrl = it.photoUrl?.let { u -> base.resolve(u)?.toString() },
+            created = runCatching { Instant.parse(it.created) }.getOrDefault(Instant.EPOCH),
+            lat = it.location.lat,
+            lon = it.location.lon,
+            place = it.location.place?.takeIf { p -> p.isNotBlank() },
+        )
+    }
 
 /** The server's preview of the first link in a post (T-147). */
 @Serializable
@@ -177,6 +213,8 @@ data class WallPost(
     val latestComments: List<WallComment> = emptyList(),
     /** Preview of the first link in [text] (T-147), or null. */
     val link: WallLink? = null,
+    /** Where it was written (T-154), or null. */
+    val place: PostPlace? = null,
 ) {
     /** Width / height, or null when unknown. */
     val aspectRatio: Float?
@@ -209,6 +247,7 @@ internal fun WallPostDto.toPost(base: HttpUrl) = WallPost(
             imageUrl = it.imageUrl?.let { u -> base.resolve(u)?.toString() },
         )
     },
+    place = location?.let { PostPlace(it.lat, it.lon, it.place?.takeIf { p -> p.isNotBlank() }) },
 )
 
 /** [post] with [myId]'s [emoji] added or removed, for an instant answer before the server's. */
@@ -263,10 +302,15 @@ class WallApi @Inject constructor(
     }
 
     /** [photo] is a JPEG, or a GIF sent as it is ([gif]) so it stays animated (T-147). */
-    suspend fun create(text: String?, photo: ByteArray?, gif: Boolean = false): WallPost {
+    suspend fun create(text: String?, photo: ByteArray?, gif: Boolean = false, place: PostPlace? = null): WallPost {
         val base = base()
         val body = MultipartBody.Builder().setType(MultipartBody.FORM).apply {
             text?.let { addFormDataPart("text", it) }
+            place?.let {
+                addFormDataPart("lat", it.lat.toString())
+                addFormDataPart("lon", it.lon.toString())
+                it.name?.let { name -> addFormDataPart("place", name) }
+            }
             photo?.let {
                 val (name, type) = if (gif) "photo.gif" to "image/gif" else "photo.jpg" to "image/jpeg"
                 addFormDataPart("photo", name, it.toRequestBody(type.toMediaType()))
@@ -274,6 +318,33 @@ class WallApi @Inject constructor(
         }.build()
         val url = base.newBuilder().addPathSegment("wall").build()
         return json.decodeFromString<WallPostDto>(execute(Request.Builder().url(url).post(body).build())).toPost(base)
+    }
+
+    /** One post, also one older than [posts] reaches (T-154). */
+    suspend fun post(id: Int): WallPost {
+        val base = base()
+        val url = base.newBuilder().addPathSegment("wall").addPathSegment("$id").build()
+        return json.decodeFromString<WallPostDto>(execute(Request.Builder().url(url).build())).toPost(base)
+    }
+
+    /** Every post with a place; null when the server is too old for them (T-154). */
+    suspend fun places(): List<MapNote>? {
+        val base = base()
+        val url = base.newBuilder().addPathSegments("wall/places").build()
+        val outdated = PicfortServerException.Outdated("places on posts")
+        val body = try {
+            server.execute(Request.Builder().url(url).build()) { outdated }.body
+        } catch (e: PicfortServerException.Outdated) {
+            return null
+        }
+        return parseMapNotes(json, body, base)
+    }
+
+    /** Takes the place off my post, which stays. */
+    suspend fun removePlace(id: Int): WallPost {
+        val base = base()
+        val url = base.newBuilder().addPathSegment("wall").addPathSegment("$id").addPathSegment("place").build()
+        return json.decodeFromString<WallPostDto>(execute(Request.Builder().url(url).delete().build())).toPost(base)
     }
 
     suspend fun delete(id: Int) {

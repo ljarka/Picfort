@@ -1,0 +1,91 @@
+# Places on Wall posts and notes on the family map (T-154): a post with a (rounded) place opens the map
+# there; a note added on the map keeps the exact place and opens on the Wall; removing a place keeps the post.
+# Test server only: deletes the test account's posts "T154 post" and "T154 note". English system language.
+appId: com.github.ljarka.picfort
+name: Map notes
+---
+- runScript:
+    file: scripts/test-data.js
+    env:
+      WALL_CLEAN: "T154 post|T154 note"
+      LOCATION: clear
+- setLocation:
+    latitude: 52.23456
+    longitude: 21.01234
+- launchApp:
+    stopApp: true
+    permissions:
+      android.permission.POST_NOTIFICATIONS: allow
+      android.permission.READ_MEDIA_IMAGES: allow
+      android.permission.READ_MEDIA_VIDEO: allow
+      android.permission.ACCESS_MEDIA_LOCATION: allow
+      android.permission.ACCESS_LOCAL_NETWORK: allow
+      android.permission.ACCESS_FINE_LOCATION: allow
+      android.permission.ACCESS_COARSE_LOCATION: allow
+- runFlow:
+    when:
+      visible: "Welcome to Picfort"
+    file: subflows/login.yaml
+- tapOn: "Wall"
+- tapOn: "New post"
+- tapOn: "Write something to the family…"
+- inputText: "T154 post"
+- tapOn: "Add place"
+- extendedWaitUntil:
+    visible: "Remove place"
+    timeout: 40000
+- tapOn: "Post"
+- extendedWaitUntil:
+    visible: "React"
+    timeout: 15000
+- runScript:
+    file: scripts/test-data.js
+    env:
+      WALL_PLACE: "T154 post|52.235|21.012"
+# The place row is under the text; its name depends on the test Immich's map data.
+- tapOn:
+    text: "Warsaw|Warszawa|On the map"
+    index: 0
+- extendedWaitUntil:
+    visible: "Open on the Wall"
+    timeout: 15000
+- assertVisible: "T154 post"
+- tapOn: "Close note"
+- assertNotVisible: "Open on the Wall"
+- tapOn: "Add note"
+- assertVisible: "New note"
+- tapOn: "What’s here?"
+- inputText: "T154 note"
+- extendedWaitUntil:
+    visible:
+      text: "Post"
+      enabled: true
+    timeout: 40000
+- tapOn: "Post"
+- extendedWaitUntil:
+    visible: "Open on the Wall"
+    timeout: 15000
+- assertVisible: "T154 note"
+- runScript:
+    file: scripts/test-data.js
+    env:
+      WALL_PLACE: "T154 note|52.23456|21.01234"
+- tapOn: "Open on the Wall"
+- assertVisible: "Comments"
+- assertVisible: "T154 note"
+- tapOn: "Back"
+- assertVisible: "Family Wall"
+- tapOn:
+    text: "Post options"
+    index: 0
+- tapOn: "Remove place"
+- assertVisible: "T154 note"
+- runScript:
+    file: scripts/test-data.js
+    env:
+      WALL_PLACE: "T154 note"
+- runScript:
+    file: scripts/test-data.js
+    env:
+      WALL_CLEAN: "T154 post|T154 note"
+      LOCATION: clear

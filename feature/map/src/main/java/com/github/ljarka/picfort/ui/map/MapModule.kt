@@ -2,6 +2,7 @@ package com.github.ljarka.picfort.ui.map
 
 import android.os.SystemClock
 import android.util.Log
+import com.github.ljarka.picfort.core.model.CurrentLocation
 import com.github.ljarka.picfort.core.model.LocationSharing
 import com.github.ljarka.picfort.core.model.NotificationChecker
 import com.github.ljarka.picfort.core.network.AccessTokenStore
@@ -41,6 +42,12 @@ internal object MapModule {
 
     @Provides
     fun familyPositions(api: LocationsApi): FamilyPositionsBackend = api
+
+    @Provides
+    fun currentLocation(here: HereNow): CurrentLocation = here
+
+    @Provides
+    fun mapPreferences(store: PhoneMapPreferences): MapPreferences = store
 
     @Provides
     fun locationSharing(reporter: LocationReporter): LocationSharing = reporter

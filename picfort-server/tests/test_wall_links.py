@@ -188,7 +188,7 @@ class WallLinksStoreTest(unittest.TestCase):
         with closing(sqlite3.connect(db)) as conn, conn:
             conn.executescript(
                 "".join(f"ALTER TABLE posts DROP COLUMN {c};" for c in
-                        ("link_url", "link_title", "link_site", "link_kind", "link_image"))
+                        ("link_url", "link_title", "link_site", "link_kind", "link_image", "lat", "lon", "place"))
                 + "PRAGMA user_version = 3;"
             )
         store = WallStore(db, self.photos, clock=Clock())

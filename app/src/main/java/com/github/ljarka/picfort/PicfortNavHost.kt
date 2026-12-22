@@ -54,6 +54,7 @@ import com.github.ljarka.picfort.ui.timeline.ImageDetailsRoute
 import com.github.ljarka.picfort.ui.timeline.TimelineScreen
 import com.github.ljarka.picfort.ui.timeline.TimelineSettingsScreen
 import com.github.ljarka.picfort.ui.wall.FamilyWallScreen
+import com.github.ljarka.picfort.ui.wall.WallNoteSheet
 import com.github.ljarka.picfort.videos.VideosScreen
 import java.time.LocalDate
 
@@ -64,6 +65,8 @@ internal fun PicfortNavHost(
     sharedTransitionScope: SharedTransitionScope,
     pendingWallPost: Int?,
     onWallPostOpened: () -> Unit,
+    /** Opens a post with its comments once the Wall is on screen. */
+    onOpenWallPost: (Int) -> Unit,
     photosScrollToTop: Int,
     openSettings: () -> Unit,
 ) {
@@ -118,8 +121,9 @@ internal fun PicfortNavHost(
                         },
                         onOpenFrame = { navController.navigate(Screen.Frame) },
                         onOpenMemories = { navController.navigate(Screen.Memories) },
+                        onOpenPlace = { postId -> navController.navigate(Screen.FamilyMap(postId)) },
                         topBarActions = {
-                            FamilyMapTopBarAction { navController.navigate(Screen.FamilyMap) }
+                            FamilyMapTopBarAction { navController.navigate(Screen.FamilyMap()) }
                             SchoolJournalTopBarAction {
                                 navController.navigate(Screen.SchoolJournal())
                             }
@@ -360,10 +364,16 @@ internal fun PicfortNavHost(
                 },
             )
         }
-        composable<Screen.FamilyMap> {
+        composable<Screen.FamilyMap> { entry ->
             FamilyMapScreen(
                 onBack = { navController.popBackStack() },
                 onSetUpServer = { navController.navigate(Screen.Servers) },
+                noteId = entry.toRoute<Screen.FamilyMap>().noteId,
+                onOpenOnWall = { postId ->
+                    onOpenWallPost(postId)
+                    navController.popBackStack(Screen.FamilyWall, inclusive = false)
+                },
+                noteSheet = { onDismiss, onPosted -> WallNoteSheet(onDismiss, onPosted) },
             )
         }
         composable<Screen.SchoolJournal> { entry ->
