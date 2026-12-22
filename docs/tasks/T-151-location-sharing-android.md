@@ -1,6 +1,6 @@
 # T-151 — Family map: the phone sends its position
 
-**Status:** ready
+**Status:** in-progress
 **Component:** Android (new `:feature:map`, `:core:model`, `:app` worker, manifest and Settings)
 **Depends on:** T-150
 **Decisions:** [ADR 0027](../decisions/0027-family-map.md)

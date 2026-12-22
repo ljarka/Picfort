@@ -1,6 +1,6 @@
 # T-150 — Family map: last positions on the server
 
-**Status:** ready
+**Status:** done (f6c5e45)
 **Component:** server (`picfort-server/locations.py`, `routes/locations.py`)
 **Decisions:** [ADR 0027](../decisions/0027-family-map.md)
 **Next:** T-151, T-152
@@ -38,8 +38,8 @@ No coordinates in logs, error messages or the dashboard.
 
 ## Done when
 
-- [ ] `python -m unittest discover -s tests -t tests` green, with a new `test_locations.py`: overwrite,
+- [x] `python -m unittest discover -s tests -t tests` green, with a new `test_locations.py`: overwrite,
   delete, validation, future and older `recorded_at`, 7-day expiry, 401 without a token, one user
   can't write another's row.
-- [ ] `LocationStore` added to `test_migrations.py`; the API contract test covers the new calls.
-- [ ] `API.md` describes the calls; the Definition of Done in the root `AGENTS.md` is met.
+- [x] `LocationStore` added to `test_migrations.py`; the API contract test covers the new calls.
+- [x] `API.md` describes the calls; the Definition of Done in the root `AGENTS.md` is met.

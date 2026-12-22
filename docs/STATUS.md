@@ -310,8 +310,8 @@ Where the family is now, on a map opened from the Family Wall's toolbar ([ADR 00
 
 | Task | Description | Status |
 |------|-------------|--------|
-| [T-150](tasks/T-150-locations-server.md) | Server: last position per member (`/locations`), no history, deleted when sharing stops | `ready` |
-| [T-151](tasks/T-151-location-sharing-android.md) | Phone sends its position in the shared 15-min job; "Share my location" switch (on by default) & permissions | `ready` |
+| [T-150](tasks/T-150-locations-server.md) | Server: last position per member (`/locations`), no history, deleted when sharing stops | `done` |
+| [T-151](tasks/T-151-location-sharing-android.md) | Phone sends its position in the shared 15-min job; "Share my location" switch (on by default) & permissions | `in-progress` |
 | [T-152](tasks/T-152-family-map-screen.md) | Map screen: photo pins, people row, age of the position; icon in the Family Wall toolbar; "Find things" opens Find Hub | `ready` |
 | [T-153](tasks/T-153-photos-on-family-map.md) | "Photos" switch on the map: Immich photos by location, clustered, all or of one person | `ready` |
 | [T-154](tasks/T-154-wall-post-location.md) | Family Wall: add a place to a post by hand; tap it to open the map there | `ready` |
