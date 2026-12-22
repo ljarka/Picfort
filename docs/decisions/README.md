@@ -31,3 +31,4 @@ Each file in this directory documents one major technical decision.
 | [0024](0024-one-ollama-slot.md) | One Ollama slot: photo AI and video AI staggered starts + shared batch lock |
 | [0025](0025-video-faces-immich-ml.md) | Video faces: LLM presence gate, Immich ML embeddings matched to Immich people, `ai/person/*` tags |
 | [0026](0026-join-invites.md) | Joining the family: one-time invite codes from the Picfort server in a `picfort://join` QR, open `/join`, `JoinableServer` |
+| [0027](0027-family-map.md) | Family map: last position only, sent by the shared 15-min job; MapLibre + OpenFreeMap tiles as an exception to "no cloud" |

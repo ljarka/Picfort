@@ -28,6 +28,18 @@ So that another family can install Picfort in under an hour, without help.
 |---|---|---|
 | **T-005** Backup album filter | Back up only chosen phone albums. | The choice is in backup settings and respected by the worker. |
 
+## 3. Family map
+
+See where everyone is, from the Family Wall ([ADR 0027](../docs/decisions/0027-family-map.md)).
+
+| Step | Goal | Done when… |
+|---|---|---|
+| **T-150** Positions on the server | Keep each member's last position, no history. | The family can read positions; turning sharing off deletes them. |
+| **T-151** Sending from the phone | Send the position in the shared 15-minute job. | A closed app still sends; Settings has a switch. |
+| **T-152** Map screen | Photo pins on a map, opened from the Wall's toolbar. | Tapping a person shows where they are and how old that is. |
+| **T-153** Photos on the map | A switch that shows Immich photos by place. | Clusters open into the full-screen viewer. |
+| **T-154** Place on a Wall post | Add where you are to one post. | The post shows the place; tapping it opens the map. |
+
 ## Later, not planned yet
 
 - Self-hosted push (UnifiedPush/ntfy), only if polling delays start to hurt — needs an ADR first

@@ -305,6 +305,19 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 
 ---
 
+### Phase 14 — Family map
+Where the family is now, on a map opened from the Family Wall's toolbar ([ADR 0027](decisions/0027-family-map.md)).
+
+| Task | Description | Status |
+|------|-------------|--------|
+| [T-150](tasks/T-150-locations-server.md) | Server: last position per member (`/locations`), no history, deleted when sharing stops | `ready` |
+| [T-151](tasks/T-151-location-sharing-android.md) | Phone sends its position in the shared 15-min job; "Share my location" switch (on by default) & permissions | `ready` |
+| [T-152](tasks/T-152-family-map-screen.md) | Map screen: photo pins, people row, age of the position; icon in the Family Wall toolbar; "Find things" opens Find Hub | `ready` |
+| [T-153](tasks/T-153-photos-on-family-map.md) | "Photos" switch on the map: Immich photos by location, clustered, all or of one person | `ready` |
+| [T-154](tasks/T-154-wall-post-location.md) | Family Wall: add a place to a post by hand; tap it to open the map there | `ready` |
+
+---
+
 ## Task statuses
 
 - `draft` — idea captured, not yet designed
@@ -344,3 +357,4 @@ Video-first browsing from the Photos tab (Instagram-style auto-play feed → Tik
 | [0024](decisions/0024-one-ollama-slot.md) | One Ollama slot: photo AI and video AI staggered starts + shared batch lock |
 | [0025](decisions/0025-video-faces-immich-ml.md) | Video faces: LLM presence gate, Immich ML embeddings matched to Immich people, `ai/person/*` tags |
 | [0026](decisions/0026-join-invites.md) | Joining the family: one-time invite codes from the Picfort server in a `picfort://join` QR, open `/join`, `JoinableServer` |
+| [0027](decisions/0027-family-map.md) | Family map: last position only, sent by the shared 15-min job; MapLibre + OpenFreeMap tiles as an exception to "no cloud" |

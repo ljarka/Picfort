@@ -35,7 +35,8 @@ app shows photos, but not the family around them.
 ## Guiding principles
 
 1. **No cloud services.** No Firebase/FCM, no SaaS hosting, no third-party AI APIs. Smart features
-   run on the phone (e.g. Gemini Nano for receipts, ADR 0009) or not at all.
+   run on the phone (e.g. Gemini Nano for receipts, ADR 0009) or not at all. One exception: the
+   family map's background tiles come from OpenFreeMap, which never gets family data (ADR 0027).
 2. **Immich is the photo backend.** Picfort reads and writes photos through Immich's API and never
    keeps its own photo store.
 3. **Family data survives.** Every schema change ships a migration; nothing starts empty (ADR 0016).
