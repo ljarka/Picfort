@@ -1,6 +1,6 @@
 # T-154 — A place on a Family Wall post, and notes on the map
 
-**Status:** in-progress (notes on the map added by the owner, 2026-12-22)
+**Status:** done (0de75c0)
 **Component:** server (`wall.py`, `routes/wall.py`) and Android (`:feature:wall`, `:feature:map`, `:core:model`)
 **Depends on:** T-150 (order only), T-151 (location permission), T-152 (map)  
 **Decisions:** [ADR 0027](../decisions/0027-family-map.md) §8  

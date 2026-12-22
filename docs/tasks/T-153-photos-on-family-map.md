@@ -1,6 +1,6 @@
 # T-153 — Immich photos on the family map
 
-**Status:** ready (mockup approved by the owner, 2026-12-22)
+**Status:** in-progress
 **Component:** Android (`:feature:map`, `:feature:timeline`, contract in `:core:model`)
 **Depends on:** T-152  
 **Decisions:** [ADR 0027](../decisions/0027-family-map.md) §6; replaces the idea of T-009  
