@@ -9,6 +9,7 @@ from app import FrameController, create_app
 from auth import Authenticator, User
 from events import EventStore
 from family import FamilyStore
+from locations import LocationStore
 from shopping import ShoppingStore
 from slideshow import Picker, SettingsStore, Slideshow
 from wall import WallStore
@@ -52,6 +53,7 @@ class ApiContractTest(unittest.TestCase):
             shopping=self.shopping,
             family=self.family,
             events=self.events,
+            locations=LocationStore(os.path.join(self.dir, "locations.db")),
         )
         self.client = self.app.test_client()
         self.client.environ_base["HTTP_AUTHORIZATION"] = "Bearer mama-token"
@@ -78,6 +80,8 @@ class ApiContractTest(unittest.TestCase):
             "/lists/<int:list_id>/items": ["POST"],
             "/lists/<int:list_id>/items/<int:item_id>": ["DELETE", "PATCH"],
             "/lists/<int:list_id>/uncheck-all": ["POST"],
+            "/locations": ["GET"],
+            "/locations/me": ["DELETE", "PUT"],
             "/next": ["POST"],
             "/receipts": ["GET", "POST"],
             "/receipts/<int:receipt_id>": ["DELETE", "GET", "PATCH"],
@@ -148,6 +152,8 @@ class ApiContractTest(unittest.TestCase):
         self.assertEqual({"profiles": []}, self.client.get("/family").get_json())
         self.assertEqual([], self.client.get("/events?after=2026-11-11").get_json())
         self.assertEqual([], self.client.get("/lists").get_json())
+
+        self.assertEqual({"locations": []}, self.client.get("/locations").get_json())
 
         default_auth = self.client.environ_base.pop("HTTP_AUTHORIZATION", None)
         try:

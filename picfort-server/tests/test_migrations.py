@@ -18,6 +18,7 @@ from crashes import CrashStore
 from events import EventStore
 from family import FamilyStore
 from helpers import FakeImmich
+from locations import LocationStore
 from photo_ai import PhotoAiStore
 from school import SchoolStore
 from shopping import ShoppingStore
@@ -45,7 +46,7 @@ class MigrationTests(unittest.TestCase):
 
     def test_every_store_has_migrations_for_all_previous_versions(self):
         stores = [WallStore, ShoppingStore, FamilyStore, EventStore, SchoolStore, PhotoAiStore, CrashStore,
-                  VideoAiStore]
+                  VideoAiStore, LocationStore]
         for store_cls in stores:
             with self.subTest(store=store_cls.__name__):
                 self.assertTrue(issubclass(store_cls, SqliteStore))

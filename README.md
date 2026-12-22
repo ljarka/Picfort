@@ -176,7 +176,7 @@ docker compose up -d
 
 Then in the app: **Settings → Picfort server**, enter `<this machine's IP>:5000` and tap **Test**.
 
-- Schema changes come with a migration, and the old file is first copied to `<name>.v<old>.bak` (ADR 0016; all SQLite stores: `wall.db`, `shopping.db`, `family.db`, `events.db`, `school.db`, `photo_ai.db`).
+- Schema changes come with a migration, and the old file is first copied to `<name>.v<old>.bak` (ADR 0016; all SQLite stores: `wall.db`, `shopping.db`, `family.db`, `events.db`, `school.db`, `photo_ai.db`, `locations.db`).
 - The Family Wall and its photos, the shopping lists and receipts, the family profiles, the events, the school timetables and the slideshow settings are stored in `./data` (`DATA_LOCATION` in `.env`). Back up that folder.
 - Update: `docker compose pull && docker compose up -d`. Pin a version with `PICFORT_VERSION=v0.3.0` in `.env`.
 - Logs: `docker compose logs -f`.
@@ -324,6 +324,7 @@ The frame uses Waveshare's 13.3" E Ink Spectra 6 panel (1200×1600, 6 colours, a
 | `PROFILE_PHOTOS_PATH` | `profile_photos` | Directory for family profile photos |
 | `EVENTS_DB_PATH` | `events.db` | Family events (SQLite) |
 | `SCHOOL_DB_PATH` | `school.db` | School timetables (SQLite) |
+| `LOCATIONS_DB_PATH` | `locations.db` | Family map: each member's last position (SQLite) |
 | `CHILD_PHOTOS_PATH` | `child_photos` | Directory for children's photos (school timetables) |
 | `PHOTO_AI_DB_PATH` | `photo_ai.db` | Photo AI insights, album suggestions, similar-photo groups (SQLite) |
 | `OLLAMA_URL` | (empty) | Optional local Ollama base URL (e.g. `http://host.docker.internal:11434`) to enable Photo AI (ADR 0019) |

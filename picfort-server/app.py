@@ -110,6 +110,7 @@ from events import DEFAULT_LIMIT as EVENTS_DEFAULT_LIMIT, EventStore
 from family import FamilyStore
 from invites import InviteStore, TooManyWrongCodes
 from immich import IMMICH_CHECK_LOG, IMMICH_OK, ImmichClient
+from locations import LocationStore
 from photo_ai import ImmichTagger, OllamaAnalyzer, PhotoAiConfig, PhotoAiStore, PhotoAiWorker
 from shopping import ShoppingStore
 from school import SchoolStore
@@ -129,6 +130,7 @@ from routes import (
     events_blueprint,
     family_blueprint,
     invites_blueprint,
+    locations_blueprint,
     photo_insights_blueprint,
     school_blueprint,
     shopping_blueprint,
@@ -305,7 +307,8 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
                frame_fetch=None, clock=time.monotonic, data_dir: str | None = None,
                partner_lookup=None, crashes: CrashStore = None,
                video_ai: VideoAiStore = None, video_ai_worker: VideoAiWorker = None,
-               invites: InviteStore = None, crash_retracer: CrashRetracer = None) -> Flask:
+               invites: InviteStore = None, crash_retracer: CrashRetracer = None,
+               locations: LocationStore = None) -> Flask:
     app = Flask(__name__)
     if api_key:
         # The browser frame's and dashboard's pages have no secrets: they ask for the key (T-072, T-095).
@@ -426,6 +429,8 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
         app.register_blueprint(events_blueprint(events))
     if school is not None:
         app.register_blueprint(school_blueprint(school))
+    if locations is not None:
+        app.register_blueprint(locations_blueprint(locations))
     on_member_removed = []
     if photo_ai is not None:
         key_permissions = [video_ai_worker.permissions] if video_ai_worker is not None else []
@@ -444,6 +449,7 @@ def create_app(controller: FrameController, slideshow: Slideshow, immich: Immich
         for name, store in (
             ("wall", wall), ("shopping", shopping), ("family", family), ("events", events),
             ("school", school), ("photo_ai", photo_ai), ("video_ai", video_ai), ("crashes", crashes),
+            ("locations", locations),
         )
         if store is not None
     }
@@ -525,6 +531,7 @@ def require_api_key(app: Flask, api_key: str, open_paths=frozenset(), clock=time
 AUTH_PREFIXES = (
     "/invites", "/wall", "/lists", "/receipts", "/spending", "/wishlist",
     "/events", "/school", "/family", "/photo-insights", "/video-insights", "/crashes",
+    "/locations",
 )
 
 
@@ -620,6 +627,7 @@ if __name__ == "__main__":
     event_store = EventStore(os.environ.get("EVENTS_DB_PATH", "events.db"))
     school_store = SchoolStore(os.environ.get("SCHOOL_DB_PATH", "school.db"),
                                os.environ.get("CHILD_PHOTOS_PATH", "child_photos"))
+    location_store = LocationStore(os.environ.get("LOCATIONS_DB_PATH", "locations.db"))
     crash_store = CrashStore(os.environ.get("CRASHES_DB_PATH", "crashes.db"))
     # Readable traces from release builds: their R8 mapping comes from the GitHub release (T-149).
     crash_retracer = CrashRetracer(crash_store, MappingCache.from_env())
@@ -633,7 +641,7 @@ if __name__ == "__main__":
                      photo_ai_store, photo_ai_worker, photo_ai_tagger,
                      partner_lookup=immich_partners(config.immich_url), crashes=crash_store,
                      video_ai=video_ai_store, video_ai_worker=video_ai_worker, invites=InviteStore(),
-                     crash_retracer=crash_retracer)
+                     crash_retracer=crash_retracer, locations=location_store)
     port = int(os.environ.get("PORT", "5000"))
     log.info("Listening on port %s", port)
     # waitress, not Flask's development server: made for long-running use, and it handles

@@ -99,6 +99,16 @@ Weekly timetable per child: bell schedule (period times), lessons and extracurri
 | `PATCH /school/children/<id>/entries/<entry>`, `DELETE …/<entry>` | Edit or delete an entry. |
 | `POST /school/children/<id>/copy-day`, `POST /school/children/<id>/copy-periods` | Copy a day's entries or another child's bell schedule. |
 
+## Family map
+
+Each member's last position (T-150, [ADR 0027](../docs/decisions/0027-family-map.md)): one per person, no history. Stored in `locations.db` (`LOCATIONS_DB_PATH`); positions older than 7 days are deleted. Coordinates are never logged.
+
+| Endpoint | Result |
+|---|---|
+| `GET /locations` | `{"locations": [{"user_id", "lat", "lon", "accuracy_m", "recorded_at"}, …]}` for everyone who shares (`accuracy_m` may be `null`; `recorded_at` in UTC). |
+| `PUT /locations/me` | `{"lat", "lon", "accuracy_m"?, "recorded_at"}` → `204`; replaces the caller's position. `recorded_at` is ISO 8601 with a time zone; a future time becomes the server's, a time older than the saved position is ignored. |
+| `DELETE /locations/me` | `204`; deletes the caller's position (sharing turned off). |
+
 ## Crash reports
 
 Crash and ANR reports from family phones, without exception messages (T-116, ADR 0021). Stored in `crashes.db` (90 days / newest 500 rows) and surfaced grouped on `/dashboard` (via `/dashboard/data`, guarded by `PICFORT_API_KEY`). Release builds' frames are deobfuscated in the background with the `mapping.txt` of their GitHub release (T-149; `CRASH_MAPPINGS_PATH`, `CRASH_MAPPINGS_URL`, empty = off).
