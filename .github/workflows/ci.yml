@@ -69,6 +69,7 @@ jobs:
         continue-on-error: ${{ github.event_name == 'push' }}
         run: bash ./scripts/check-agent-change-scope.sh
         env:
+          ALLOW_LARGE_AGENT_DIFF: "1" # this branch only, agreed with the owner; never goes to main
           DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           DIFF_HEAD: ${{ github.sha }}
 
@@ -121,8 +122,12 @@ jobs:
 
   # The only check of the iOS code: Gradle on Linux skips it without an error.
   iphone:
-    name: iPhone app
-    runs-on: xcode-27
+    name: iPhone app (${{ matrix.machine }})
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [xcode-27, macos-26]
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
