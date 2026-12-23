@@ -2,6 +2,7 @@ package com.github.ljarka.picfort.ui.map
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.ljarka.picfort.core.model.CurrentLocation
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.model.MapNote
@@ -16,7 +17,9 @@ import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val REFRESH_MS = 60_000L
+private const val HERE_FAILED_MS = 6_000L
 
 @HiltViewModel
 internal class FamilyMapViewModel(
@@ -39,6 +43,7 @@ internal class FamilyMapViewModel(
     private val mapNotes: MapNotes,
     private val mapPhotos: MapPhotos,
     private val preferences: MapPreferences,
+    private val phone: CurrentLocation,
     private val clock: Clock,
 ) : ViewModel() {
     @Inject
@@ -50,7 +55,8 @@ internal class FamilyMapViewModel(
         mapNotes: MapNotes,
         mapPhotos: MapPhotos,
         preferences: MapPreferences,
-    ) : this(backend, family, reporter, pollTrigger, mapNotes, mapPhotos, preferences, Clock.systemUTC())
+        phone: CurrentLocation,
+    ) : this(backend, family, reporter, pollTrigger, mapNotes, mapPhotos, preferences, phone, Clock.systemUTC())
 
     /** The screen without the members' names and pictures. */
     private data class Loaded(
@@ -72,9 +78,12 @@ internal class FamilyMapViewModel(
         /** A new number loads the photos again. */
         val photosTry: Int = 0,
         val focus: MapFocus = MapFocus(),
+        val here: Position? = null,
+        val locating: Boolean = false,
+        val hereFailed: Boolean = false,
     ) {
-        fun focusedOn(memberId: String? = null, noteId: Int? = null) =
-            copy(focus = MapFocus(memberId, noteId, focus.seq + 1))
+        fun focusedOn(memberId: String? = null, noteId: Int? = null, here: Boolean = false) =
+            copy(focus = MapFocus(memberId, noteId, here, focus.seq + 1))
     }
 
     /** The best photos an Immich person is in. */
@@ -106,6 +115,7 @@ internal class FamilyMapViewModel(
         ::Family,
     )
     private var noteOpened = false
+    private var locating: Job? = null
 
     val state: StateFlow<FamilyMapUi> =
         combine(loaded, people, ::ui)
@@ -132,6 +142,9 @@ internal class FamilyMapViewModel(
         photosFailed = l.showPhotos && l.photosFailed,
         linkedIds = people.personIds.keys,
         focus = l.focus,
+        here = l.here,
+        locating = l.locating,
+        hereFailed = l.hereFailed,
     )
 
     private fun photosToShow(l: Loaded, personIds: Map<String, String>): List<MapPhoto>? {
@@ -153,6 +166,7 @@ internal class FamilyMapViewModel(
         }
         pollEvery(REFRESH_MS) {
             launch { refreshNotes() }
+            launch { refreshHere() }
             refresh()
         }
     }
@@ -255,6 +269,47 @@ internal class FamilyMapViewModel(
 
     /** The full-screen viewer's source for the tapped photos. */
     fun viewerSource(ids: List<String>): String = mapPhotos.viewerSource(ids)
+
+    /**
+     * "My location": the map goes to where the phone is. Only on this phone, also when I don't share.
+     * At once to the place known so far, then to the fresh one, unless something else was tapped meanwhile.
+     */
+    fun locate() {
+        recheck()
+        if (loaded.value.locating) return
+        locating?.cancel() // may still be showing that it failed
+        locating = viewModelScope.launch {
+            loaded.update {
+                val next = it.copy(locating = true, hereFailed = false)
+                if (it.here != null) next.focusedOn(here = true) else next
+            }
+            val seq = loaded.value.focus.seq
+            val fix = try {
+                herePosition()
+            } finally {
+                loaded.update { it.copy(locating = false) }
+            }
+            loaded.update {
+                val next = it.copy(here = fix, hereFailed = fix == null)
+                val untouched = it.focus.seq == seq && it.noteIds.isEmpty()
+                if (fix != null && untouched) next.focusedOn(here = true) else next
+            }
+            if (fix == null) {
+                delay(HERE_FAILED_MS)
+                loaded.update { it.copy(hereFailed = false) }
+            }
+        }
+    }
+
+    /** The dot follows the phone while the map is open; an old place would be wrong, so then it goes. */
+    private suspend fun refreshHere() {
+        if (loaded.value.here == null || loaded.value.locating) return
+        val fix = herePosition()
+        loaded.update { it.copy(here = fix) }
+    }
+
+    private suspend fun herePosition(): Position? =
+        if (phone.isAllowed) phone.current()?.let { Position(it.lat, it.lon, it.accuracyM, clock.instant()) } else null
 
     fun turnSharingOn() {
         reporter.setSharing(true)

@@ -165,6 +165,12 @@ class FamilyMapScreenshotTest {
     fun photos_none() = snap(withPhotos.copy(photos = emptyList()))
 
     @Test
+    fun finding_my_location() = snap(withNotes.copy(locating = true))
+
+    @Test
+    fun my_location_not_found() = snap(withNotes.copy(hereFailed = true))
+
+    @Test
     fun photos_failed() = snap(withPhotos.copy(photos = null, photosFailed = true))
 
     @Test

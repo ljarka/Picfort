@@ -1,12 +1,14 @@
 package com.github.ljarka.picfort.ui.map
 
 import androidx.compose.ui.graphics.Color
+import com.github.ljarka.picfort.core.model.CurrentLocation
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.model.MapNote
 import com.github.ljarka.picfort.core.model.MapNotes
 import com.github.ljarka.picfort.core.model.MapPhoto
 import com.github.ljarka.picfort.core.model.MapPhotos
+import com.github.ljarka.picfort.core.model.PhonePoint
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import java.time.Clock
 import java.time.Duration
@@ -15,6 +17,7 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -90,6 +93,13 @@ class FamilyMapTest {
     private fun note(id: Int, lat: Double = 10.0, author: String = "tata") =
         MapNote(id, author, author, "n$id", null, now, lat, 20.0, null)
 
+    private val phone = object : CurrentLocation {
+        override var isAllowed = true
+        var answer: suspend () -> PhonePoint? = { PhonePoint(50.0, 20.0, 30.0) }
+
+        override suspend fun current() = answer()
+    }
+
     private val sent = mutableListOf<String>()
     private var access = LocationAccess.Always
 
@@ -140,7 +150,7 @@ class FamilyMapTest {
             override suspend fun all() = notes()
         }
         val clock = Clock.fixed(now, ZoneOffset.UTC)
-        val vm = FamilyMapViewModel(backend, family, reporter, {}, mapNotes, photos, preferences, clock)
+        val vm = FamilyMapViewModel(backend, family, reporter, {}, mapNotes, photos, preferences, phone, clock)
         backgroundScope.launch { vm.state.collect {} }
         backgroundScope.launch { vm.keepFresh() }
         runCurrent()
@@ -446,6 +456,54 @@ class FamilyMapTest {
         assertTrue(hitsPin(10f, 15f)) // the age
         assertFalse(hitsPin(20f, -5f))
         assertFalse(hitsPin(38f, -60f))
+    }
+
+    @Test
+    fun `My location moves the map to the phone, sends nothing, and the dot then follows it`() = runTest {
+        access = LocationAccess.None // not shared with the family
+        val vm = open()
+        vm.locate()
+        runCurrent()
+        val bounds = checkNotNull(vm.state.value.camera()).bounds
+        assertTrue(bounds.south > 49.9 && bounds.north < 50.1)
+        assertEquals(emptyList<String>(), sent)
+        val key = vm.state.value.camera()?.key
+        phone.answer = { PhonePoint(51.0, 20.0, 30.0) }
+        advanceTimeBy(60_001)
+        assertEquals(51.0, checkNotNull(vm.state.value.here).lat, 0.0)
+        assertEquals("the map stays where I dragged it", key, vm.state.value.camera()?.key)
+        vm.locate()
+        runCurrent()
+        assertNotEquals(key, vm.state.value.camera()?.key)
+    }
+
+    @Test
+    fun `someone tapped while my location is being found stays on the map`() = runTest {
+        phone.answer = {
+            delay(5_000)
+            PhonePoint(50.0, 20.0, 30.0)
+        }
+        val vm = open()
+        vm.locate()
+        assertTrue(vm.state.value.locating)
+        vm.select("mama")
+        val key = vm.state.value.camera()?.key
+        advanceTimeBy(5_001)
+        assertFalse(vm.state.value.locating)
+        assertEquals(key, vm.state.value.camera()?.key)
+    }
+
+    @Test
+    fun `when the phone can't tell where it is, a notice says so for a moment`() = runTest {
+        phone.answer = { null }
+        val vm = open()
+        val key = vm.state.value.camera()?.key
+        vm.locate()
+        runCurrent()
+        assertTrue(vm.state.value.hereFailed)
+        assertEquals(key, vm.state.value.camera()?.key)
+        advanceTimeBy(6_001)
+        assertFalse(vm.state.value.hereFailed)
     }
 
     @Test

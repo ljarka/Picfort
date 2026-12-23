@@ -29,7 +29,12 @@ internal data class MapMember(val member: FamilyMember, val position: Position?)
 private const val SAME_SPOT_M = 20.0
 
 /** What the camera was last told to show. A new [seq] moves it there again after the user dragged the map. */
-internal data class MapFocus(val memberId: String? = null, val noteId: Int? = null, val seq: Int = 0)
+internal data class MapFocus(
+    val memberId: String? = null,
+    val noteId: Int? = null,
+    val here: Boolean = false,
+    val seq: Int = 0,
+)
 
 internal data class FamilyMapUi(
     val configured: Boolean = true,
@@ -56,6 +61,10 @@ internal data class FamilyMapUi(
     /** Members linked to a person in my Immich, whose photos can be found. */
     val linkedIds: Set<String> = emptySet(),
     val focus: MapFocus = MapFocus(),
+    /** Where this phone is, after "My location" was tapped. Never sent anywhere. */
+    val here: Position? = null,
+    val locating: Boolean = false,
+    val hereFailed: Boolean = false,
 ) {
     val photosLoading: Boolean get() = showPhotos && photos == null && !photosFailed
     val noPhotos: Boolean get() = showPhotos && !photosFailed && selectedId == null && photos?.isEmpty() == true
@@ -136,6 +145,8 @@ internal fun FamilyMapUi.camera(): CameraTarget? {
     val note = focus.noteId?.let { id -> notes?.firstOrNull { it.id == id } }
     val member = members.firstOrNull { it.member.id == focus.memberId }
     val bounds = when {
+        focus.here -> here?.let { boundsOf(listOf(it)) }
+
         note != null -> boundsOf(listOf(note.position))
 
         // Opened at a note that is still loading; if it's gone, everyone is a good start.

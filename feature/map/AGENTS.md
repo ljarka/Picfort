@@ -7,7 +7,7 @@ sends its position (T-151); the map shows everyone's (T-152) and the family's no
 
 | File | Purpose |
 |---|---|
-| `FamilyMapScreen.kt` | `FamilyMapScreen(onBack, onSetUpServer, noteId, onOpenOnWall, onOpenPhoto, onLinkMember, noteSheet)`, `FamilyMapTopBarAction` (Wall's top bar); people row, notices, selected card, "Find things" (Google Find Hub). The map is a slot: Paparazzi can't draw it |
+| `FamilyMapScreen.kt` | `FamilyMapScreen(onBack, onSetUpServer, noteId, onOpenOnWall, onOpenPhoto, onLinkMember, noteSheet)`, `FamilyMapTopBarAction` (Wall's top bar); people row, filters ("Photos", "Notes") top left, notices, selected card, icon-only actions bottom right ("My location", "Add note", "Find things" = Google Find Hub; hidden over a card). The map is a slot: Paparazzi can't draw it |
 | `FamilyMapViewModel.kt`, `FamilyMapModel.kt` | Refresh every 60 s while visible, own position sent on open, selection; ages, "old" after 1 h, camera bounds, accuracy circle |
 | `FamilyMapView.kt` | MapLibre view: OpenFreeMap positron/dark, pins as a `SymbolLayer`, empty background and a retry when tiles fail |
 | `MemberPin.kt` | Draws a member's pin (picture, ring, age) and a note's marker (photo, text or pile with a count) to bitmaps; `hitsPin` |
@@ -37,6 +37,9 @@ sends its position (T-151); the map shows everyone's (T-152) and the family's no
   user's own: Immich tags belong to one user. With photos on, the row also shows members added by hand; a
   selected one filters by their linked Immich person. A loaded thumbnail changes the layer's `iconImage` rule,
   not the source: with 20 000 photos clustering again would be slow.
+- "My location" (`FamilyMapViewModel.locate`) uses `CurrentLocation`: works without sharing, asks only for "while using", and
+  the position (`here`, a dot refreshed every minute) stays on this phone.
+- Buttons over the map are Haze glass (`GlassButton`); it samples the map only because `FamilyMapView` uses `textureMode`.
 - `FamilyMapView` saves the camera with its padding (without it the map comes back shifted).
 - Only `:core:*` dependencies, never another feature.
 

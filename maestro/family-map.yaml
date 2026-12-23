@@ -1,5 +1,5 @@
 # Family map (T-152): Wall → map icon → my position is sent and shown; tapping me shows its age and
-# accuracy, tapping again shows everyone; Back returns to the Wall.
+# accuracy, tapping again shows everyone; "My location" finds the phone; Back returns to the Wall.
 # Test server only: changes the test account's position. English system language.
 appId: com.github.ljarka.picfort
 name: Family map
@@ -41,5 +41,10 @@ name: Family map
 - assertVisible: "Accurate to about .*"
 - tapOn: "Show everyone"
 - assertNotVisible: "Accurate to about .*"
+- tapOn: "My location"
+- extendedWaitUntil:
+    visible: "My location"
+    timeout: 35000
+- assertNotVisible: "Can’t find where you are.*"
 - back
 - assertVisible: "Family Wall"

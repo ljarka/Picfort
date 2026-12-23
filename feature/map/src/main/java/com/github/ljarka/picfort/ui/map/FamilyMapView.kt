@@ -1,6 +1,7 @@
 package com.github.ljarka.picfort.ui.map
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PointF
 import androidx.annotation.ColorInt
 import androidx.compose.runtime.Composable
@@ -41,9 +42,14 @@ import org.maplibre.android.style.expressions.Expression.has
 import org.maplibre.android.style.expressions.Expression.literal
 import org.maplibre.android.style.expressions.Expression.switchCase
 import org.maplibre.android.style.expressions.Expression.toString
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
@@ -72,6 +78,7 @@ internal const val MOVE_MS = 600
 private const val PINS = "picfort-pins"
 private const val CIRCLE = "picfort-accuracy"
 private const val CIRCLE_LINE = "picfort-accuracy-line"
+private const val HERE = "picfort-here"
 private const val MEMBER_ID = "member"
 private const val IMAGE = "image"
 private const val ORDER = "order"
@@ -91,6 +98,8 @@ internal const val MAX_ZOOM = 19
 internal class MapPin(val memberId: String, val position: Position, val image: Bitmap, val order: Int)
 
 internal class AccuracyCircle(val position: Position, @ColorInt val color: Int)
+
+internal data class HereDot(val position: Position, @ColorInt val color: Int)
 
 /** Where the camera goes; a new [key] moves it, the same key leaves the map where the user dragged it. */
 internal class CameraTarget(val key: String, val bounds: MapBounds)
@@ -121,6 +130,8 @@ internal fun FamilyMapView(
     notes: NoteMarkers,
     photos: PhotoMarkers,
     circle: AccuracyCircle?,
+    /** Where this phone is: a dot under the pins. */
+    here: HereDot?,
     camera: CameraTarget?,
     insets: MapInsets,
     dark: Boolean,
@@ -296,6 +307,12 @@ internal fun FamilyMapView(
             ready.getLayer(CIRCLE_LINE)?.setProperties(lineColor(circle.color))
         }
     }
+    LaunchedEffect(style, here) {
+        val ready = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
+        val dots = listOfNotNull(here?.let { Feature.fromGeometry(Point.fromLngLat(it.position.lon, it.position.lat)) })
+        ready.getSourceAs<GeoJsonSource>(HERE)?.setGeoJson(FeatureCollection.fromFeatures(dots))
+        if (here != null) ready.getLayer(HERE)?.setProperties(circleColor(here.color))
+    }
     LaunchedEffect(map, camera?.key) {
         val ready = map ?: return@LaunchedEffect
         val target = camera?.takeIf { it.key != shownCamera } ?: return@LaunchedEffect
@@ -369,6 +386,7 @@ private fun emptyStyle(dark: Boolean): Style.Builder {
 private fun Style.withFamilyLayers(photos: PhotoLayer): Style = apply {
     addSource(GeoJsonSource(CIRCLE))
     addSource(GeoJsonSource(PINS))
+    addSource(GeoJsonSource(HERE))
     addSource(
         GeoJsonSource(
             NOTES,
@@ -391,6 +409,13 @@ private fun Style.withFamilyLayers(photos: PhotoLayer): Style = apply {
             ),
             iconAllowOverlap(true),
             iconIgnorePlacement(true),
+        ),
+    )
+    addLayer(
+        CircleLayer(HERE, HERE).withProperties(
+            circleRadius(8f),
+            circleStrokeWidth(3f),
+            circleStrokeColor(Color.WHITE),
         ),
     )
     addLayer(

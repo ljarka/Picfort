@@ -2,6 +2,7 @@ package com.github.ljarka.picfort.ui.map
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -105,16 +106,12 @@ internal fun rememberLocationAccessRequest(onChange: (LocationAccess) -> Unit): 
     val activity = LocalActivity.current
     var explain by remember { mutableStateOf(false) }
 
-    fun openAppSettings() = context.startActivity(
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-    )
-
     val always = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         onChange(locationAccess(context))
         if (!granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             activity.neverAsksAgain(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         ) {
-            openAppSettings()
+            context.openAppSettings()
         }
     }
     val whileInUse = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -126,7 +123,7 @@ internal fun rememberLocationAccessRequest(onChange: (LocationAccess) -> Unit): 
             LocationAccess.WhileInUse -> explain = true
 
             LocationAccess.None ->
-                if (activity.neverAsksAgain(Manifest.permission.ACCESS_COARSE_LOCATION)) openAppSettings()
+                if (activity.neverAsksAgain(Manifest.permission.ACCESS_COARSE_LOCATION)) context.openAppSettings()
         }
     }
     if (explain) {
@@ -150,6 +147,34 @@ internal fun rememberLocationAccessRequest(onChange: (LocationAccess) -> Unit): 
         }
     }
 }
+
+/**
+ * Runs [onAllowed] at once, or after Android's question about the position while Picfort is open: enough
+ * for "My location". When Android no longer asks, opens Picfort's page in the system settings.
+ */
+@Composable
+internal fun rememberWhileInUseRequest(onAllowed: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (locationAccess(context) != LocationAccess.None) {
+            onAllowed()
+        } else if (activity.neverAsksAgain(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            context.openAppSettings()
+        }
+    }
+    return {
+        if (locationAccess(context) == LocationAccess.None) {
+            ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        } else {
+            onAllowed()
+        }
+    }
+}
+
+private fun Context.openAppSettings() = startActivity(
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+)
 
 private fun Activity?.neverAsksAgain(permission: String): Boolean =
     this != null && !ActivityCompat.shouldShowRequestPermissionRationale(this, permission)

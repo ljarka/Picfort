@@ -40,6 +40,9 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil)
     implementation(libs.maplibre.android)
+    implementation(libs.haze)
+    implementation(libs.haze.glass)
+    implementation(libs.haze.glass.material3)
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
 
