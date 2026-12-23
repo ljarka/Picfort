@@ -1,6 +1,6 @@
 # T-157 — School in shared code (iPhone pilot, step 2)
 
-**Status:** ready
+**Status:** in-progress
 **Component:** Android (new `:shared:school`, `:feature:school`)
 **Depends on:** T-156 (same branch, `kmp-pilot`)
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md) (proposed)

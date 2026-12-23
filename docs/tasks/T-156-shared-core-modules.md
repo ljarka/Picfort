@@ -1,6 +1,6 @@
 # T-156 — Shared core modules for Android and iOS (iPhone pilot, step 1)
 
-**Status:** in-progress
+**Status:** done (1ebf6c6)
 **Component:** Android build (`build-logic`, `:core:model`, `:core:ui`, new `:core:server`, `:core:network`), CI
 **Depends on:** —
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md) (proposed)
@@ -78,7 +78,7 @@ interface PicfortServer {
 - [x] `lintDebug` runs `lintAndroidMain` in `:core:model`, `:core:ui` and `:core:server`.
 - [x] `:app` still resolves Compose 1.13.1, Material 3 1.5.0 and Lifecycle 2.11.0.
 - [x] Written here, before and after: release APK size, time of a clean `verifyPaparazziDebug assembleDebug`.
-- [ ] `AGENTS.md` of every touched module and the root module map updated; the Definition of Done is met.
+- [x] `AGENTS.md` of every touched module and the root module map updated; the Definition of Done is met.
 
 ## As built (2026-12-23)
 
