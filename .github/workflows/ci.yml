@@ -83,7 +83,7 @@ jobs:
       # unit tests of the modules that have them; testDebugUnitTest adds the other modules.
       - name: Code style, unit tests, screenshots, lint, build
         id: android_checks
-        run: ./gradlew ktlintCheck testDebugUnitTest verifyPaparazziDebug lintDebug assembleDebug
+        run: ./gradlew --stacktrace ktlintCheck testDebugUnitTest verifyPaparazziDebug lintDebug assembleDebug
 
       - name: Collect agent KPI snapshot
         if: always()
@@ -120,7 +120,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
 
   # The only check of the iOS code: Gradle on Linux skips it without an error.
-  # Not on `xcode-27`: GitHub often has no such machine, and after 15 minutes of waiting CI goes red.
+  # When GitHub has no free Mac for 15 minutes, it cancels this job and CI goes red: run the job again.
   iphone:
     name: iPhone app
     runs-on: macos-26
