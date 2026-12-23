@@ -31,10 +31,11 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 
 | Module | Scope | Status |
 |---|---|---|
-| `:core:model` | Pure domain models (`FamilyMember`, `ShoppingList`, `FamilyEvent`, provider interfaces) | done |
-| `:core:ui` | Design tokens, `PicfortTheme`, `MemberAvatar`, `ServerRequiredContent`, shared drawables | done |
+| `:core:model` | Pure domain models (`FamilyMember`, `ShoppingList`, `FamilyEvent`, provider interfaces); Android + iOS | done |
+| `:core:ui` | Design tokens, `PicfortTheme`, `MemberAvatar`, `ServerRequiredContent`, shared drawables; Android + iOS | done |
 | `:core:database` | Room DB v29, DAOs (`BackupDao`, `RemoteAssetsDao`, `UsersDao`), Entities | done |
 | `:core:network` | `PicfortServerClient`, `ServerUrlStore`, `AccessTokenStore`, `FrameSettingsStore` | done |
+| `:core:server` | The server as shared code sees it: `PicfortServer`, `PicfortServerException`; Android + iOS | done |
 | `:feature:wall` | Family Wall posts feed, photo posting, reactions, today summary panel | done |
 | `:feature:shopping` | Shared shopping lists, checklist items, categories, receipts & spending (wishlist: T-041/42) | done |
 | `:feature:events` | Family events, birthdays, recurring countdowns, detail & form | done |
@@ -53,6 +54,7 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 3. **Core Layer Boundaries** — `:core:model` has zero UI/network/db dependencies; `:core:ui` has no db/network dependencies.
 4. **Fast Isolated Tests** — Run tests per module: `./gradlew :feature:<name>:testDebugUnitTest :feature:<name>:verifyPaparazziDebug` (takes ~2s).
 5. **Enforced Boundaries** — Verified by `./scripts/check-modular-boundaries.sh`.
+6. **Code shared with iOS** ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md), pilot) — modules with the `picfort.kmp.library` plugin; no `java.*`, `android.*`, Hilt or OkHttp in `commonMain`. A `:shared:<name>` belongs to `:feature:<name>` only.
 
 ## Definition of Done (every task)
 

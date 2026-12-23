@@ -44,6 +44,7 @@ Tech stack: Kotlin, Jetpack Compose, Room, Hilt, Retrofit, WorkManager, Media3
   └─► :feature:{wall, shopping, events, family, frame, school, timeline, map, school-journal}
         └─► :core:ui, :core:database, :core:network
               └─► :core:model  (domain models + cross-feature contracts)
+                  :core:server (the Picfort server as shared code sees it; :core:network implements it)
 ```
 
 `:feature:school-journal` talks to a separate server (school-server) and is built to be deleted
@@ -54,6 +55,7 @@ without touching other modules ([ADR 0017](decisions/0017-school-journal-removab
   bound to implementations by Hilt in `:app`.
 - `:core:model` has no UI, network or database dependencies; `:core:ui` has no network or
   database dependencies.
+- `:core:model`, `:core:ui` and `:core:server` also compile for iOS (pilot, [ADR 0028](decisions/0028-iphone-shared-kotlin.md)).
 - `./scripts/check-modular-boundaries.sh` enforces these rules. Each module's scope, files
   and tests are in its own `AGENTS.md` (module map in the root [`AGENTS.md`](../AGENTS.md)).
 

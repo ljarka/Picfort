@@ -4,6 +4,7 @@
 /app/src/main/java/com/github/ljarka/picfort/MainActivity.kt @ljarka
 /app/src/main/java/com/github/ljarka/picfort/AppNavigation.kt @ljarka
 /core/network/src/main/java/com/github/ljarka/picfort/core/network/ @ljarka
+/core/server/src/ @ljarka
 /picfort-server/app.py @ljarka
 /picfort-server/auth.py @ljarka
 /.github/workflows/ @ljarka

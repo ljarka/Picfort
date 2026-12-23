@@ -1,5 +1,9 @@
 package com.github.ljarka.picfort.core.network
 
+import com.github.ljarka.picfort.core.server.PicfortServer
+import com.github.ljarka.picfort.core.server.ServerMethod
+import com.github.ljarka.picfort.core.server.ServerReply
+import com.github.ljarka.picfort.core.server.ServerRequest
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Qualifier
@@ -9,8 +13,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -30,10 +36,13 @@ class PicfortServerClient @Inject constructor(
     private val settings: FrameSettingsStore,
     private val tokens: AccessTokenStore,
     private val json: Json,
-) {
-    data class Reply(val code: Int, val body: String, val etag: String?)
+) : PicfortServer {
+    override val isConfigured: Boolean get() = normalizeFrameUrl(settings.frameUrl) != null
 
-    val isConfigured: Boolean get() = normalizeFrameUrl(settings.frameUrl) != null
+    override fun resolve(path: String): String? = normalizeFrameUrl(settings.frameUrl)?.resolve(path)?.toString()
+
+    override suspend fun call(request: ServerRequest, notFound: () -> PicfortServerException): ServerReply =
+        execute(request.toOkHttp(base()), notFound)
 
     fun base(address: String = settings.frameUrl): HttpUrl =
         normalizeFrameUrl(address) ?: throw PicfortServerException.NotConfigured()
@@ -46,8 +55,8 @@ class PicfortServerClient @Inject constructor(
         execute(request) { PicfortServerException.NoWall() }
     }
 
-    /** 2xx and 304 come back as a [Reply]; everything else throws. [notFound] maps a 404. */
-    suspend fun execute(unsigned: Request, notFound: () -> PicfortServerException): Reply =
+    /** 2xx and 304 come back as a [ServerReply]; everything else throws. [notFound] maps a 404. */
+    suspend fun execute(unsigned: Request, notFound: () -> PicfortServerException): ServerReply =
         withContext(Dispatchers.IO) {
             // Signed here too (not only by PicfortAuthInterceptor), so an address that isn't saved
             // yet can be tested. Only ever for family features (ADR 0006).
@@ -57,7 +66,7 @@ class PicfortServerClient @Inject constructor(
                     val body = response.readParsedBody<ErrorBody>(json)
                     if (response.isPicfortKeyRejected()) throw PicfortServerException.WrongApiKey()
                     when (response.code) {
-                        in 200..299, 304 -> Reply(response.code, body.text, response.header("ETag"))
+                        in 200..299, 304 -> ServerReply(response.code, body.text, response.header("ETag"))
 
                         401 -> throw PicfortServerException.NotAccepted()
 
@@ -102,4 +111,16 @@ class PicfortServerClient @Inject constructor(
                 throw PicfortServerException.Unreachable(request.url.host)
             }
         }
+}
+
+/** The request for the server at [base]. A change without JSON sends an empty body, a GET sends none. */
+internal fun ServerRequest.toOkHttp(base: HttpUrl): Request {
+    val url = base.newBuilder()
+    path.forEach { url.addPathSegment(it) }
+    query.forEach { (name, value) -> url.addQueryParameter(name, value) }
+    val body = when {
+        method == ServerMethod.GET -> null
+        else -> json?.toRequestBody("application/json".toMediaType()) ?: ByteArray(0).toRequestBody()
+    }
+    return Request.Builder().url(url.build()).method(method.name, body).build()
 }

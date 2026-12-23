@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.github.ljarka.picfort.core.model.BirthDate
 import com.github.ljarka.picfort.core.model.FamilyMember
+import com.github.ljarka.picfort.core.model.formatDisplay
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
 import java.time.Instant
 import java.time.LocalDate

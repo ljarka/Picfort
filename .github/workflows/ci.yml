@@ -79,11 +79,11 @@ jobs:
           DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           DIFF_HEAD: ${{ github.sha }}
 
-      # verifyPaparazziDebug runs all unit tests and compares the screenshots
-      # with the checked-in images.
+      # verifyPaparazziDebug compares the screenshots with the checked-in images and runs the
+      # unit tests of the modules that have them; testDebugUnitTest adds the other modules.
       - name: Code style, unit tests, screenshots, lint, build
         id: android_checks
-        run: ./gradlew ktlintCheck verifyPaparazziDebug lintDebug assembleDebug
+        run: ./gradlew ktlintCheck testDebugUnitTest verifyPaparazziDebug lintDebug assembleDebug
 
       - name: Collect agent KPI snapshot
         if: always()

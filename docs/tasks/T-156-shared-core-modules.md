@@ -1,6 +1,6 @@
 # T-156 — Shared core modules for Android and iOS (iPhone pilot, step 1)
 
-**Status:** ready
+**Status:** in-progress
 **Component:** Android build (`build-logic`, `:core:model`, `:core:ui`, new `:core:server`, `:core:network`), CI
 **Depends on:** —
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md) (proposed)
@@ -72,10 +72,36 @@ interface PicfortServer {
 
 ## Done when
 
-- [ ] `compileKotlinIosSimulatorArm64` is green for the three core modules.
-- [ ] `verifyPaparazziDebug` is green and no PNG changed.
-- [ ] `testDebugUnitTest` runs `PollingTest` and `JustifiedLayoutTest`; a deliberately broken assertion fails it.
-- [ ] `lintDebug` runs `lintAndroidMain` in `:core:model`, `:core:ui` and `:core:server`.
-- [ ] `:app` still resolves Compose 1.13.1, Material 3 1.5.0 and Lifecycle 2.11.0.
-- [ ] Written here, before and after: release APK size, time of a clean `verifyPaparazziDebug assembleDebug`.
+- [x] `compileKotlinIosSimulatorArm64` is green for the three core modules.
+- [x] `verifyPaparazziDebug` is green and no PNG changed.
+- [x] `testDebugUnitTest` runs `PollingTest` and `JustifiedLayoutTest`; a deliberately broken assertion fails it.
+- [x] `lintDebug` runs `lintAndroidMain` in `:core:model`, `:core:ui` and `:core:server`.
+- [x] `:app` still resolves Compose 1.13.1, Material 3 1.5.0 and Lifecycle 2.11.0.
+- [x] Written here, before and after: release APK size, time of a clean `verifyPaparazziDebug assembleDebug`.
 - [ ] `AGENTS.md` of every touched module and the root module map updated; the Definition of Done is met.
+
+## As built (2026-12-23)
+
+| | Before (651e795) | After |
+|---|---|---|
+| Release APK | 26,495,129 B | 26,478,745 B |
+| Clean `verifyPaparazziDebug assembleDebug` | 89 s | 81 s |
+| Tests run by `testDebugUnitTest` | 756 | 762 |
+
+One measurement each on the same Mac, in fresh copies without the build cache. In the release APK only the
+compiled code differs (`classes.dex` and the baseline profile made from it); every other file is identical.
+
+Different from the design:
+
+- `PicfortServerClient.execute` also returns `ServerReply`; the nested `Reply` with the same fields is gone.
+- `:core:ui` needs only the Compose Multiplatform libraries, not the `org.jetbrains.compose` Gradle plugin.
+- `release.yml` runs `testDebugUnitTest` too: `JustifiedLayoutTest` used to run there through Paparazzi.
+- `core/server/src/` joined CODEOWNERS and the guard's critical paths, which covered
+  `PicfortServerException` in its old place.
+- Dropped as unused: serialization in `:core:model`, UI tooling in `:core:ui`.
+
+Checked on an emulator with the test server: `smoke.yaml` on the debug build; on the release build the wall,
+the timeline and "Colors from wallpaper" on and off.
+
+**Not checked: CI on Linux**, where the iOS targets are declared too. On a Mac the Android checks start no
+iOS compile task, and the shared modules' tests and lint download no iOS toolchain.

@@ -64,6 +64,7 @@ core/model/              Shared domain models and cross-feature contracts
 core/ui/                 Design system: theme, avatars, shared UI components
 core/database/           Room entities/DAOs for local cache and backup state
 core/network/            OkHttp/Retrofit clients, secure stores, network policies
+core/server/             The Picfort server's contract and errors, for code shared with iOS
 feature/wall/            Family Wall feed, reactions, frame photo card + today panel
 feature/shopping/        Shared shopping lists + offline copy, receipts, spending, wishlist
 feature/events/          Family events (upcoming/past, detail, form, reminders)

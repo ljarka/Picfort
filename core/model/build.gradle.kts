@@ -1,17 +1,23 @@
 plugins {
-    id("picfort.android.library")
-    alias(libs.plugins.kotlin.serialization)
+    id("picfort.kmp.library")
 }
 
-android {
-    namespace = "com.github.ljarka.picfort.core.model"
-}
+kotlin {
+    android {
+        namespace = "com.github.ljarka.picfort.core.model"
+    }
 
-dependencies {
-    api(libs.kotlinx.coroutines.core)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.ui.graphics)
-    implementation(libs.kotlin.serialization.json)
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
+    sourceSets {
+        commonMain.dependencies {
+            api(libs.kotlinx.coroutines.core)
+            implementation(libs.compose.mp.ui.graphics)
+        }
+        androidMain.dependencies {
+            implementation(project.dependencies.platform(libs.androidx.compose.bom))
+        }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.junit)
+            implementation(libs.kotlinx.coroutines.test)
+        }
+    }
 }

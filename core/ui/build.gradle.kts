@@ -1,29 +1,33 @@
 plugins {
-    id("picfort.android.library")
+    id("picfort.kmp.library")
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.paparazzi)
 }
 
-android {
-    namespace = "com.github.ljarka.picfort.core.ui"
-
-    buildFeatures {
-        compose = true
+kotlin {
+    android {
+        namespace = "com.github.ljarka.picfort.core.ui"
+        androidResources {
+            enable = true
+        }
     }
-}
 
-dependencies {
-    api(project(":core:model"))
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:model"))
 
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.ui)
-    implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
-    implementation(libs.androidx.material3)
-    implementation(libs.material.icons.core)
-    implementation(libs.coil)
-    implementation(libs.coil.network.okhttp)
-
-    testImplementation(libs.junit)
-    debugImplementation(libs.androidx.ui.tooling)
+            implementation(libs.compose.mp.runtime)
+            implementation(libs.compose.mp.foundation)
+            implementation(libs.compose.mp.ui)
+            implementation(libs.compose.mp.material3)
+            implementation(libs.compose.mp.material.icons.core)
+            implementation(libs.coil)
+        }
+        androidMain.dependencies {
+            implementation(project.dependencies.platform(libs.androidx.compose.bom))
+            implementation(libs.coil.network.okhttp)
+        }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.junit)
+        }
+    }
 }

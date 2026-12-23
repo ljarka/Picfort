@@ -11,6 +11,7 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    api(project(":core:server"))
 
     ksp(libs.hilt.android.compiler)
 

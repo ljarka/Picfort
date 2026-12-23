@@ -3,7 +3,8 @@
 OkHttp, credential storage, Picfort server client and network error mapping.
 
 ## Scope
-- Server client: `PicfortServerClient`, `PicfortServerException` (`com.github.ljarka.picfort.core.network`).
+- Server client: `PicfortServerClient` (`com.github.ljarka.picfort.core.network`). For code shared with iOS it implements
+  `PicfortServer` from `:core:server` (`PicfortServerClientTest`); `PicfortServerException` lives there too, same package.
 - Credentials & settings: `SecurePreferencesStore` (DataStore + Keystore, auto-recovers from lost/invalidated Keystore keys, non-blocking async writes; tested in `SecurePreferencesStoreTest`, T-108), `AccessTokenStore`, `FrameSettingsStore`,
   `normalizeFrameUrl()`; `defaultSchemeFor()` (no scheme typed: http:// on the local network, else https://;
   Immich and Picfort addresses, T-058).

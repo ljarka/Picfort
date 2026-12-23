@@ -1,6 +1,12 @@
 # :core:ui
 
-Design tokens, Theme, MemberAvatar, and reusable Compose components.
+Design tokens, Theme, MemberAvatar, and reusable Compose components. Compiles for Android and iOS ([ADR 0028](../../docs/decisions/0028-iphone-shared-kotlin.md)).
+
+## Source folders
+- `commonMain`: all the code, no `java.*` or `android.*`. The one difference between the systems is
+  `wallpaperColorScheme` (Material You on Android 12+, none on iOS): `Theme.android.kt`, `Theme.ios.kt`.
+- `androidMain/res`: drawables, for Android modules only (`R`). `androidHostTest`: unit tests.
+- Versions: Compose Multiplatform in common code; on Android the Compose BOM decides, as in every module.
 
 ## Scope
 - Theme definitions: `PicfortTheme`, navy/sky/coral palette taken from the app icon (cream light, navy-night dark; all `surfaceContainer*` roles set), light & dark tokens (`com.github.ljarka.picfort.core.ui.theme`).
@@ -18,5 +24,6 @@ Design tokens, Theme, MemberAvatar, and reusable Compose components.
 
 ## Verification
 ```bash
-./gradlew :core:ui:build
+./gradlew :core:ui:testDebugUnitTest
+./gradlew :core:ui:compileKotlinIosSimulatorArm64   # needs a Mac
 ```

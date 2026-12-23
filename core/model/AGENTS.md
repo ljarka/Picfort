@@ -1,6 +1,13 @@
 # :core:model
 
-Pure Kotlin/Android domain models shared across all features and core modules.
+Domain models shared across all features and core modules. Compiles for Android and iOS ([ADR 0028](../../docs/decisions/0028-iphone-shared-kotlin.md)).
+
+## Source folders
+- `commonMain` (both systems), only what School needs: `FamilyMember`, `BirthDate`, `FamilyMemberProvider`,
+  `SchoolMembership`, `AssistantProviders`, `ShoppingList`, `Polling`. No `java.*` or `android.*` here.
+- `androidMain`: everything else, plus `BirthDate.formatDisplay` (month names from `java.time`). Move a file to
+  `commonMain` when a shared feature needs it.
+- `androidHostTest`: unit tests.
 
 ## Scope
 - Shared data models: `FamilyMember`, `BirthDate`, `ShoppingList`, `ShoppingItem`, `FamilyEvent`, `EventsSegment`.
@@ -18,5 +25,6 @@ Pure Kotlin/Android domain models shared across all features and core modules.
 
 ## Verification
 ```bash
-./gradlew :core:model:build
+./gradlew :core:model:testDebugUnitTest
+./gradlew :core:model:compileKotlinIosSimulatorArm64   # needs a Mac
 ```
