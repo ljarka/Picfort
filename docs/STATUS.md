@@ -326,8 +326,8 @@ the owner decides at the end of T-158 ([ADR 0028](decisions/0028-iphone-shared-k
 | Task | Description | Status |
 |------|-------------|--------|
 | [T-156](tasks/T-156-shared-core-modules.md) | `:core:model` and `:core:ui` also compile for iOS; server contract in the new `:core:server`; CI runs all unit tests | `done` |
-| [T-157](tasks/T-157-school-shared-code.md) | School moves to `:shared:school`; Android looks and works the same | `in-progress` |
-| [T-158](tasks/T-158-school-on-iphone.md) | School on a real iPhone against the test server, then the owner's decision | `ready` |
+| [T-157](tasks/T-157-school-shared-code.md) | School moves to `:shared:school`; Android looks and works the same | `done` |
+| [T-158](tasks/T-158-school-on-iphone.md) | School on a real iPhone against the test server, then the owner's decision | `in-progress` |
 
 ---
 

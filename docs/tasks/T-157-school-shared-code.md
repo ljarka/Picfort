@@ -1,6 +1,6 @@
 # T-157 — School in shared code (iPhone pilot, step 2)
 
-**Status:** in-progress
+**Status:** done (60dfd3a1)
 **Component:** Android (new `:shared:school`, `:feature:school`)
 **Depends on:** T-156 (same branch, `kmp-pilot`)
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md) (proposed)
@@ -54,7 +54,7 @@ The School tab on Android runs from code that also compiles for iOS. Nothing vis
 - [x] Installed over the previous version, the app keeps the chosen child and the offline timetable.
 - [x] Maestro on the test server: `school.yaml`, `school-family.yaml`, `school-offline.yaml`.
 - [x] `:shared:school:compileKotlinIosSimulatorArm64` is green.
-- [ ] `AGENTS.md` of both modules and the root module map updated; the Definition of Done is met.
+- [x] `AGENTS.md` of both modules and the root module map updated; the Definition of Done is met.
 
 ## As built (2026-12-23)
 

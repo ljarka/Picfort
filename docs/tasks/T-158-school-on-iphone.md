@@ -1,6 +1,6 @@
 # T-158 — School on an iPhone, and the decision (iPhone pilot, step 3)
 
-**Status:** ready
+**Status:** in-progress
 **Component:** iOS (new `iosApp/`, `iosMain` in `:core:server` and `:shared:school`)
 **Depends on:** T-157 (same branch, `kmp-pilot`)
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md) (proposed)
