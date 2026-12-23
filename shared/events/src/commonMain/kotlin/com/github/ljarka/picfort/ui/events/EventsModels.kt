@@ -1,14 +1,12 @@
 package com.github.ljarka.picfort.ui.events
 
+import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.text.toUpperCase
 import com.github.ljarka.picfort.core.model.FamilyEvent
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.YearMonth
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import java.util.Locale
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+
+private const val MILLIS_IN_DAY = 24 * 60 * 60 * 1000L
 
 data class EventSection(val title: String, val isNow: Boolean = false, val events: List<FamilyEvent>)
 
@@ -17,10 +15,9 @@ data class DateBadgeText(val top: String, val bottom: String)
 /**
  * Converts Material3 DatePicker UTC milliseconds to a [LocalDate] without shifting by time zone.
  */
-fun pickerMillisToLocalDate(utcMillis: Long): LocalDate =
-    Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+fun pickerMillisToLocalDate(utcMillis: Long): LocalDate = LocalDate.fromEpochDays(utcMillis.floorDiv(MILLIS_IN_DAY))
 
-fun localDateToPickerMillis(date: LocalDate): Long = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+fun localDateToPickerMillis(date: LocalDate): Long = date.toEpochDays() * MILLIS_IN_DAY
 
 /**
  * Relative label for upcoming events: "Today", "Tomorrow", "in N days" (up to 60 days; null after).
@@ -28,12 +25,12 @@ fun localDateToPickerMillis(date: LocalDate): Long = date.atStartOfDay(ZoneOffse
  */
 fun relativeEventLabel(event: FamilyEvent, today: LocalDate): String? {
     if (event.isOngoingOn(today)) return null
-    val days = ChronoUnit.DAYS.between(today, event.startDate)
+    val days = today.daysUntil(event.startDate)
     return when {
-        days < 0L -> null
-        days == 0L -> "Today"
-        days == 1L -> "Tomorrow"
-        days <= 60L -> "in $days days"
+        days < 0 -> null
+        days == 0 -> "Today"
+        days == 1 -> "Tomorrow"
+        days <= 60 -> "in $days days"
         else -> null
     }
 }
@@ -47,66 +44,63 @@ fun formatEventDateRange(
     startDate: LocalDate,
     endDate: LocalDate?,
     today: LocalDate,
-    locale: Locale = Locale.ENGLISH,
+    locale: Locale = ENGLISH,
 ): String {
-    val effectiveEnd = endDate?.takeIf { it.isAfter(startDate) }
+    val effectiveEnd = endDate?.takeIf { it > startDate }
     val showStartYear = startDate.year != today.year || (effectiveEnd != null && effectiveEnd.year != startDate.year)
     if (effectiveEnd == null) {
         val pattern = if (showStartYear) "d MMM yyyy" else "d MMM"
-        return startDate.format(DateTimeFormatter.ofPattern(pattern, locale))
+        return formatDate(startDate, pattern, locale)
     }
     val showEndYear = effectiveEnd.year != today.year || effectiveEnd.year != startDate.year
     return if (startDate.year == effectiveEnd.year && startDate.month == effectiveEnd.month) {
         val monthPattern = if (showEndYear) "MMM yyyy" else "MMM"
-        val month = effectiveEnd.format(DateTimeFormatter.ofPattern(monthPattern, locale))
-        "${startDate.dayOfMonth}–${effectiveEnd.dayOfMonth} $month"
+        val month = formatDate(effectiveEnd, monthPattern, locale)
+        "${startDate.day}–${effectiveEnd.day} $month"
     } else {
         val startPattern = if (showStartYear) "d MMM yyyy" else "d MMM"
         val endPattern = if (showEndYear) "d MMM yyyy" else "d MMM"
-        val startStr = startDate.format(DateTimeFormatter.ofPattern(startPattern, locale))
-        val endStr = effectiveEnd.format(DateTimeFormatter.ofPattern(endPattern, locale))
+        val startStr = formatDate(startDate, startPattern, locale)
+        val endStr = formatDate(effectiveEnd, endPattern, locale)
         "$startStr – $endStr"
     }
 }
 
-fun formatEventDateBadge(startDate: LocalDate, endDate: LocalDate?, locale: Locale = Locale.ENGLISH): DateBadgeText {
-    val monthFmt = DateTimeFormatter.ofPattern("MMM", locale)
-    val effectiveEnd = endDate?.takeIf { it.isAfter(startDate) }
+fun formatEventDateBadge(startDate: LocalDate, endDate: LocalDate?, locale: Locale = ENGLISH): DateBadgeText {
+    fun month(date: LocalDate) = formatDate(date, "MMM", locale).toUpperCase(locale)
+    val effectiveEnd = endDate?.takeIf { it > startDate }
     if (effectiveEnd == null) {
         return DateBadgeText(
-            top = startDate.dayOfMonth.toString(),
-            bottom = startDate.format(monthFmt).uppercase(locale),
+            top = startDate.day.toString(),
+            bottom = month(startDate),
         )
     }
     return if (startDate.month == effectiveEnd.month && startDate.year == effectiveEnd.year) {
         DateBadgeText(
-            top = "${startDate.dayOfMonth}–${effectiveEnd.dayOfMonth}",
-            bottom = startDate.format(monthFmt).uppercase(locale),
+            top = "${startDate.day}–${effectiveEnd.day}",
+            bottom = month(startDate),
         )
     } else {
-        val sMon = startDate.format(monthFmt).uppercase(locale)
-        val eMon = effectiveEnd.format(monthFmt).uppercase(locale)
+        val sMon = month(startDate)
+        val eMon = month(effectiveEnd)
         DateBadgeText(
-            top = "${startDate.dayOfMonth} $sMon",
-            bottom = "– ${effectiveEnd.dayOfMonth} $eMon",
+            top = "${startDate.day} $sMon",
+            bottom = "– ${effectiveEnd.day} $eMon",
         )
     }
 }
 
-fun formatMonthHeader(yearMonth: YearMonth, locale: Locale = Locale.ENGLISH): String =
-    yearMonth.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)).uppercase(locale)
+/** "NOVEMBER 2026" for any day of that month. */
+fun formatMonthHeader(day: LocalDate, locale: Locale = ENGLISH): String =
+    formatDate(day, "MMMM yyyy", locale).toUpperCase(locale)
 
 /**
  * Groups upcoming events into an optional "NOW" section (ongoing multi-day events where
  * start <= today <= end) followed by month sections ordered by start date, then start time
  * (untimed first), then id.
  */
-fun groupUpcomingEvents(
-    events: List<FamilyEvent>,
-    today: LocalDate,
-    locale: Locale = Locale.ENGLISH,
-): List<EventSection> {
-    val upcoming = events.filter { !it.effectiveEndDate.isBefore(today) }
+fun groupUpcomingEvents(events: List<FamilyEvent>, today: LocalDate, locale: Locale = ENGLISH): List<EventSection> {
+    val upcoming = events.filter { it.effectiveEndDate >= today }
     val comparator = compareBy<FamilyEvent>(
         { it.startDate },
         { it.startTime != null },
@@ -119,10 +113,10 @@ fun groupUpcomingEvents(
         sections += EventSection(title = "NOW", isNow = true, events = ongoing)
     }
     futureOrTodayOneDay
-        .groupBy { YearMonth.from(it.startDate) }
-        .forEach { (ym, monthEvents) ->
+        .groupBy { it.startDate.year to it.startDate.month }
+        .forEach { (_, monthEvents) ->
             sections += EventSection(
-                title = formatMonthHeader(ym, locale),
+                title = formatMonthHeader(monthEvents.first().startDate, locale),
                 isNow = false,
                 events = monthEvents,
             )
@@ -133,9 +127,9 @@ fun groupUpcomingEvents(
 /**
  * Groups past events (latest effective end date first) into month sections by start date's month.
  */
-fun groupPastEvents(events: List<FamilyEvent>, today: LocalDate, locale: Locale = Locale.ENGLISH): List<EventSection> {
+fun groupPastEvents(events: List<FamilyEvent>, today: LocalDate, locale: Locale = ENGLISH): List<EventSection> {
     val past = events
-        .filter { it.effectiveEndDate.isBefore(today) }
+        .filter { it.effectiveEndDate < today }
         .sortedWith(
             compareByDescending<FamilyEvent> { it.effectiveEndDate }
                 .thenByDescending { it.startDate }
@@ -143,7 +137,7 @@ fun groupPastEvents(events: List<FamilyEvent>, today: LocalDate, locale: Locale 
         )
     val sections = mutableListOf<EventSection>()
     for (event in past) {
-        val header = formatMonthHeader(YearMonth.from(event.startDate), locale)
+        val header = formatMonthHeader(event.startDate, locale)
         val last = sections.lastOrNull()
         if (last != null && last.title == header) {
             sections[sections.lastIndex] = last.copy(events = last.events + event)
@@ -158,9 +152,9 @@ fun groupPastEvents(events: List<FamilyEvent>, today: LocalDate, locale: Locale 
 fun turnsLabel(event: FamilyEvent): String? = event.turns?.takeIf { event.isBirthday && it > 0 }?.let { "turns $it" }
 
 /** "Every week", or "Every week · until 20 Dec 2026"; null for an event that doesn't repeat. */
-fun repeatSummary(event: FamilyEvent, today: LocalDate, locale: Locale = Locale.ENGLISH): String? {
+fun repeatSummary(event: FamilyEvent, today: LocalDate, locale: Locale = ENGLISH): String? {
     val repeat = event.repeat ?: return null
     val until = event.repeatUntil ?: return repeat.label
     val pattern = if (until.year != today.year) "d MMM yyyy" else "d MMM"
-    return "${repeat.label} · until ${until.format(DateTimeFormatter.ofPattern(pattern, locale))}"
+    return "${repeat.label} · until ${formatDate(until, pattern, locale)}"
 }

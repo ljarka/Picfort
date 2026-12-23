@@ -20,6 +20,7 @@ Design tokens, Theme, MemberAvatar, and reusable Compose components. Compiles fo
 - App logo: `R.drawable.icon` (flat house + aperture, same as the launcher icon); shown only on the init/login screen.
 - `R.drawable.ic_photo_frame`: photo frame on a stand, the "Show on frame" action (T-118).
 - `R.drawable.ic_location`: map pin for the location line under Videos feed cards (T-124).
+- `PicfortIcons` (`Cake`, `Repeat`): `ImageVector`s for shared code, which can't read Android's drawables (T-160).
 - UI guidelines: Never hardcode hex color literals in feature screens; consume from `MaterialTheme.colorScheme`.
 
 ## Verification

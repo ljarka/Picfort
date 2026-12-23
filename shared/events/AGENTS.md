@@ -1,0 +1,43 @@
+# shared:events — AGENTS.md
+
+Family events as code for Android and iOS (T-160, [ADR 0028](../../docs/decisions/0028-iphone-shared-kotlin.md)): upcoming
+and past events, the detail, the form, repeats, birthdays, who an event is for. Used only by
+[`:feature:events`](../../feature/events/AGENTS.md), which has the Android parts, the screenshots and the Maestro flows,
+and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md), from T-161 on.
+
+## Scope & Files (package `…picfort.ui.events`)
+
+| File | Purpose |
+|---|---|
+| `EventsModels.kt` | Pure logic: grouping, relative labels, date ranges and badges, `turnsLabel`, `repeatSummary` |
+| `EventsApi.kt` | DTOs and `EventsBackend` over `PicfortServer`; `buildEventPatchJson` |
+| `EventsRepository.kt` | Upcoming and past lists, paging, midnight rollover; the app's `FamilyEventsProvider` |
+| `EventsViewModels.kt` | `EventsListViewModel`, `EventDetailViewModel`, `EventFormViewModel`: `open`, Android extends them |
+| `EventsListContent.kt` | The list screen and the three screens' states (`EventsListUi`, `EventDetailUi`, `EventFormUi`) |
+| `EventDetailContent.kt` | The detail; `reminderRow` and `list` are the places for what only Android has |
+| `EventFormContent.kt` | The form with its date, time and repeat pickers |
+| `EventMembers.kt` | "Who": `membersOf`, `MemberStack`, `WhoLine`, `WhoField`, `forMember` |
+| `EventAlbumUi.kt` | Album cover, detail card, album picker, who an album still has to be shared with (T-026) |
+| `EventsTime.kt` | `formatDate`: `java.time` on Android, `NSDateFormatter` on iOS; `hhmm()` |
+
+## Rules for this module
+
+- Common code has no `java.*`, `android.*`, Hilt or OkHttp. Dates are `kotlinx-datetime`, `Locale` is Compose's.
+- A file here must not share its name with one in `:feature:events`: the package is the same, so both would
+  compile to one class and the APK build fails.
+- Albums are optional: with `eventAlbums = null` the form has no album field and the detail no album card. The form still
+  carries the event's `albumId`, so saving there doesn't clear it. A PATCH sends only the fields that changed.
+- `EventDto` must not declare a companion object (it would replace the kotlinx serializer's).
+- `formatDate` patterns are Unicode ones, read the same way by both systems.
+- Depends only on `:core:model`, `:core:ui` and `:core:server`; Coil for album covers.
+
+How events behave (repeats, birthdays, who, the filter) is described in `:feature:events`.
+
+## Verification
+
+Tests of code that differs between the systems go to `commonTest`: they run on both.
+
+```bash
+./gradlew :shared:events:testDebugUnitTest :feature:events:testDebugUnitTest :feature:events:verifyPaparazziDebug
+./gradlew :shared:events:iosSimulatorArm64Test   # needs a Mac with Xcode
+```

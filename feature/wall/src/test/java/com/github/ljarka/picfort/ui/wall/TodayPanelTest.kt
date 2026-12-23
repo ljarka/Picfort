@@ -3,6 +3,8 @@ package com.github.ljarka.picfort.ui.wall
 import com.github.ljarka.picfort.core.model.FamilyEvent
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,7 +19,14 @@ class TodayPanelTest {
         end: LocalDate? = null,
         time: LocalTime? = null,
         created: String = "2026-11-01T10:00:00Z",
-    ) = FamilyEvent(id = id, title = "e$id", startDate = start, endDate = end, startTime = time, created = created)
+    ) = FamilyEvent(
+        id = id,
+        title = "e$id",
+        startDate = start.toKotlinLocalDate(),
+        endDate = end?.toKotlinLocalDate(),
+        startTime = time?.toKotlinLocalTime(),
+        created = created,
+    )
 
     private fun panel(vararg events: FamilyEvent, now: LocalTime = noon) = todayPanel(events.toList(), today, now)
 
@@ -124,14 +133,21 @@ class TodayPanelTest {
 
     @Test
     fun `birthday shows the member's name and age, today and as next`() {
-        val birthday = FamilyEvent(id = 9, title = "Ola's birthday", startDate = today, birthdayOf = "ola", turns = 9)
+        val birthday =
+            FamilyEvent(
+                id = 9,
+                title = "Ola's birthday",
+                startDate = today.toKotlinLocalDate(),
+                birthdayOf = "ola",
+                turns = 9,
+            )
         val names = mapOf("ola" to "Aleksandra")
 
         val onTheDay = panel(birthday)
         assertEquals("Aleksandra's birthday", onTheDay.event?.displayTitle(names::get))
         assertEquals("turns 9", onTheDay.eventTimeAndDay())
 
-        val ahead = panel(birthday.copy(startDate = today.plusDays(5)))
+        val ahead = panel(birthday.copy(startDate = today.plusDays(5).toKotlinLocalDate()))
         assertEquals("Next: Aleksandra's birthday, turns 9 · in 5 days", ahead.nextLine(names::get))
     }
 
@@ -140,7 +156,7 @@ class TodayPanelTest {
         val birthday = FamilyEvent(
             id = 9,
             title = "b",
-            startDate = today,
+            startDate = today.toKotlinLocalDate(),
             birthdayOf = "ola",
             turns = 9,
             created = "2026-11-10T10:00:00Z",

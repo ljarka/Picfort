@@ -42,6 +42,7 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 | `:feature:family` | Family members management, nickname/color editing, hidden toggles | done |
 | `:feature:frame` | Ambient e-paper frame control, photo push via `FrameSender`, pairing setup | done |
 | `:feature:school` | School timetables: child chips, "finishes at" card, week by day, bell schedule, editing | done |
+| `:shared:events` | Lists, detail, form, logic and server calls of `:feature:events`; Android + iOS (not in the iPhone app yet) | done |
 | `:shared:school` | Screens, logic and server calls of `:feature:school`; Android + iOS | done |
 | `:feature:timeline` | Photo timeline, justified layout, full-screen viewer, albums, search, sync | done |
 | `:feature:school-journal` | School-server grades & messages, "new" dot on Wall/School, notifications; removable (ADR 0017) | done |

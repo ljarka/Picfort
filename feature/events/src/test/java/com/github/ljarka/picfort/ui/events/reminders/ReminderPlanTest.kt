@@ -2,10 +2,10 @@ package com.github.ljarka.picfort.ui.events.reminders
 
 import com.github.ljarka.picfort.core.model.EventRepeat
 import com.github.ljarka.picfort.core.model.FamilyEvent
-import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.util.Locale
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,12 +24,12 @@ class ReminderPlanTest {
         at: LocalDateTime = now,
     ) = planReminders(events, defaults, choices, delivered, armed, at, names::get, Locale.ENGLISH)
 
-    private val trip = FamilyEvent(1, "School trip", LocalDate.of(2026, 11, 20), location = "Kraków")
-    private val dentist = FamilyEvent(2, "Dentist", LocalDate.of(2026, 11, 16), startTime = LocalTime.of(17, 30))
+    private val trip = FamilyEvent(1, "School trip", LocalDate(2026, 11, 20), location = "Kraków")
+    private val dentist = FamilyEvent(2, "Dentist", LocalDate(2026, 11, 16), startTime = LocalTime(17, 30))
     private val birthday = FamilyEvent(
         3,
         "Birthday",
-        LocalDate.of(2026, 11, 18),
+        LocalDate(2026, 11, 18),
         birthdayOf = "ola",
         turns = 9,
         repeat = EventRepeat.YEARLY,
@@ -84,7 +84,7 @@ class ReminderPlanTest {
 
     @Test
     fun `the next occurrence of a series gets its own reminder`() {
-        val nextYear = birthday.copy(startDate = LocalDate.of(2027, 11, 18), turns = 10)
+        val nextYear = birthday.copy(startDate = LocalDate(2027, 11, 18), turns = 10)
         val planned = plan(listOf(nextYear), delivered = setOf("3@2026-11-18@2026-11-18T09:00")).single()
         assertEquals("3@2027-11-18@2027-11-18T09:00", planned.key)
         assertEquals("Ola turns 10 today", planned.text)

@@ -16,6 +16,8 @@ android {
 }
 
 dependencies {
+    api(project(":shared:events"))
+
     implementation(project(":core:model"))
     implementation(project(":core:ui"))
     implementation(project(":core:network"))

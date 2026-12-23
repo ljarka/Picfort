@@ -39,6 +39,7 @@ import com.github.ljarka.picfort.core.ui.layout.justify
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.datetime.toJavaLocalDate
 
 /** One birthday (the day of birth is age 0) and the photos taken that day, newest first. */
 data class BirthdayYear(val day: LocalDate, val age: Int, val photos: List<DayPhoto>)
@@ -53,7 +54,7 @@ data class BirthdayPhotosUi(val loading: Boolean = true, val years: List<Birthda
  */
 fun birthdayDays(event: FamilyEvent, today: LocalDate): List<Pair<LocalDate, Int>> {
     if (!event.isBirthday || event.turns == null) return emptyList()
-    val born = event.seriesStartDate
+    val born = event.seriesStartDate.toJavaLocalDate()
     return generateSequence(0) { it + 1 }
         .map { age -> born.plusYears(age.toLong()) to age }
         .takeWhile { (day, _) -> !day.isAfter(today) }

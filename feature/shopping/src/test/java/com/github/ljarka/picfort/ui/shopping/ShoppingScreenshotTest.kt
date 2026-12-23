@@ -14,8 +14,8 @@ import com.github.ljarka.picfort.core.model.WishlistItem
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.ui.shopping.reminders.ReminderSheetContent
-import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.datetime.LocalDate
 import org.junit.Rule
 import org.junit.Test
 
@@ -279,7 +279,7 @@ class ShoppingScreenshotTest {
         FamilyEvent(
             id = 10L,
             title = "Ola's birthday",
-            startDate = LocalDate.of(2026, 12, 1),
+            startDate = LocalDate(2026, 12, 1),
             birthdayOf = "ola",
         ),
     )

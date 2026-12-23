@@ -14,13 +14,13 @@ import com.github.ljarka.picfort.core.model.ShoppingAssistantProvider
 import com.github.ljarka.picfort.core.model.ShoppingItem
 import com.github.ljarka.picfort.core.model.ShoppingList
 import com.github.ljarka.picfort.core.model.WallAssistantProvider
-import java.time.LocalDate
-import java.time.LocalTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -44,21 +44,21 @@ class PicfortAssistantHandlerTest {
             FamilyEvent(
                 id = 1,
                 title = "Feliks's 10th birthday",
-                startDate = LocalDate.of(2026, 11, 20),
+                startDate = LocalDate(2026, 11, 20),
                 birthdayOf = "feliks",
                 turns = 10,
             ),
             FamilyEvent(
                 id = 2,
                 title = "Dentist",
-                startDate = LocalDate.of(2026, 11, 18),
-                startTime = LocalTime.of(15, 30),
+                startDate = LocalDate(2026, 11, 18),
+                startTime = LocalTime(15, 30),
                 memberIds = listOf("lukasz"),
             ),
             FamilyEvent(
                 id = 3,
                 title = "Far future trip",
-                startDate = LocalDate.of(2027, 3, 1),
+                startDate = LocalDate(2027, 3, 1),
             ),
         )
         val events = object : FamilyEventsProvider {
@@ -126,7 +126,7 @@ class PicfortAssistantHandlerTest {
     @Test
     fun upcomingEventsAndBirthdaysFilterByWindowAndMember() = runTest {
         val handler = makeHandler()
-        val today = LocalDate.of(2026, 11, 16)
+        val today = java.time.LocalDate.of(2026, 11, 16)
 
         val all30 = handler.getUpcomingEvents(daysAhead = 30, today = today)
         assertEquals(2, all30.size)

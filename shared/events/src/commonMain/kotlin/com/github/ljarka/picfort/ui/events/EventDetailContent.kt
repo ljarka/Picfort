@@ -2,6 +2,7 @@ package com.github.ljarka.picfort.ui.events
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,25 +43,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.github.ljarka.picfort.core.model.DayPhoto
-import com.github.ljarka.picfort.core.model.WishlistItem
-import com.github.ljarka.picfort.core.ui.R
-import com.github.ljarka.picfort.ui.events.reminders.ReminderChoice
-import com.github.ljarka.picfort.ui.events.reminders.ReminderLine
-import java.time.LocalDate
-import java.util.Locale
+import com.github.ljarka.picfort.core.model.FamilyEvent
+import com.github.ljarka.picfort.core.ui.component.PicfortIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventDetailContent(
     state: EventDetailUi,
-    locale: Locale = Locale.ENGLISH,
+    locale: Locale = ENGLISH,
     onBack: () -> Unit = {},
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
@@ -69,14 +65,13 @@ fun EventDetailContent(
     onMessageShown: () -> Unit = {},
     /** Birthdays live in Family settings (T-036): their only action opens it. */
     onEditBirthday: () -> Unit = {},
-    albumSlot: @Composable () -> Unit = {},
-    /** A birthday photo was tapped: the photo and its position among all of them (T-055). */
-    onOpenPhoto: (DayPhoto, Int) -> Unit = { _, _ -> },
-    onOpenDay: (LocalDate) -> Unit = {},
-    onReminderChange: (ReminderChoice) -> Unit = {},
-    onToggleWishlistBought: (WishlistItem) -> Unit = {},
-    onToggleWishlistReserve: (WishlistItem) -> Unit = {},
     onOpenAlbum: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    /** This phone's reminder for the event; null leaves the row out. */
+    reminderRow: (@Composable (FamilyEvent) -> Unit)? = null,
+    /** Scrolls the event, which it is given as a header; Android adds gift ideas and birthday photos under it. */
+    list: @Composable (Modifier, header: @Composable () -> Unit) -> Unit = { modifier, header ->
+        LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) { item { header() } }
+    },
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -146,30 +141,11 @@ fun EventDetailContent(
                 val dateRange = remember(event.startDate, event.endDate, state.today, locale) {
                     formatEventDateRange(event.startDate, event.endDate, state.today, locale)
                 }
-                val timeStr = remember(event.startTime) { event.startTime?.format(TIME_FMT) }
+                val timeStr = remember(event.startTime) { event.startTime?.hhmm() }
                 val relLabel = remember(event, state.today) {
                     if (event.isOngoingOn(state.today)) "Now" else relativeEventLabel(event, state.today)
                 }
-                EventDetailList(
-                    photos = state.birthdayPhotos,
-                    name = event.birthdayOf?.let(state.memberNames::get) ?: event.title,
-                    onOpenPhoto = onOpenPhoto,
-                    onOpenDay = onOpenDay,
-                    wishlistSlot = if (state.wishlistItems.isNotEmpty()) {
-                        {
-                            EventWishlistSection(
-                                items = state.wishlistItems,
-                                memberNames = state.memberNames,
-                                myId = state.myId,
-                                onToggleBought = onToggleWishlistBought,
-                                onToggleReserve = onToggleWishlistReserve,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                ) {
+                list(Modifier.fillMaxSize().padding(padding)) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                         if (relLabel != null) {
                             Surface(
@@ -195,7 +171,7 @@ fun EventDetailContent(
 
                         val turns = turnsLabel(event)
                         if (event.isBirthday && turns != null) {
-                            DetailLine(R.drawable.ic_cake, turns.replaceFirstChar { it.uppercase() })
+                            DetailLine(PicfortIcons.Cake, turns.replaceFirstChar { it.uppercase() })
                             Spacer(Modifier.height(14.dp))
                         }
 
@@ -222,12 +198,12 @@ fun EventDetailContent(
                             remember(event, state.today, locale) { repeatSummary(event, state.today, locale) }
                         if (repeatText != null && !event.isBirthday) {
                             Spacer(Modifier.height(14.dp))
-                            DetailLine(R.drawable.ic_repeat, repeatText)
+                            DetailLine(PicfortIcons.Repeat, repeatText)
                         }
 
-                        state.reminder?.let { reminder ->
+                        reminderRow?.let { row ->
                             Spacer(Modifier.height(10.dp))
-                            ReminderLine(event, reminder, onReminderChange)
+                            row(event)
                         }
 
                         val location = event.location
@@ -270,7 +246,6 @@ fun EventDetailContent(
                             }
                         }
 
-                        albumSlot()
                         EventAlbumDetailCard(
                             album = state.album,
                             unavailable = state.albumUnavailable,
@@ -310,10 +285,10 @@ fun EventDetailContent(
 }
 
 @Composable
-private fun DetailLine(icon: Int, text: String) {
+private fun DetailLine(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = ImageVector.vectorResource(icon),
+            imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
         )

@@ -4,8 +4,8 @@ import com.github.ljarka.picfort.core.model.EventRepeat
 import com.github.ljarka.picfort.core.model.EventsSegment
 import com.github.ljarka.picfort.core.model.FamilyEvent
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,12 +23,12 @@ private class FakeEventsBackend : EventsBackend {
 
     override suspend fun upcoming(after: LocalDate): List<FamilyEvent> {
         check()
-        return events.values.filter { !it.effectiveEndDate.isBefore(after) }.sortedBy { it.startDate }
+        return events.values.filter { it.effectiveEndDate >= after }.sortedBy { it.startDate }
     }
 
     override suspend fun past(before: LocalDate, limit: Int, offset: Int): List<FamilyEvent> {
         check()
-        return events.values.filter { it.effectiveEndDate.isBefore(before) }
+        return events.values.filter { it.effectiveEndDate < before }
             .sortedWith(compareByDescending<FamilyEvent> { it.effectiveEndDate }.thenByDescending { it.id })
             .drop(offset).take(limit)
     }
@@ -65,7 +65,7 @@ private class FakeEventsBackend : EventsBackend {
 }
 
 class EventsRepositoryTest {
-    private var today = LocalDate.of(2026, 11, 11)
+    private var today = LocalDate(2026, 11, 11)
     private val backend = FakeEventsBackend()
     private val repository = EventsRepository(backend) { today }
 
@@ -96,7 +96,7 @@ class EventsRepositoryTest {
             "Swimming",
             today,
             repeat = EventRepeat.WEEKLY,
-            seriesStartDate = today.minusWeeks(9),
+            seriesStartDate = today.minusDays(63),
         ).also { backend.events[it.id] = it }
         // Ended series: today was its last occurrence.
         val ending = FamilyEvent(
@@ -105,7 +105,7 @@ class EventsRepositoryTest {
             today,
             repeat = EventRepeat.WEEKLY,
             repeatUntil = today,
-            seriesStartDate = today.minusWeeks(3),
+            seriesStartDate = today.minusDays(21),
         ).also { backend.events[it.id] = it }
         repository.refreshActive()
 
@@ -115,7 +115,7 @@ class EventsRepositoryTest {
         assertEquals(listOf(ending.id), repository.past.value.map { it.id })
 
         // The server moves the series to its next occurrence; the refresh brings it back.
-        backend.events[weekly.id] = weekly.copy(startDate = weekly.startDate.plusWeeks(1))
+        backend.events[weekly.id] = weekly.copy(startDate = weekly.startDate.plusDays(7))
         repository.refreshActive()
         assertEquals(listOf(weekly.id), repository.upcoming.value.map { it.id })
         assertEquals(today.plusDays(6), repository.upcoming.value.single().startDate)
@@ -123,7 +123,7 @@ class EventsRepositoryTest {
 
     @Test
     fun pastLoadsMoreInPages() = runTest {
-        repeat(120) { backend.add(today.minusDays(it + 1L)) }
+        repeat(120) { backend.add(today.minusDays(it + 1)) }
         repository.setSegment(EventsSegment.PAST)
 
         repository.refreshActive()

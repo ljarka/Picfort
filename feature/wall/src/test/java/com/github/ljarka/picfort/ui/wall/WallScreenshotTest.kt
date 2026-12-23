@@ -21,6 +21,8 @@ import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalTime
 import org.junit.Rule
 import org.junit.Test
 
@@ -133,9 +135,9 @@ class WallScreenshotTest {
     ) = FamilyEvent(
         id = id,
         title = title,
-        startDate = start,
-        endDate = end,
-        startTime = time,
+        startDate = start.toKotlinLocalDate(),
+        endDate = end?.toKotlinLocalDate(),
+        startTime = time?.toKotlinLocalTime(),
         location = location,
         created = "2026-11-0${id}T10:00:00Z",
     )

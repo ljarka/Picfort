@@ -28,6 +28,8 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaLocalTime
 
 /** "Next: …" is shown only for events starting within this many days. */
 const val NEXT_EVENT_WINDOW_DAYS = 30L
@@ -47,6 +49,10 @@ data class TodayPanelState(
     val nextInDays: Int? = null,
 )
 
+private val FamilyEvent.start: LocalDate get() = startDate.toJavaLocalDate()
+private val FamilyEvent.end: LocalDate get() = effectiveEndDate.toJavaLocalDate()
+private val FamilyEvent.time: LocalTime? get() = startTime?.toJavaLocalTime()
+
 private val createdThenId = compareBy<FamilyEvent> { it.created }.thenBy { it.id }
 
 /**
@@ -57,22 +63,22 @@ private val createdThenId = compareBy<FamilyEvent> { it.created }.thenBy { it.id
  * Ties: earliest `created`, then lowest `id`.
  */
 fun todayPanel(events: List<FamilyEvent>, today: LocalDate, now: LocalTime): TodayPanelState {
-    val todays = events.filter { !it.startDate.isAfter(today) && !it.effectiveEndDate.isBefore(today) }
+    val todays = events.filter { !it.start.isAfter(today) && !it.end.isBefore(today) }
     if (todays.isEmpty()) {
-        val next = events.filter { it.startDate.isAfter(today) }
-            .minWithOrNull(compareBy<FamilyEvent> { it.startDate }.then(createdThenId))
-        val days = next?.let { ChronoUnit.DAYS.between(today, it.startDate) }
+        val next = events.filter { it.start.isAfter(today) }
+            .minWithOrNull(compareBy<FamilyEvent> { it.start }.then(createdThenId))
+        val days = next?.let { ChronoUnit.DAYS.between(today, it.start) }
         return if (next != null && days != null && days <= NEXT_EVENT_WINDOW_DAYS) {
             TodayPanelState(today, next = next, nextInDays = days.toInt())
         } else {
             TodayPanelState(today)
         }
     }
-    val timed = todays.filter { it.startDate == today && it.startTime != null }
+    val timed = todays.filter { it.start == today && it.time != null }
     val chosen = if (timed.isNotEmpty()) {
-        val byTime = compareBy<FamilyEvent> { checkNotNull(it.startTime) }.then(createdThenId)
+        val byTime = compareBy<FamilyEvent> { checkNotNull(it.time) }.then(createdThenId)
         val upcoming = timed.filter { event ->
-            val start = event.startTime ?: return@filter false
+            val start = event.time ?: return@filter false
             !start.isBefore(now)
         }
         if (upcoming.isNotEmpty()) upcoming.minWith(byTime) else timed.maxWith(byTime)
@@ -82,8 +88,8 @@ fun todayPanel(events: List<FamilyEvent>, today: LocalDate, now: LocalTime): Tod
         multiDay.minWithOrNull(createdThenId) ?: todays.minWith(birthdaysFirst)
     }
     val trip = if (chosen.isMultiDay) {
-        val day = ChronoUnit.DAYS.between(chosen.startDate, today).toInt() + 1
-        val total = ChronoUnit.DAYS.between(chosen.startDate, chosen.effectiveEndDate).toInt() + 1
+        val day = ChronoUnit.DAYS.between(chosen.start, today).toInt() + 1
+        val total = ChronoUnit.DAYS.between(chosen.start, chosen.end).toInt() + 1
         day to total
     } else {
         null
@@ -100,7 +106,7 @@ private fun FamilyEvent.turnsText(): String? = turns?.takeIf { isBirthday && it 
 internal fun TodayPanelState.eventTimeAndDay(): String? {
     val event = event ?: return null
     return listOfNotNull(
-        event.startTime?.takeIf { event.startDate == date }?.format(TIME_FORMAT),
+        event.time?.takeIf { event.start == date }?.format(TIME_FORMAT),
         dayOfTrip?.let { (day, total) -> "Day $day of $total" },
         event.turnsText(),
     ).joinToString(" · ").ifEmpty { null }

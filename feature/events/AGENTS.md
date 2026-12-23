@@ -1,19 +1,16 @@
 # feature:events — AGENTS.md
 
 Family events vertical slice: upcoming and past events, details, form, recurrences, and birthday badges.
+Lists, detail, form, logic and server calls are in [`:shared:events`](../../shared/events/AGENTS.md) (T-160, Android + iOS);
+here is what only Android has.
 
 ## Scope & Files
 
 | File | Purpose |
 |---|---|
-| `ui/events/EventsScreens.kt`, `EventDetailContent.kt` | UI: `EventsListContent`, `EventDetailContent` (split out in T-110) |
-| `ui/events/EventAlbumUi.kt` | Album cover thumbnails, detail card, form album picker & family sharing helpers (T-026) |
+| `ui/events/EventsScreens.kt` | The three screens' wiring: lifecycle, back button, opening a map; `EventDetailExtras` puts reminder, gift ideas and photos into the shared detail |
+| `ui/events/EventsModule.kt` | Hilt: creates the shared classes; `…HiltViewModel`s, the detail's with reminders, gift ideas and photos |
 | `ui/events/EventWishlistSection.kt` | "Gift ideas & Wishlist" horizontal carousel on event detail (T-042) |
-| `ui/events/EventFormContent.kt` | UI: `EventFormContent` + form-only pickers (`PickerField`, `RepeatField`) |
-| `ui/events/EventsViewModels.kt` | ViewModels: `EventsListViewModel`, `EventDetailViewModel`, `EventFormViewModel` |
-| `ui/events/EventsRepository.kt` | Repository: polling, pagination of past events, midnight rollover |
-| `ui/events/EventsApi.kt` | Server HTTP client: `/events` endpoints |
-| `ui/events/EventsModels.kt` | Grouping, relative labels, `turnsLabel`, `repeatSummary` |
 | `ui/events/BirthdayPhotos.kt` | Birthday photos (T-055): `birthdayDays`, `birthdayYears`, `EventDetailList` (lazy detail + rows) |
 | `ui/events/EventsScreenshotTest.kt` | Paparazzi snapshots: upcoming, past, dark theme, details, form, repeat & birthdays, reminders |
 | `ui/events/reminders/*` | Reminders (T-039, ADR 0015): `ReminderPlan` (pure plan), `ReminderStore`, `ReminderScheduler` + worker, `ReminderAlarms` (receivers, notification), `ReminderUi` |
@@ -23,7 +20,6 @@ Family events vertical slice: upcoming and past events, details, form, recurrenc
 - `FamilyEvent.startDate/endDate` = the server's occurrence (`occurrence_start/end`); `seriesStartDate/End` = first occurrence, edited by the form. Lists, labels and the Wall's today panel need no repeat logic.
 - `birthdayOf` (member id) + `turns`: title from the member's current name (`displayTitle`), no Edit/Delete, "Edit in Family settings" (`onEditBirthday`).
 - Midnight: a series whose occurrence ended is dropped from Upcoming (not moved to Past); the refresh brings its next occurrence.
-- `EventDto` must not declare a companion object (it would replace the kotlinx serializer's).
 
 ## Who it is for (T-053)
 
@@ -58,6 +54,8 @@ Family events vertical slice: upcoming and past events, details, form, recurrenc
 
 ## Dependencies & Boundaries
 
+- Exposes `:shared:events` (`api`): `:app` sees one package.
+- Dates: events carry `kotlinx-datetime`; reminders and birthday photos convert with `toJavaLocalDate()`.
 - Depends on `:core:model` (`FamilyEvent`, `EventsSegment`, `FamilyMemberProvider`, `FamilyEventsProvider`, `DayPhotosProvider`, `EventAlbumsProvider`, `WishlistProvider`).
 - Depends on `:core:ui` (`PicfortTheme`, `SettingsAction`, `ServerRequiredContent`, `justify`); Coil for thumbnails.
 - Depends on `:core:network` (`PicfortServerClient`, `PicfortServerException`).

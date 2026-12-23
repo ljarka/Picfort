@@ -1,7 +1,7 @@
 package com.github.ljarka.picfort.core.model
 
-import java.time.LocalDate
-import java.time.LocalTime
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 /** How a series repeats (T-035); [wire] is the server's `repeat` value. */
 enum class EventRepeat(val wire: String, val label: String) {
@@ -52,16 +52,14 @@ data class FamilyEvent(
         memberIds
     }
     val effectiveEndDate: LocalDate get() = endDate ?: startDate
-    val isMultiDay: Boolean get() = endDate != null && endDate.isAfter(startDate)
+    val isMultiDay: Boolean get() = endDate != null && endDate > startDate
     val isBirthday: Boolean get() = birthdayOf != null
     val repeats: Boolean get() = repeat != null
 
     /** A series without an end date never ends; one with an end date ends after [repeatUntil]. */
-    fun seriesContinuesAfter(day: LocalDate): Boolean =
-        repeat != null && (repeatUntil == null || repeatUntil.isAfter(day))
+    fun seriesContinuesAfter(day: LocalDate): Boolean = repeat != null && (repeatUntil == null || repeatUntil > day)
 
-    fun isOngoingOn(today: LocalDate): Boolean =
-        isMultiDay && !startDate.isAfter(today) && !effectiveEndDate.isBefore(today)
+    fun isOngoingOn(today: LocalDate): Boolean = isMultiDay && startDate <= today && effectiveEndDate >= today
 
     /** "Ola's birthday" from the member's current name; the stored title otherwise. */
     fun displayTitle(memberName: (String) -> String?): String =

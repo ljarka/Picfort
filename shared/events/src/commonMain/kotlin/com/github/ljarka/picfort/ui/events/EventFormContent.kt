@@ -1,6 +1,5 @@
 package com.github.ljarka.picfort.ui.events
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,25 +54,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import com.github.ljarka.picfort.core.model.EventAlbum
 import com.github.ljarka.picfort.core.model.EventRepeat
-import com.github.ljarka.picfort.core.model.FamilyMember
-import com.github.ljarka.picfort.core.ui.R
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import com.github.ljarka.picfort.core.ui.component.PicfortIcons
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.plus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventFormContent(
     state: EventFormUi,
-    locale: Locale = Locale.ENGLISH,
+    locale: Locale = ENGLISH,
+    is24Hour: Boolean = true,
     onTitleChange: (String) -> Unit = {},
     onStartDateChange: (LocalDate) -> Unit = {},
     onEndDateChange: (LocalDate?) -> Unit = {},
@@ -91,7 +88,6 @@ fun EventFormContent(
     onSelectAlbum: (EventAlbum) -> Unit = {},
     onShareWithFamilyChange: (Boolean) -> Unit = {},
     onRetryAlbums: () -> Unit = {},
-    albumSection: @Composable () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -111,7 +107,9 @@ fun EventFormContent(
         val minDate = state.startDate ?: state.today
         val minMillis = localDateToPickerMillis(minDate)
         val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = localDateToPickerMillis(state.repeatUntil ?: minDate.plusMonths(3)),
+            initialSelectedDateMillis = localDateToPickerMillis(
+                state.repeatUntil ?: minDate.plus(3, DateTimeUnit.MONTH),
+            ),
             selectableDates = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis >= minMillis
             },
@@ -217,9 +215,7 @@ fun EventFormContent(
     }
 
     if (pickingTime) {
-        val context = LocalContext.current
-        val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
-        val initial = state.startTime ?: LocalTime.of(18, 0)
+        val initial = state.startTime ?: LocalTime(18, 0)
         val timePickerState = rememberTimePickerState(
             initialHour = initial.hour,
             initialMinute = initial.minute,
@@ -232,7 +228,7 @@ fun EventFormContent(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onStartTimeChange(LocalTime.of(timePickerState.hour, timePickerState.minute))
+                        onStartTimeChange(LocalTime(timePickerState.hour, timePickerState.minute))
                         pickingTime = false
                     },
                 ) { Text("OK") }
@@ -253,7 +249,7 @@ fun EventFormContent(
         )
     }
 
-    val dateFmt = remember(locale) { DateTimeFormatter.ofPattern("d MMM yyyy", locale) }
+    fun LocalDate.shown() = formatDate(this, "d MMM yyyy", locale)
 
     Scaffold(
         topBar = {
@@ -300,7 +296,7 @@ fun EventFormContent(
                 ) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_repeat),
+                            imageVector = PicfortIcons.Repeat,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -331,14 +327,14 @@ fun EventFormContent(
             ) {
                 PickerField(
                     label = "Start date *",
-                    value = state.startDate?.format(dateFmt) ?: "Select date",
+                    value = state.startDate?.shown() ?: "Select date",
                     hasValue = state.startDate != null,
                     onClick = { pickingStartDate = true },
                     modifier = Modifier.weight(1f),
                 )
                 PickerField(
                     label = "End date",
-                    value = state.endDate?.format(dateFmt) ?: "One day",
+                    value = state.endDate?.shown() ?: "One day",
                     hasValue = state.endDate != null,
                     onClick = { pickingEndDate = true },
                     onClear = if (state.endDate != null) ({ onEndDateChange(null) }) else null,
@@ -348,7 +344,7 @@ fun EventFormContent(
 
             PickerField(
                 label = "Time (optional)",
-                value = state.startTime?.format(TIME_FMT) ?: "All day",
+                value = state.startTime?.hhmm() ?: "All day",
                 hasValue = state.startTime != null,
                 onClick = { pickingTime = true },
                 onClear = if (state.startTime != null) ({ onStartTimeChange(null) }) else null,
@@ -374,7 +370,7 @@ fun EventFormContent(
                             selected = state.repeatUntil != null,
                             onClick = { pickingRepeatUntil = true },
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        ) { Text(state.repeatUntil?.let { "On ${it.format(dateFmt)}" } ?: "On a date") }
+                        ) { Text(state.repeatUntil?.let { "On ${it.shown()}" } ?: "On a date") }
                     }
                 }
             }
@@ -397,12 +393,13 @@ fun EventFormContent(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            albumSection()
-            EventFormAlbumField(
-                state = state,
-                onOpenPicker = { pickingAlbum = true },
-                onShareWithFamilyChange = onShareWithFamilyChange,
-            )
+            if (state.albumsAvailable) {
+                EventFormAlbumField(
+                    state = state,
+                    onOpenPicker = { pickingAlbum = true },
+                    onShareWithFamilyChange = onShareWithFamilyChange,
+                )
+            }
             if (pickingAlbum) {
                 EventAlbumPickerSheet(
                     eventTitle = state.title,

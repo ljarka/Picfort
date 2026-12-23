@@ -1,29 +1,7 @@
 package com.github.ljarka.picfort.ui.events
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
-import com.github.ljarka.picfort.core.model.DayPhotosProvider
 import com.github.ljarka.picfort.core.model.EventAlbum
 import com.github.ljarka.picfort.core.model.EventAlbumsProvider
 import com.github.ljarka.picfort.core.model.EventRepeat
@@ -31,40 +9,26 @@ import com.github.ljarka.picfort.core.model.EventsSegment
 import com.github.ljarka.picfort.core.model.FamilyEvent
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
-import com.github.ljarka.picfort.core.model.WishlistItem
-import com.github.ljarka.picfort.core.model.WishlistProvider
 import com.github.ljarka.picfort.core.model.pollEvery
-import com.github.ljarka.picfort.core.network.PicfortServerClient
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import com.github.ljarka.picfort.ui.events.reminders.AskForNotificationsOnce
-import com.github.ljarka.picfort.ui.events.reminders.EventReminderUi
-import com.github.ljarka.picfort.ui.events.reminders.ReminderChoice
-import com.github.ljarka.picfort.ui.events.reminders.ReminderStore
-import com.github.ljarka.picfort.ui.events.reminders.rememberNotificationPermissionRequest
-import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.LocalDate
-import java.time.LocalTime
-import javax.inject.Inject
+import com.github.ljarka.picfort.core.server.PicfortServer
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 private const val EVENTS_POLL_MILLIS = 60_000L
 
-@HiltViewModel
-class EventsListViewModel @Inject constructor(
+open class EventsListViewModel(
     private val repository: EventsRepository,
     private val family: FamilyMemberProvider,
-    private val eventAlbums: EventAlbumsProvider,
-    private val server: PicfortServerClient,
+    /** Null on a phone without albums (iOS). */
+    private val eventAlbums: EventAlbumsProvider?,
+    private val server: PicfortServer,
 ) : ViewModel() {
 
     private data class Extra(
@@ -164,7 +128,7 @@ class EventsListViewModel @Inject constructor(
         extra.update { it.copy(configured = true, isLoading = activeEmptyBefore, loadError = null) }
         viewModelScope.launch { family.refresh() }
         viewModelScope.launch {
-            val map = runCatching { eventAlbums.albums().associateBy { it.id } }.getOrNull()
+            val map = runCatching { eventAlbums?.albums()?.associateBy { it.id } }.getOrNull()
             if (map != null) extra.update { it.copy(albumsById = map) }
         }
         val error = repository.refreshActive()
@@ -177,18 +141,14 @@ class EventsListViewModel @Inject constructor(
     }
 }
 
-@HiltViewModel
-class EventDetailViewModel @Inject constructor(
+open class EventDetailViewModel(
     private val repository: EventsRepository,
     private val family: FamilyMemberProvider,
-    private val dayPhotos: DayPhotosProvider,
-    private val reminders: ReminderStore,
-    private val wishlist: WishlistProvider,
-    private val eventAlbums: EventAlbumsProvider,
-    savedState: SavedStateHandle,
+    /** Null on a phone without albums (iOS). */
+    private val eventAlbums: EventAlbumsProvider?,
+    val eventId: Long,
 ) : ViewModel() {
 
-    val eventId: Long = savedState.get<Long>("eventId") ?: 0L
     private val _state = MutableStateFlow(
         EventDetailUi(
             event = repository.cachedEvent(eventId),
@@ -215,8 +175,7 @@ class EventDetailViewModel @Inject constructor(
                 repository.past,
                 repository.today,
                 family.allMembers,
-                wishlist.items,
-            ) { _, _, today, users, allWishlist ->
+            ) { _, _, today, users ->
                 // Hidden members still have a name; only ids no longer in Immich are "Former member".
                 knownUsers = users.associate { it.id to it.name }
                 val ev = repository.cachedEvent(eventId) ?: _state.value.event
@@ -228,68 +187,22 @@ class EventDetailViewModel @Inject constructor(
                     memberNames = knownUsers,
                     members = users,
                     myId = family.myId,
-                    wishlistItems = allWishlist.filter { it.eventId == eventId },
                 )
             }.collect { _state.value = it }
         }
-        viewModelScope.launch {
-            // Birthday photos (T-055): reloaded when the birth date or the day changes.
-            _state.map { st -> st.event?.let { birthdayDays(it, st.today) }.orEmpty() to st.event?.birthdayOf }
-                .distinctUntilChanged()
-                .collectLatest { (days, memberId) ->
-                    if (days.isEmpty() || memberId == null) {
-                        _state.update { it.copy(birthdayPhotos = null) }
-                        return@collectLatest
-                    }
-                    _state.update {
-                        it.copy(birthdayPhotos = (it.birthdayPhotos ?: BirthdayPhotosUi()).copy(loading = true))
-                    }
-                    val photos = runCatching { dayPhotos.photosOn(days.map { it.first }.toSet(), photoSource) }
-                        .getOrDefault(emptyList())
-                    _state.update { it.copy(birthdayPhotos = BirthdayPhotosUi(false, birthdayYears(days, photos))) }
-                }
-        }
     }
 
-    /** The viewer's collection key for this event's photos. */
-    val photoSource: String get() = "event:$eventId"
-
-    /** This phone's reminder for the event (T-039); the scheduler re-plans on a change. */
-    val reminder: StateFlow<EventReminderUi> = combine(reminders.defaults, reminders.choices) { defaults, choices ->
-        EventReminderUi(choices[eventId] ?: ReminderChoice.Default, defaults)
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        EventReminderUi(reminders.choices.value[eventId] ?: ReminderChoice.Default, reminders.defaults.value),
-    )
-
-    fun setReminder(choice: ReminderChoice) = reminders.setChoice(eventId, choice)
-
-    fun toggleWishlistBought(item: WishlistItem) {
-        viewModelScope.launch {
-            runCatching { wishlist.setBought(item.id, !item.bought) }
-                .onFailure { e -> _state.update { it.copy(message = e.message) } }
-        }
+    protected fun showMessage(message: String?) {
+        _state.update { it.copy(message = message) }
     }
 
-    fun toggleWishlistReserve(item: WishlistItem) {
-        viewModelScope.launch {
-            val next = if (item.reservedBy == null) family.myId else null
-            runCatching { wishlist.setReservedBy(item.id, next) }
-                .onFailure { e -> _state.update { it.copy(message = e.message) } }
-        }
-    }
-
-    fun load() {
-        viewModelScope.launch {
-            wishlist.refresh()
-        }
+    open fun load() {
         viewModelScope.launch {
             family.refresh()
             _state.update { it.copy(isLoading = it.event == null, loadError = null) }
             try {
                 val fresh = repository.fetchEvent(eventId)
-                val album = fresh.albumId?.let { id -> runCatching { eventAlbums.album(id) }.getOrNull() }
+                val album = fresh.albumId?.let { id -> runCatching { eventAlbums?.album(id) }.getOrNull() }
                 _state.update {
                     it.copy(
                         event = fresh,
@@ -297,7 +210,7 @@ class EventDetailViewModel @Inject constructor(
                         authorName = authorName(fresh),
                         canDelete = canDelete(fresh),
                         album = album,
-                        albumUnavailable = fresh.albumId != null && album == null,
+                        albumUnavailable = eventAlbums != null && fresh.albumId != null && album == null,
                         isLoading = false,
                         loadError = null,
                     )
@@ -337,18 +250,21 @@ class EventDetailViewModel @Inject constructor(
     }
 }
 
-@HiltViewModel
-class EventFormViewModel @Inject constructor(
+open class EventFormViewModel(
     private val repository: EventsRepository,
     private val family: FamilyMemberProvider,
-    private val eventAlbums: EventAlbumsProvider,
-    savedState: SavedStateHandle,
+    /** Null on a phone without albums (iOS). */
+    private val eventAlbums: EventAlbumsProvider?,
+    /** Null for a new event. */
+    private val editEventId: Long?,
 ) : ViewModel() {
 
-    private val editEventId: Long? = savedState.get<Long>("eventId")?.takeIf { it > 0L }
     private var originalEvent: FamilyEvent? = editEventId?.let(repository::cachedEvent)
 
-    private val _state = MutableStateFlow(initialUi(originalEvent, repository.rollOverMidnight(), editEventId != null))
+    private val _state = MutableStateFlow(
+        initialUi(originalEvent, repository.rollOverMidnight(), editEventId != null)
+            .copy(albumsAvailable = eventAlbums != null),
+    )
     val state: StateFlow<EventFormUi> = _state.asStateFlow()
 
     init {
@@ -358,7 +274,7 @@ class EventFormViewModel @Inject constructor(
                     val fetched = repository.fetchEvent(editEventId)
                     originalEvent = fetched
                     _state.value = initialUi(fetched, repository.rollOverMidnight(), isEditing = true)
-                        .copy(members = _state.value.members)
+                        .copy(members = _state.value.members, albumsAvailable = eventAlbums != null)
                 } catch (e: PicfortServerException) {
                     _state.update { it.copy(message = e.message) }
                 }
@@ -372,14 +288,14 @@ class EventFormViewModel @Inject constructor(
 
     fun onStartDateChange(date: LocalDate) {
         updateDraft {
-            val clearedEnd = endDate?.takeIf { it.isAfter(date) }
+            val clearedEnd = endDate?.takeIf { it > date }
             copy(startDate = date, endDate = clearedEnd)
         }
     }
 
     fun onEndDateChange(date: LocalDate?) {
         updateDraft {
-            val validEnd = if (date != null && startDate != null && !date.isAfter(startDate)) null else date
+            val validEnd = if (date != null && startDate != null && date <= startDate) null else date
             copy(endDate = validEnd)
         }
     }
@@ -402,7 +318,7 @@ class EventFormViewModel @Inject constructor(
 
     fun onRepeatUntilChange(date: LocalDate?) {
         updateDraft {
-            copy(repeatUntil = date?.takeIf { repeat != null && (startDate == null || !it.isBefore(startDate)) })
+            copy(repeatUntil = date?.takeIf { repeat != null && (startDate == null || it >= startDate) })
         }
     }
 
@@ -421,6 +337,7 @@ class EventFormViewModel @Inject constructor(
     }
 
     fun loadAlbums() {
+        if (eventAlbums == null) return
         viewModelScope.launch {
             _state.update { it.copy(albumsLoading = true, albumsError = null) }
             try {
@@ -458,7 +375,7 @@ class EventFormViewModel @Inject constructor(
         _state.update { it.copy(isSaving = true, message = null) }
         viewModelScope.launch {
             var resolvedAlbumId = current.albumId
-            if (current.createNewAlbum) {
+            if (eventAlbums != null && current.createNewAlbum) {
                 val familyIds = familyUserIds(current.immichUsers, family.myId)
                 val createdAlbum = try {
                     eventAlbums.createAlbum(current.title.trim(), familyIds)
@@ -499,7 +416,7 @@ class EventFormViewModel @Inject constructor(
                     repository.create(draft)
                 }
                 val selected = current.selectedAlbum
-                if (!current.createNewAlbum && selected != null && current.shareWithFamily) {
+                if (eventAlbums != null && !current.createNewAlbum && selected != null && current.shareWithFamily) {
                     val missing = missingFamilyMembers(selected, familyUserIds(current.immichUsers, family.myId))
                     val isOwner = family.myId.isNotBlank() &&
                         (selected.ownerId == null || selected.ownerId == family.myId)
@@ -583,145 +500,4 @@ class EventFormViewModel @Inject constructor(
                 ui.albumId != original.albumId
         }
     }
-}
-
-@Composable
-fun EventsListScreen(
-    onOpenEvent: (Long) -> Unit,
-    onAddEvent: () -> Unit,
-    onSettingsClick: () -> Unit,
-    onSetUpServer: () -> Unit = onSettingsClick,
-) {
-    val viewModel = hiltViewModel<EventsListViewModel>()
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.keepFresh()
-        }
-    }
-    // Reminders are on by default (T-039): they need the permission on Android 13+.
-    if (state.configured) AskForNotificationsOnce()
-    EventsListContent(
-        state = state,
-        locale = LocalConfiguration.current.locales[0],
-        onSegmentChange = viewModel::selectSegment,
-        onOpenEvent = { onOpenEvent(it.id) },
-        onAddClick = onAddEvent,
-        onLoadMorePast = viewModel::loadMorePast,
-        onRefresh = viewModel::refreshNow,
-        onSettingsClick = onSettingsClick,
-        onSetUpServer = onSetUpServer,
-        onMessageShown = viewModel::messageShown,
-        onSelectMember = viewModel::selectMember,
-    )
-}
-
-@Composable
-fun EventDetailScreen(
-    onBack: () -> Unit,
-    onEdit: (Long) -> Unit,
-    /** Opens the member (id) whose birthday this is in Family settings. */
-    onEditBirthday: (String) -> Unit = {},
-    /** Opens a birthday photo full screen: Immich asset id, its index in [source], the viewer's collection. */
-    onOpenPhoto: (assetId: String, index: Int, source: String) -> Unit = { _, _, _ -> },
-    /** A birthday year's title: that day in the Photos timeline (T-056). */
-    onOpenDay: (LocalDate) -> Unit = {},
-    onOpenAlbum: (albumId: String, albumName: String, canDelete: Boolean) -> Unit = { _, _, _ -> },
-) {
-    val viewModel = hiltViewModel<EventDetailViewModel>()
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val reminder by viewModel.reminder.collectAsStateWithLifecycle()
-    val askNotifications = rememberNotificationPermissionRequest()
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(viewModel) {
-        viewModel.onGone = onBack
-    }
-    LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.load()
-        }
-    }
-    EventDetailContent(
-        // Only an occurrence still ahead can be reminded of.
-        state = state.copy(reminder = reminder.takeIf { state.event?.startDate?.isBefore(state.today) == false }),
-        locale = LocalConfiguration.current.locales[0],
-        onBack = onBack,
-        onEdit = { onEdit(viewModel.eventId) },
-        onDelete = { viewModel.delete(onDeleted = onBack) },
-        onLocationClick = { location ->
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(location)}"))
-            try {
-                context.startActivity(intent)
-            } catch (_: ActivityNotFoundException) {
-            }
-        },
-        onRetry = viewModel::load,
-        onMessageShown = viewModel::messageShown,
-        onEditBirthday = { state.event?.birthdayOf?.let(onEditBirthday) },
-        onOpenPhoto = { photo, index -> onOpenPhoto(photo.id, index, viewModel.photoSource) },
-        onOpenDay = onOpenDay,
-        onReminderChange = { choice ->
-            viewModel.setReminder(choice)
-            if (choice != ReminderChoice.Off) askNotifications()
-        },
-        onToggleWishlistBought = viewModel::toggleWishlistBought,
-        onToggleWishlistReserve = viewModel::toggleWishlistReserve,
-        onOpenAlbum = onOpenAlbum,
-    )
-}
-
-@Composable
-fun EventFormScreen(onBack: () -> Unit, onSaved: (Long) -> Unit, onEventGone: () -> Unit) {
-    val viewModel = hiltViewModel<EventFormViewModel>()
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    var confirmDiscardBack by remember { mutableStateOf(false) }
-
-    BackHandler(enabled = state.hasUnsavedChanges && !state.isSaving) {
-        confirmDiscardBack = true
-    }
-
-    if (confirmDiscardBack) {
-        AlertDialog(
-            onDismissRequest = { confirmDiscardBack = false },
-            title = { Text("Discard changes?") },
-            text = { Text("Your unsaved changes to this event will be lost.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDiscardBack = false
-                    onBack()
-                }) {
-                    Text("Discard")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDiscardBack = false }) {
-                    Text("Keep editing")
-                }
-            },
-        )
-    }
-
-    EventFormContent(
-        state = state,
-        locale = LocalConfiguration.current.locales[0],
-        onTitleChange = viewModel::onTitleChange,
-        onStartDateChange = viewModel::onStartDateChange,
-        onEndDateChange = viewModel::onEndDateChange,
-        onStartTimeChange = viewModel::onStartTimeChange,
-        onLocationChange = viewModel::onLocationChange,
-        onNoteChange = viewModel::onNoteChange,
-        onRepeatChange = viewModel::onRepeatChange,
-        onRepeatUntilChange = viewModel::onRepeatUntilChange,
-        onToggleMember = viewModel::onToggleMember,
-        onSave = { viewModel.save(onSaved = onSaved, onGone = onEventGone) },
-        onClose = onBack,
-        onMessageShown = viewModel::messageShown,
-        onSelectNoAlbum = viewModel::onSelectNoAlbum,
-        onSelectCreateAlbum = viewModel::onSelectCreateAlbum,
-        onSelectAlbum = viewModel::onSelectAlbum,
-        onShareWithFamilyChange = viewModel::onShareWithFamilyChange,
-        onRetryAlbums = viewModel::loadAlbums,
-    )
 }

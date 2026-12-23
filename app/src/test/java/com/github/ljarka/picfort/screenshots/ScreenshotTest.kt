@@ -55,9 +55,9 @@ import com.github.ljarka.picfort.ui.wall.FamilyWallContent
 import com.github.ljarka.picfort.ui.wall.FamilyWallUiState
 import com.github.ljarka.picfort.ui.wall.WallPost
 import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
 import java.util.Locale
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import org.junit.Rule
 import org.junit.Test
 
@@ -184,14 +184,14 @@ class ScreenshotTest {
         ),
     )
 
-    private val sampleToday = LocalDate.of(2026, 11, 11)
+    private val sampleToday = LocalDate(2026, 11, 11)
 
     private val sampleUpcomingEvents = listOf(
         FamilyEvent(
             id = 1,
             title = "Mazury trip",
-            startDate = LocalDate.of(2026, 11, 10),
-            endDate = LocalDate.of(2026, 11, 14),
+            startDate = LocalDate(2026, 11, 10),
+            endDate = LocalDate(2026, 11, 14),
             location = "Giżycko",
             note = "Cottage by the lake. Remember life jackets for the kids and raincoats.",
             createdBy = "mama",
@@ -199,24 +199,24 @@ class ScreenshotTest {
         FamilyEvent(
             id = 2,
             title = "Ola's school concert",
-            startDate = LocalDate.of(2026, 11, 12),
-            startTime = LocalTime.of(17, 30),
+            startDate = LocalDate(2026, 11, 12),
+            startTime = LocalTime(17, 30),
             location = "SP nr 12, aula",
             createdBy = "mama",
         ),
         FamilyEvent(
             id = 3,
             title = "Christmas Eve",
-            startDate = LocalDate.of(2026, 12, 24),
-            startTime = LocalTime.of(18, 0),
+            startDate = LocalDate(2026, 12, 24),
+            startTime = LocalTime(18, 0),
             location = "Babcia Zosia's home",
             createdBy = "tata",
         ),
         FamilyEvent(
             id = 4,
             title = "Skiing in Białka",
-            startDate = LocalDate.of(2027, 1, 3),
-            endDate = LocalDate.of(2027, 1, 10),
+            startDate = LocalDate(2027, 1, 3),
+            endDate = LocalDate(2027, 1, 10),
             location = "Białka Tatrzańska",
             createdBy = "tata",
         ),

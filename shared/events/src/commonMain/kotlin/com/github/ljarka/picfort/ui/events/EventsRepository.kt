@@ -4,40 +4,27 @@ import com.github.ljarka.picfort.core.model.EventsSegment
 import com.github.ljarka.picfort.core.model.FamilyEvent
 import com.github.ljarka.picfort.core.model.FamilyEventsProvider
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import dagger.Binds
-import dagger.Module
-import dagger.hilt.InstallIn
-import dagger.hilt.components.SingletonComponent
-import java.time.LocalDate
-import javax.inject.Inject
-import javax.inject.Singleton
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class EventsModule {
-    @Binds
-    abstract fun backend(api: EventsApi): EventsBackend
-
-    @Binds
-    abstract fun familyEventsProvider(impl: EventsRepository): FamilyEventsProvider
-}
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.todayIn
 
 /**
  * Shared state for family events (T-023), read by the Events tab and the Family Wall's today panel (T-027).
  * Unlike shopping lists, changes are not optimistic: the list reloads after a successful save or delete.
  */
-@Singleton
-class EventsRepository(private val backend: EventsBackend, private val todayProvider: () -> LocalDate) :
-    FamilyEventsProvider {
-    @Inject
-    constructor(backend: EventsBackend) : this(backend, LocalDate::now)
-
+class EventsRepository(
+    private val backend: EventsBackend,
+    private val todayProvider: () -> LocalDate = { Clock.System.todayIn(TimeZone.currentSystemDefault()) },
+) : FamilyEventsProvider {
     private val _segment = MutableStateFlow(EventsSegment.UPCOMING)
     val segment: StateFlow<EventsSegment> = _segment.asStateFlow()
 
@@ -87,11 +74,11 @@ class EventsRepository(private val backend: EventsBackend, private val todayProv
         if (currentToday != previousToday) {
             _today.value = currentToday
             val (stillUpcoming, newlyPast) = _upcoming.value.partition {
-                !it.effectiveEndDate.isBefore(currentToday)
+                it.effectiveEndDate >= currentToday
             }
             if (newlyPast.isNotEmpty()) {
                 _upcoming.value = stillUpcoming
-                val ended = newlyPast.filterNot { it.seriesContinuesAfter(currentToday.minusDays(1)) }
+                val ended = newlyPast.filterNot { it.seriesContinuesAfter(currentToday.minus(1, DateTimeUnit.DAY)) }
                 _past.update { existing ->
                     (ended + existing).distinctBy { it.id }
                 }
@@ -174,7 +161,7 @@ class EventsRepository(private val backend: EventsBackend, private val todayProv
         val created = backend.create(draft)
         val date = rollOverMidnight()
         refreshUpcoming(date)
-        if (pastLoadedForDate != null || created.effectiveEndDate.isBefore(date)) {
+        if (pastLoadedForDate != null || created.effectiveEndDate < date) {
             refreshPast(date)
         }
         return created
@@ -184,8 +171,8 @@ class EventsRepository(private val backend: EventsBackend, private val todayProv
         val updated = backend.update(original, draft)
         val date = rollOverMidnight()
         refreshUpcoming(date)
-        if (pastLoadedForDate != null || updated.effectiveEndDate.isBefore(date) ||
-            original.effectiveEndDate.isBefore(date)
+        if (pastLoadedForDate != null || updated.effectiveEndDate < date ||
+            original.effectiveEndDate < date
         ) {
             refreshPast(date)
         }
@@ -212,7 +199,7 @@ class EventsRepository(private val backend: EventsBackend, private val todayProv
 
     private fun replaceInCache(event: FamilyEvent) {
         val date = _today.value
-        if (!event.effectiveEndDate.isBefore(date)) {
+        if (event.effectiveEndDate >= date) {
             _upcoming.update { list ->
                 val idx = list.indexOfFirst { it.id == event.id }
                 if (idx >= 0) list.toMutableList().apply { set(idx, event) } else list

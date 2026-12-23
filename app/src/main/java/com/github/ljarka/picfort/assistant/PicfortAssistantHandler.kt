@@ -14,6 +14,9 @@ import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
+import kotlinx.datetime.toKotlinLocalDate
 
 data class EventSummaryItem(
     val title: String,
@@ -85,10 +88,11 @@ class PicfortAssistantHandler(
         if (memberName != null && memberName.isNotBlank() && targetMember == null) {
             return emptyList()
         }
-        val cutoff = today.plusDays(daysAhead.coerceIn(1, 366).toLong())
+        val from = today.toKotlinLocalDate()
+        val cutoff = from.plus(daysAhead.coerceIn(1, 366), DateTimeUnit.DAY)
         return events.upcoming.value
             .asSequence()
-            .filter { !it.effectiveEndDate.isBefore(today) && !it.startDate.isAfter(cutoff) }
+            .filter { it.effectiveEndDate >= from && it.startDate <= cutoff }
             .filter { !birthdaysOnly || it.isBirthday }
             .filter { targetMember == null || targetMember.id in it.who }
             .map { it.toSummary(memberById) }

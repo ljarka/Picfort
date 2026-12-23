@@ -20,8 +20,11 @@ import com.github.ljarka.picfort.ui.events.reminders.EventReminderUi
 import com.github.ljarka.picfort.ui.events.reminders.ReminderChoice
 import com.github.ljarka.picfort.ui.events.reminders.ReminderDefaults
 import com.github.ljarka.picfort.ui.events.reminders.ReminderPreset
-import java.time.LocalDate
-import java.time.LocalTime
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.plus
+import kotlinx.datetime.toJavaLocalDate
 import org.junit.Rule
 import org.junit.Test
 
@@ -44,14 +47,14 @@ class EventsScreenshotTest {
         }
     }
 
-    private val sampleToday = LocalDate.of(2026, 11, 11)
+    private val sampleToday = LocalDate(2026, 11, 11)
 
     private val sampleUpcomingEvents = listOf(
         FamilyEvent(
             id = 1,
             title = "Mazury trip",
-            startDate = LocalDate.of(2026, 11, 10),
-            endDate = LocalDate.of(2026, 11, 14),
+            startDate = LocalDate(2026, 11, 10),
+            endDate = LocalDate(2026, 11, 14),
             location = "Giżycko",
             note = "Cottage by the lake. Remember life jackets for the kids and raincoats.",
             createdBy = "mama",
@@ -59,24 +62,24 @@ class EventsScreenshotTest {
         FamilyEvent(
             id = 2,
             title = "Ola's school concert",
-            startDate = LocalDate.of(2026, 11, 12),
-            startTime = LocalTime.of(17, 30),
+            startDate = LocalDate(2026, 11, 12),
+            startTime = LocalTime(17, 30),
             location = "SP nr 12, aula",
             createdBy = "mama",
         ),
         FamilyEvent(
             id = 3,
             title = "Christmas Eve",
-            startDate = LocalDate.of(2026, 12, 24),
-            startTime = LocalTime.of(18, 0),
+            startDate = LocalDate(2026, 12, 24),
+            startTime = LocalTime(18, 0),
             location = "Babcia Zosia's home",
             createdBy = "tata",
         ),
         FamilyEvent(
             id = 4,
             title = "Skiing in Białka",
-            startDate = LocalDate.of(2027, 1, 3),
-            endDate = LocalDate.of(2027, 1, 10),
+            startDate = LocalDate(2027, 1, 3),
+            endDate = LocalDate(2027, 1, 10),
             location = "Białka Tatrzańska",
             createdBy = "tata",
         ),
@@ -86,21 +89,21 @@ class EventsScreenshotTest {
         FamilyEvent(
             id = 10,
             title = "All Saints' Day visit",
-            startDate = LocalDate.of(2026, 11, 1),
+            startDate = LocalDate(2026, 11, 1),
             location = "Kraków",
         ),
         FamilyEvent(
             id = 11,
             title = "Staś's 7th birthday",
-            startDate = LocalDate.of(2026, 10, 18),
-            startTime = LocalTime.of(15, 0),
+            startDate = LocalDate(2026, 10, 18),
+            startTime = LocalTime(15, 0),
             location = "Home",
         ),
         FamilyEvent(
             id = 12,
             title = "Baltic seaside holiday",
-            startDate = LocalDate.of(2026, 8, 12),
-            endDate = LocalDate.of(2026, 8, 22),
+            startDate = LocalDate(2026, 8, 12),
+            endDate = LocalDate(2026, 8, 22),
             location = "Jastarnia",
         ),
     )
@@ -175,9 +178,9 @@ class EventsScreenshotTest {
             EventFormUi(
                 isEditing = false,
                 title = "Skiing in Białka",
-                startDate = LocalDate.of(2027, 1, 3),
-                endDate = LocalDate.of(2027, 1, 10),
-                startTime = LocalTime.of(8, 30),
+                startDate = LocalDate(2027, 1, 3),
+                endDate = LocalDate(2027, 1, 10),
+                startTime = LocalTime(8, 30),
                 location = "Białka Tatrzańska",
                 note = "Book ski school for Staś and Ola before December.",
                 today = sampleToday,
@@ -192,21 +195,21 @@ class EventsScreenshotTest {
     private val swimming = FamilyEvent(
         id = 20,
         title = "Swimming lessons",
-        startDate = LocalDate.of(2026, 11, 13),
-        startTime = LocalTime.of(16, 0),
+        startDate = LocalDate(2026, 11, 13),
+        startTime = LocalTime(16, 0),
         location = "Aquapark Fala",
         createdBy = "tata",
         repeat = EventRepeat.WEEKLY,
-        repeatUntil = LocalDate.of(2027, 6, 25),
-        seriesStartDate = LocalDate.of(2026, 9, 4),
+        repeatUntil = LocalDate(2027, 6, 25),
+        seriesStartDate = LocalDate(2026, 9, 4),
     )
 
     private val olaBirthday = FamilyEvent(
         id = 21,
         title = "Ola's birthday",
-        startDate = LocalDate.of(2026, 11, 16),
+        startDate = LocalDate(2026, 11, 16),
         repeat = EventRepeat.YEARLY,
-        seriesStartDate = LocalDate.of(2017, 11, 16),
+        seriesStartDate = LocalDate(2017, 11, 16),
         birthdayOf = "ola",
         turns = 9,
     )
@@ -214,9 +217,9 @@ class EventsScreenshotTest {
     private val tataBirthday = FamilyEvent(
         id = 22,
         title = "Piotr's birthday",
-        startDate = LocalDate.of(2026, 12, 2),
+        startDate = LocalDate(2026, 12, 2),
         repeat = EventRepeat.YEARLY,
-        seriesStartDate = LocalDate.of(1988, 12, 2),
+        seriesStartDate = LocalDate(1988, 12, 2),
         birthdayOf = "tata",
         turns = 38,
     )
@@ -255,11 +258,11 @@ class EventsScreenshotTest {
             EventFormUi(
                 isEditing = true,
                 title = "Swimming lessons",
-                startDate = LocalDate.of(2026, 9, 4),
-                startTime = LocalTime.of(16, 0),
+                startDate = LocalDate(2026, 9, 4),
+                startTime = LocalTime(16, 0),
                 location = "Aquapark Fala",
                 repeat = EventRepeat.WEEKLY,
-                repeatUntil = LocalDate.of(2027, 6, 25),
+                repeatUntil = LocalDate(2027, 6, 25),
                 editsSeries = true,
                 today = sampleToday,
             ),
@@ -305,8 +308,8 @@ class EventsScreenshotTest {
                 event = sampleUpcomingEvents[0],
                 today = sampleToday,
                 authorName = "Mama",
-                reminder = EventReminderUi(ReminderChoice.Default, ReminderDefaults()),
             ),
+            EventDetailExtras(reminder = EventReminderUi(ReminderChoice.Default, ReminderDefaults())),
         )
     }
 
@@ -339,8 +342,8 @@ class EventsScreenshotTest {
             EventFormUi(
                 isEditing = true,
                 title = "Swimming lessons",
-                startDate = LocalDate.of(2026, 9, 4),
-                startTime = LocalTime.of(16, 0),
+                startDate = LocalDate(2026, 9, 4),
+                startTime = LocalTime(16, 0),
                 location = "Aquapark Fala",
                 repeat = EventRepeat.WEEKLY,
                 editsSeries = true,
@@ -394,16 +397,16 @@ class EventsScreenshotTest {
 
     // --- T-055: photos from past birthdays ---
 
-    private fun photo(id: String, day: LocalDate, ratio: Float, video: Boolean = false) =
+    private fun photo(id: String, day: java.time.LocalDate, ratio: Float, video: Boolean = false) =
         DayPhoto(id, day, ratio, "https://immich.test/$id", video)
 
     private val birthdayYearsSample: List<BirthdayYear> = run {
-        val d25 = LocalDate.of(2025, 11, 16)
-        val d24 = LocalDate.of(2024, 11, 16)
-        val d22 = LocalDate.of(2022, 11, 16)
-        val d17 = LocalDate.of(2017, 11, 16)
+        val d25 = java.time.LocalDate.of(2025, 11, 16)
+        val d24 = java.time.LocalDate.of(2024, 11, 16)
+        val d22 = java.time.LocalDate.of(2022, 11, 16)
+        val d17 = java.time.LocalDate.of(2017, 11, 16)
         birthdayYears(
-            birthdayDays(olaBirthday, sampleToday),
+            birthdayDays(olaBirthday, sampleToday.toJavaLocalDate()),
             listOf(
                 photo("a1", d25, 1.5f), photo("a2", d25, 0.75f), photo("a3", d25, 1.33f),
                 photo("a4", d25, 0.75f, video = true), photo("a5", d25, 1.5f),
@@ -414,17 +417,18 @@ class EventsScreenshotTest {
         )
     }
 
-    private fun birthdayWithPhotos(photos: BirthdayPhotosUi) = EventDetailUi(
+    private val photos = EventDetailExtras(BirthdayPhotosUi(false, birthdayYearsSample))
+
+    private val birthdayWithPhotos = EventDetailUi(
         event = olaBirthday.copy(memberIds = listOf("ola")),
         today = sampleToday,
         memberNames = members,
         members = family,
-        birthdayPhotos = photos,
     )
 
     @Test
     fun event_detail_birthday_photos() = snap {
-        WithSamplePhotos { EventDetailContent(birthdayWithPhotos(BirthdayPhotosUi(false, birthdayYearsSample))) }
+        WithSamplePhotos { EventDetailContent(birthdayWithPhotos, photos) }
     }
 
     @Test
@@ -434,7 +438,7 @@ class EventsScreenshotTest {
             PicfortTheme(darkTheme = false, dynamicColor = false) {
                 AccentTheme(BrandAccent.Amber) {
                     WithSamplePhotos {
-                        EventDetailContent(birthdayWithPhotos(BirthdayPhotosUi(false, birthdayYearsSample)))
+                        EventDetailContent(birthdayWithPhotos, photos)
                     }
                 }
             }
@@ -443,12 +447,12 @@ class EventsScreenshotTest {
 
     @Test
     fun event_detail_birthday_photos_dark() = snap(dark = true) {
-        WithSamplePhotos { EventDetailContent(birthdayWithPhotos(BirthdayPhotosUi(false, birthdayYearsSample))) }
+        WithSamplePhotos { EventDetailContent(birthdayWithPhotos, photos) }
     }
 
     @Test
     fun event_detail_birthday_no_photos() = snap {
-        EventDetailContent(birthdayWithPhotos(BirthdayPhotosUi(loading = false)))
+        EventDetailContent(birthdayWithPhotos, EventDetailExtras(BirthdayPhotosUi(loading = false)))
     }
 
     private val sampleAlbum = EventAlbum(
@@ -489,7 +493,7 @@ class EventsScreenshotTest {
             EventFormUi(
                 isEditing = true,
                 title = "Mazury trip",
-                startDate = sampleToday.plusDays(3),
+                startDate = sampleToday.plus(3, DateTimeUnit.DAY),
                 albumId = sampleAlbum.id,
                 albums = listOf(sampleAlbum),
                 myId = "mama",
@@ -506,7 +510,7 @@ class EventsScreenshotTest {
             EventFormUi(
                 isEditing = true,
                 title = "Mazury trip",
-                startDate = sampleToday.plusDays(3),
+                startDate = sampleToday.plus(3, DateTimeUnit.DAY),
                 albumId = sampleAlbum.id,
                 albums = listOf(sampleAlbum),
                 myId = "tata",

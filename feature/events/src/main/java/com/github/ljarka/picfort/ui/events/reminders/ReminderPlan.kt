@@ -7,6 +7,8 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaLocalTime
 import kotlinx.serialization.Serializable
 
 /** What kind of event a default reminder applies to (T-039). */
@@ -43,9 +45,9 @@ enum class ReminderPreset(
     fun triggerFor(event: FamilyEvent): LocalDateTime? {
         if (!fits(event)) return null
         return if (minutesBefore != null) {
-            LocalDateTime.of(event.startDate, event.startTime).minusMinutes(minutesBefore)
+            LocalDateTime.of(event.start, event.startTime?.toJavaLocalTime()).minusMinutes(minutesBefore)
         } else {
-            LocalDateTime.of(event.startDate.minusDays(daysBefore.toLong()), at)
+            LocalDateTime.of(event.start.minusDays(daysBefore.toLong()), at)
         }
     }
 }
@@ -146,7 +148,8 @@ fun planReminders(
     val preset = effectivePreset(event, choices[event.id] ?: ReminderChoice.Default, defaults) ?: return@mapNotNull null
     val trigger = preset.triggerFor(event) ?: return@mapNotNull null
     val starts =
-        event.startTime?.let { LocalDateTime.of(event.startDate, it) } ?: event.startDate.plusDays(1).atStartOfDay()
+        event.startTime?.let { LocalDateTime.of(event.start, it.toJavaLocalTime()) }
+            ?: event.start.plusDays(1).atStartOfDay()
     val planned = PlannedReminder(
         eventId = event.id,
         occurrence = event.startDate.toString(),
@@ -162,19 +165,23 @@ fun planReminders(
     }
 }
 
+private val FamilyEvent.start: LocalDate get() = startDate.toJavaLocalDate()
+
 /** "Tomorrow at 17:30 · Clinic", "Ola turns 9 in 3 days", "Today". Relative to the day the reminder fires. */
 fun reminderText(event: FamilyEvent, on: LocalDate, memberName: (String) -> String?, locale: Locale): String {
-    val days = ChronoUnit.DAYS.between(on, event.startDate)
+    val days = ChronoUnit.DAYS.between(on, event.start)
     val whenText = when (days) {
         0L -> "today"
         1L -> "tomorrow"
-        else -> "in $days days, ${event.startDate.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))}"
+        else -> "in $days days, ${event.start.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))}"
     }
     val name = event.birthdayOf?.let(memberName)
     if (name != null) {
         return if (event.turns != null) "$name turns ${event.turns} $whenText" else "$name's birthday is $whenText"
     }
-    val time = event.startTime?.let { " at ${it.format(DateTimeFormatter.ofPattern("HH:mm"))}" }.orEmpty()
+    val time = event.startTime?.let {
+        " at ${it.toJavaLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))}"
+    }.orEmpty()
     val place = event.location?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
     return whenText.replaceFirstChar { it.uppercase() } + time + place
 }

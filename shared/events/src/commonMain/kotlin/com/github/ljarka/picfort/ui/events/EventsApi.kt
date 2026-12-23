@@ -2,13 +2,12 @@ package com.github.ljarka.picfort.ui.events
 
 import com.github.ljarka.picfort.core.model.EventRepeat
 import com.github.ljarka.picfort.core.model.FamilyEvent
-import com.github.ljarka.picfort.core.network.PicfortServerClient
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import javax.inject.Inject
-import javax.inject.Singleton
+import com.github.ljarka.picfort.core.server.PicfortServer
+import com.github.ljarka.picfort.core.server.ServerMethod
+import com.github.ljarka.picfort.core.server.ServerRequest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -18,16 +17,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 const val PAST_PAGE_SIZE = 50
 
 /** Server `kind` of birthday events (T-036). Top level: a companion in EventDto would replace the serializer's. */
 private const val KIND_BIRTHDAY = "birthday"
-private val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 @Serializable
 data class EventDto(
@@ -60,7 +54,7 @@ data class EventDto(
             title = title,
             startDate = occurrenceStart?.let(LocalDate::parse) ?: seriesStart,
             endDate = if (occurrenceStart != null) occurrenceEnd?.let(LocalDate::parse) else seriesEnd,
-            startTime = startTime?.let { LocalTime.parse(it, TIME_FORMATTER) },
+            startTime = startTime?.let { LocalTime.parse(it) },
             location = location,
             note = note,
             albumId = albumId,
@@ -94,8 +88,8 @@ data class EventDraft(
     val normalizedTitle: String get() = title.trim()
 
     /** An end of the repeat only makes sense with a repeat, and not before the first occurrence. */
-    val normalizedRepeatUntil: LocalDate? get() = repeatUntil?.takeIf { repeat != null && !it.isBefore(startDate) }
-    val normalizedEndDate: LocalDate? get() = endDate?.takeIf { it.isAfter(startDate) }
+    val normalizedRepeatUntil: LocalDate? get() = repeatUntil?.takeIf { repeat != null && it >= startDate }
+    val normalizedEndDate: LocalDate? get() = endDate?.takeIf { it > startDate }
     val normalizedLocation: String? get() = location?.trim()?.ifEmpty { null }
     val normalizedNote: String? get() = note?.trim()?.ifEmpty { null }
 }
@@ -111,12 +105,12 @@ fun buildEventPatchJson(original: FamilyEvent, draft: EventDraft): JsonObject = 
     if (draft.startDate != original.seriesStartDate) {
         put("start_date", draft.startDate.toString())
     }
-    val origEnd = original.seriesEndDate?.takeIf { it.isAfter(original.seriesStartDate) }
+    val origEnd = original.seriesEndDate?.takeIf { it > original.seriesStartDate }
     if (draft.normalizedEndDate != origEnd) {
         put("end_date", draft.normalizedEndDate?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
     }
     if (draft.startTime != original.startTime) {
-        put("start_time", draft.startTime?.let { JsonPrimitive(it.format(TIME_FORMATTER)) } ?: JsonNull)
+        put("start_time", draft.startTime?.let { JsonPrimitive(it.hhmm()) } ?: JsonNull)
     }
     if (draft.normalizedLocation != original.location) {
         put("location", draft.normalizedLocation?.let(::JsonPrimitive) ?: JsonNull)
@@ -149,36 +143,22 @@ interface EventsBackend {
     suspend fun delete(id: Long)
 }
 
-@Singleton
-class EventsApi @Inject constructor(private val server: PicfortServerClient, private val json: Json) : EventsBackend {
+class EventsApi(private val server: PicfortServer, private val json: Json) : EventsBackend {
 
-    override suspend fun upcoming(after: LocalDate): List<FamilyEvent> {
-        val url = eventsUrl().addQueryParameter("after", after.toString()).build()
-        val raw = call(Request.Builder().url(url).build())
-        return json.decodeFromString<List<EventDto>>(raw).map { it.toEvent() }
-    }
+    override suspend fun upcoming(after: LocalDate): List<FamilyEvent> = list(mapOf("after" to "$after"))
 
-    override suspend fun past(before: LocalDate, limit: Int, offset: Int): List<FamilyEvent> {
-        val url = eventsUrl()
-            .addQueryParameter("before", before.toString())
-            .addQueryParameter("limit", limit.toString())
-            .addQueryParameter("offset", offset.toString())
-            .build()
-        val raw = call(Request.Builder().url(url).build())
-        return json.decodeFromString<List<EventDto>>(raw).map { it.toEvent() }
-    }
+    override suspend fun past(before: LocalDate, limit: Int, offset: Int): List<FamilyEvent> =
+        list(mapOf("before" to "$before", "limit" to "$limit", "offset" to "$offset"))
 
-    override suspend fun event(id: Long, on: LocalDate): FamilyEvent {
-        val url = eventsUrl().addPathSegment("$id").addQueryParameter("on", on.toString()).build()
-        return eventCall(Request.Builder().url(url).build(), id)
-    }
+    override suspend fun event(id: Long, on: LocalDate): FamilyEvent =
+        eventCall(ServerRequest(ServerMethod.GET, path(id), mapOf("on" to "$on")), id)
 
     override suspend fun create(draft: EventDraft): FamilyEvent {
         val payload = buildJsonObject {
             put("title", draft.normalizedTitle)
             put("start_date", draft.startDate.toString())
             draft.normalizedEndDate?.let { put("end_date", it.toString()) }
-            draft.startTime?.let { put("start_time", it.format(TIME_FORMATTER)) }
+            draft.startTime?.let { put("start_time", it.hhmm()) }
             draft.normalizedLocation?.let { put("location", it) }
             draft.normalizedNote?.let { put("note", it) }
             draft.albumId?.let { put("album_id", it) }
@@ -186,39 +166,36 @@ class EventsApi @Inject constructor(private val server: PicfortServerClient, pri
             draft.normalizedRepeatUntil?.let { put("repeat_until", it.toString()) }
             if (draft.memberIds.isNotEmpty()) put("members", JsonArray(draft.memberIds.map(::JsonPrimitive)))
         }
-        return eventCall(Request.Builder().url(eventsUrl().build()).post(body(payload)).build())
+        return eventCall(ServerRequest(ServerMethod.POST, EVENTS, json = "$payload"))
     }
 
     override suspend fun update(original: FamilyEvent, draft: EventDraft): FamilyEvent {
         val patch = buildEventPatchJson(original, draft)
         if (patch.isEmpty()) return original
-        return eventCall(Request.Builder().url(eventUrl(original.id)).patch(body(patch)).build(), original.id)
+        return eventCall(ServerRequest(ServerMethod.PATCH, path(original.id), json = "$patch"), original.id)
     }
 
     override suspend fun delete(id: Long) {
-        call(Request.Builder().url(eventUrl(id)).delete().build(), id)
+        call(ServerRequest(ServerMethod.DELETE, path(id)), id)
     }
 
-    private fun eventsUrl(): HttpUrl.Builder = server.base().newBuilder().addPathSegment("events")
-    private fun eventUrl(id: Long): HttpUrl = eventsUrl().addPathSegment("$id").build()
+    private fun path(id: Long) = EVENTS + "$id"
 
-    private fun notFound(eventId: Long?) = {
+    private suspend fun list(query: Map<String, String>): List<FamilyEvent> =
+        json.decodeFromString<List<EventDto>>(call(ServerRequest(ServerMethod.GET, EVENTS, query))).map { it.toEvent() }
+
+    private suspend fun eventCall(request: ServerRequest, eventId: Long? = null): FamilyEvent =
+        json.decodeFromString<EventDto>(call(request, eventId)).toEvent()
+
+    private suspend fun call(request: ServerRequest, eventId: Long? = null): String = server.call(request) {
         if (eventId == null) {
             PicfortServerException.Outdated("events")
         } else {
             PicfortServerException.Gone("This event no longer exists")
         }
-    }
-
-    private suspend fun call(request: Request, eventId: Long? = null): String =
-        server.execute(request, notFound(eventId)).body
-
-    private suspend fun eventCall(request: Request, eventId: Long? = null): FamilyEvent =
-        json.decodeFromString<EventDto>(call(request, eventId)).toEvent()
-
-    private fun body(obj: JsonObject) = obj.toString().toRequestBody(JSON)
+    }.body
 
     private companion object {
-        val JSON = "application/json".toMediaType()
+        val EVENTS = listOf("events")
     }
 }
