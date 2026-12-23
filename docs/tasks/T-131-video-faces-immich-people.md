@@ -14,7 +14,7 @@ shows a human face at all** (extra boolean in its existing JSON answer — no ex
 videos it marks get the `ai/face` tag and go to the family's **Immich machine-learning service**
 (`POST /predict`, `facial-recognition` detection+recognition) — the same insightface model Immich
 clusters people with — where face embeddings are matched against reference embeddings computed
-from each Immich person's face thumbnail. Matched people become Immich tags `ai/person/<name>`
+from each Immich person's own photos. Matched people become Immich tags `ai/person/<name>`
 on the video, so they show up in Details chips (T-097) and tag search (T-100) with **zero app
 changes**. Everything stays on the home network.
 
@@ -37,7 +37,7 @@ changes**. Everything stays on the home network.
   `{"facial-recognition": {"detection": {"modelName": <model>, "options": {"minScore": 0.7}},
   "recognition": {"modelName": <model>}}}` and `image` = the JPEG bytes
   (contract copied from Immich's `machine-learning.repository.ts` `getFormData`/`detectFaces`).
-  Response: `{"facial-recognition": [{"boundingBox", "embedding" (base64 float32), "score"}], ...}`.
+  Response: `{"facial-recognition": [{"boundingBox", "embedding" (JSON text, `"[0.01,-0.03,...]"`), "score"}], ...}`.
 - Model name default `buffalo_l` (Immich's default), env `IMMICH_ML_FACE_MODEL`.
 - `IMMICH_ML_URL` empty = face matching off (worker otherwise unchanged). The URL passes the same
   `local_url_problem` check as Ollama (public address refuses, worker logs why); a new env row in
@@ -49,9 +49,15 @@ changes**. Everything stays on the home network.
 ### Reference embeddings (per library owner)
 - People are per Immich user: use the video owner's library client (server key for its own owner,
   member keys from T-104). Partner videos whose owner has no key: skipped, logged once.
-- `ImmichClient` gains `people(size=...)` (`GET /api/people`, paginated) and
-  `person_thumbnail(id)` (`GET /api/people/{id}/thumbnail`).
-- For each person: ML-predict their face thumbnail, keep the largest face's embedding.
+- `ImmichClient` gains `people(size=...)` (`GET /api/people`), `person_photos(id)` (metadata search)
+  and `face_boxes(asset, person)` (`GET /api/faces`, `face.read`).
+- For each named person: ML-predict up to 6 of their newest photos, take the face in Immich's box
+  for them (IoU ≥ 0.5), keep the most typical one. Without `face.read` on the key: the face that
+  recurs across the photos; nobody when two people recur equally often.
+- Changed 2026-12-24: the first version used the person's face thumbnail. It is cropped so tightly
+  that the detector finds no face on it, so there were never any references. Checked on the family's
+  library (Immich 4.0.1): all 52 named people get a reference nearest to the right person; without
+  `face.read` 47 do, 46 of them right.
 - Cache in `video_ai.db` **schema v3** (migration per ADR 0016): table
   `person_faces(owner_id, person_id, name, embedding, fetched_at)` plus a `has_face` column on
   `video_insights`; refresh a person's row when older than 24 h or missing; drop rows for people

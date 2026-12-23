@@ -13,7 +13,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 import requests
 
-from face_match import FaceMatcher, PersonFaceIndex, cosine_distance, decode_embedding, encode_embedding, person_tag
+from face_match import (
+    FaceMatcher, PersonFaceIndex, cosine_distance, decode_embedding, encode_embedding, parse_ml_embedding, person_tag,
+    recurring_face,
+)
 from photo_ai import ImmichTagger
 from test_video_ai import FakeDescriber, http_error, FakeMedia, FakeResponse, FakeTranscriber, FakeVideoImmich, MAMA, no_dns, video
 from video_ai import VideoAiConfig, VideoAiStore, VideoAiWorker
@@ -22,6 +25,8 @@ NOW = datetime(2026, 12, 5, 2, 0)
 REF = [1.0, 0.0]
 NEAR = [0.99, 0.01]
 FAR = [0.0, 1.0]
+BOX = (0.1, 0.1, 0.3, 0.3)
+OTHER_BOX = (0.6, 0.6, 0.8, 0.8)
 
 
 class MathTest(unittest.TestCase):
@@ -52,8 +57,8 @@ class ContractTest(unittest.TestCase):
                 sent.update(url=url, entries=json.loads(data["entries"]), image=files["image"][1])
                 return FakeResponse(body={"facial-recognition": [
                     {"boundingBox": {"x1": 0, "y1": 0, "x2": 10, "y2": 10},
-                     "embedding": encode_embedding(REF), "score": 0.9},
-                ]})
+                     "embedding": json.dumps(REF), "score": 0.9},
+                ], "imageWidth": 40, "imageHeight": 20})
 
         matcher = FaceMatcher("http://ml:3003/", session=Session())
         faces = matcher.faces(b"jpeg")
@@ -63,10 +68,18 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(("buffalo_l", 0.7), (face["detection"]["modelName"], face["detection"]["options"]["minScore"]))
         self.assertEqual("buffalo_l", face["recognition"]["modelName"])
         self.assertEqual([(REF, 0.9, 100)], [(f["embedding"], f["score"], f["area"]) for f in faces])
+        self.assertEqual((0.0, 0.0, 0.25, 0.5), faces[0]["box"])
+
+
+    def test_unknown_embedding_format_is_an_error(self):
+        self.assertEqual(REF, parse_ml_embedding("[1.0,0.0]"))
+        for bad in (encode_embedding(REF), "[]", "{}", None):
+            with self.assertRaises(ValueError):
+                parse_ml_embedding(bad)
 
 
 class GateImmich(FakeVideoImmich):
-    """FakeVideoImmich plus people, face thumbnails and a working tag store."""
+    """FakeVideoImmich plus people, their photos and a working tag store."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -97,8 +110,14 @@ class GateImmich(FakeVideoImmich):
     def people(self, size=1000):
         return self.people_list
 
-    def person_thumbnail(self, person_id):
-        return b"face-" + person_id.encode()
+    def person_photos(self, person_id, size=20):
+        return [f"face-{person_id}"]
+
+    def face_boxes(self, asset_id, person_id):
+        return [BOX]
+
+    def preview_bytes(self, asset_id):
+        return asset_id.encode()
 
 
 class FakeMatcher(FaceMatcher):
@@ -111,7 +130,59 @@ class FakeMatcher(FaceMatcher):
 
     def faces(self, jpeg):
         self.calls.append(jpeg)
-        return [{"embedding": e, "score": 0.9, "area": 100} for e in self.by_image.get(jpeg, [])]
+        return [{"embedding": e, "score": 0.9, "area": 100, "box": BOX if i == 0 else OTHER_BOX}
+                for i, e in enumerate(self.by_image.get(jpeg, []))]
+
+
+class ReferenceTest(unittest.TestCase):
+    """The reference face comes from the person's photos; thumbnails are too tight for the detector."""
+
+    class Immich:
+        def __init__(self, photos, boxes=None):
+            self.photos, self.boxes, self.box_calls = photos, boxes, 0
+
+        def people(self, size=1000):
+            return [{"id": "p1", "name": "Ola"}, {"id": "p2", "name": ""}]
+
+        def person_photos(self, person_id, size=20):
+            assert person_id == "p1", "unnamed people need no reference"
+            return list(self.photos)
+
+        def face_boxes(self, asset_id, person_id):
+            self.box_calls += 1
+            if self.boxes is None:
+                raise http_error(403)
+            return self.boxes
+
+        def preview_bytes(self, asset_id):
+            return asset_id.encode()
+
+    def references(self, photos, boxes=None):
+        store = SimpleNamespace(person_faces=lambda owner: [], replace_person_faces=lambda owner, refs: None)
+        self.immich = self.Immich(photos, boxes)
+        matcher = FakeMatcher({name.encode(): faces for name, faces in photos.items()})
+        index = PersonFaceIndex(matcher, store, now=lambda: NOW)
+        return [r["embedding"] for r in index.for_library(SimpleNamespace(key="k", user_id=None, immich=self.immich))]
+
+    def test_immich_box_picks_the_face_in_a_group(self):
+        self.assertEqual([FAR], self.references({"a": [REF, FAR]}, boxes=[OTHER_BOX]))
+
+    def test_different_looks_of_one_person_still_give_a_reference(self):
+        reference, = self.references({"a": [REF], "b": [FAR], "c": [NEAR], "d": [REF]}, boxes=[BOX])
+        self.assertLess(cosine_distance(REF, reference), 0.01)  # one odd photo does not win
+        self.assertEqual(1, len(self.references({"a": [REF], "b": [REF], "c": [FAR], "d": [FAR]}, boxes=[BOX])))
+
+    def test_no_detected_face_in_the_box_means_no_reference(self):
+        self.assertEqual([], self.references({"a": [REF]}, boxes=[OTHER_BOX]))
+
+    def test_without_face_read_the_recurring_face_is_used(self):
+        self.assertEqual([REF], self.references({"a": [FAR, REF], "b": [REF], "c": [REF]}))
+        self.assertEqual(1, self.immich.box_calls)  # one 403 is enough
+
+    def test_people_always_together_are_not_guessed(self):
+        self.assertIsNone(recurring_face([[{"embedding": REF}, {"embedding": FAR}]] * 3))
+        self.assertIsNone(recurring_face([[{"embedding": REF}, {"embedding": FAR}]]))
+        self.assertIsNone(recurring_face([]))
 
 
 class FaceDescriber(FakeDescriber):
@@ -195,6 +266,19 @@ class WorkerGateTest(unittest.TestCase):
         w = self.worker(immich, DownMatcher({}), describer=FaceDescriber())
         self.assertEqual(1, w.run_batch())
         self.assertIsNotNone(self.store.get("v1", {MAMA}))
+
+    def test_unexpected_ml_answer_keeps_the_transcript(self):
+        class OddMatcher(FakeMatcher):
+            def faces(self, jpeg):
+                raise ValueError("Incorrect padding")
+
+        immich = GateImmich({1: [video("v1")]})
+        w = self.worker(immich, OddMatcher({}), describer=FaceDescriber())
+        with self.assertLogs("video_ai", "WARNING") as logs:
+            self.assertEqual(1, w.run_batch())
+        self.assertTrue(any("Face matching of v1 failed" in line for line in logs.output))
+        self.assertIsNotNone(self.store.get("v1", {MAMA}))
+        self.assertEqual(0, self.store.dashboard_stats()["failed_skipped"])
 
     def test_missing_person_read_is_one_warning_and_a_dashboard_line(self):
         class NoPeopleImmich(GateImmich):

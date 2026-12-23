@@ -1091,7 +1091,7 @@ class VideoAiWorker:
                 lib.tagger.remove_named(asset_id, stale)
             lib.tagger.apply(asset_id, ["ai/face", *tags])
             return [t.removeprefix("ai/person/") for t in tags]
-        except requests.RequestException as e:
+        except Exception as e:  # keep the transcript and description; faces are a bonus
             log.warning("Face matching of %s failed: %s", asset_id, e)
             return []
 

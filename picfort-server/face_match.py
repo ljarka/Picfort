@@ -3,8 +3,8 @@
 The describing LLM first gates face presence (`has_face`); only those videos reach the family's
 Immich machine-learning service (`POST /predict`, facial-recognition detection+recognition) —
 the same insightface model Immich clusters people with. Face embeddings are compared by cosine
-distance against reference embeddings computed from each person's Immich face thumbnail, cached
-in `video_ai.db`. Everything stays on the home network; the URL is checked like Ollama's.
+distance against reference embeddings from a few of the person's own photos (Immich's face thumbnails are cropped too
+tightly for the detector), cached in `video_ai.db`. Everything stays on the home network; the URL is checked like Ollama's.
 """
 
 import base64
@@ -24,10 +24,22 @@ log = logging.getLogger("face_match")
 DEFAULT_MAX_DISTANCE = 0.5
 DEFAULT_MIN_SCORE = 0.7
 REFERENCE_TTL = timedelta(hours=24)
+# Photos per person that go through ML to find their reference face.
+REFERENCE_PHOTOS = 6
+# How much Immich's face box and the detector's must overlap (IoU) to be the same face.
+MIN_BOX_OVERLAP = 0.5
+
+
+def parse_ml_embedding(value) -> list[float]:
+    """Immich ML sends the vector as JSON text ("[0.01,-0.03,...]") inside its JSON answer."""
+    vector = json.loads(value) if isinstance(value, str) else value
+    if not isinstance(vector, list) or not vector:
+        raise ValueError("Immich ML returned an unexpected face embedding format")
+    return [float(x) for x in vector]
 
 
 def decode_embedding(encoded: str) -> list[float]:
-    """Immich ML sends float32 little-endian, base64."""
+    """Our own storage format in `video_ai.db`: float32 little-endian, base64."""
     raw = base64.b64decode(encoded)
     return list(struct.unpack(f"<{len(raw) // 4}f", raw))
 
@@ -66,7 +78,10 @@ class FaceMatcher:
         r.raise_for_status()
 
     def faces(self, jpeg: bytes) -> list[dict]:
-        """[{"embedding": [...], "score": float, "area": int}] for one image; [] without faces."""
+        """[{"embedding", "score", "area", "box"}] for one image; [] without faces.
+
+        "box" is (x1, y1, x2, y2) as fractions of the image, None when ML does not send its size.
+        """
         entries = {
             "facial-recognition": {
                 "detection": {"modelName": self.model, "options": {"minScore": self.min_score}},
@@ -81,13 +96,17 @@ class FaceMatcher:
         )
         r.raise_for_status()
         out = []
-        for face in r.json().get("facial-recognition") or []:
+        body = r.json()
+        width, height = body.get("imageWidth"), body.get("imageHeight")
+        for face in body.get("facial-recognition") or []:
             box = face.get("boundingBox") or {}
             area = max(0, box.get("x2", 0) - box.get("x1", 0)) * max(0, box.get("y2", 0) - box.get("y1", 0))
             out.append({
-                "embedding": decode_embedding(face["embedding"]),
+                "embedding": parse_ml_embedding(face["embedding"]),
                 "score": float(face.get("score") or 0.0),
                 "area": area,
+                "box": (box.get("x1", 0) / width, box.get("y1", 0) / height,
+                        box.get("x2", 0) / width, box.get("y2", 0) / height) if width and height else None,
             })
         return out
 
@@ -101,6 +120,45 @@ class FaceMatcher:
         return best
 
 
+def box_overlap(a: tuple, b: tuple) -> float:
+    """Intersection over union of two (x1, y1, x2, y2) boxes."""
+    shared = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - shared
+    return shared / union if union > 0 else 0.0
+
+
+def typical_face(embeddings: list[list[float]]) -> list[float] | None:
+    """Of one person's faces, the one closest to all the others on average."""
+    return min(embeddings, key=lambda e: sum(cosine_distance(e, o) for o in embeddings), default=None)
+
+
+def recurring_face(photos: list[list[dict]], max_distance: float = DEFAULT_MAX_DISTANCE) -> list[float] | None:
+    """The embedding of the face seen on most of one person's [photos] (faces per photo), or None.
+
+    For keys without `face.read`: Immich says who is on a photo, but not which face is theirs. When
+    another face recurs just as often (a couple always photographed together), nobody is picked: a
+    missing reference only means no tag, a wrong one tags the wrong person.
+    """
+    photos = [faces for faces in photos if faces]
+    if len(photos) == 1:
+        return photos[0][0]["embedding"] if len(photos[0]) == 1 else None
+    ranked = []
+    for i, faces in enumerate(photos):
+        for face in faces:
+            nearest = [min(cosine_distance(face["embedding"], other["embedding"]) for other in others)
+                       for j, others in enumerate(photos) if j != i]
+            close = [d for d in nearest if d <= max_distance]
+            if close:
+                ranked.append((-len(close), sum(close) / len(close), face["embedding"]))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda r: r[:2])
+    support, _, best = ranked[0]
+    if any(r[0] == support and cosine_distance(best, r[2]) > max_distance for r in ranked[1:]):
+        return None
+    return best
+
+
 class PersonFaceIndex:
     """Reference embeddings per library owner, cached in VideoAiStore for [REFERENCE_TTL]."""
 
@@ -109,8 +167,23 @@ class PersonFaceIndex:
         self.store = store
         self.now = now
 
+    def _photos(self, immich, person_id: str, exact: bool) -> list[list[dict]]:
+        """ML faces per photo of one person; [exact]: only the face in Immich's box for them."""
+        photos = []
+        for asset_id in immich.person_photos(person_id)[:REFERENCE_PHOTOS]:
+            boxes = immich.face_boxes(asset_id, person_id) if exact else []
+            if exact and not boxes:
+                continue
+            faces = self.matcher.faces(immich.preview_bytes(asset_id))
+            if exact:
+                overlap = [(max(box_overlap(f["box"], b) for b in boxes), f) for f in faces if f["box"]]
+                best = max(overlap, key=lambda o: o[0], default=(0.0, None))
+                faces = [best[1]] if best[0] >= MIN_BOX_OVERLAP else []
+            photos.append(faces)
+        return photos
+
     def for_library(self, lib) -> list[dict]:
-        """[{"person_id", "name", "embedding"}] of the library owner's people; refreshes when stale."""
+        """[{"person_id", "name", "embedding"}] of the library owner's named people; refreshes when stale."""
         owner = lib.user_id or lib.key
         rows = self.store.person_faces(owner)
         cutoff = (self.now() - REFERENCE_TTL).isoformat()
@@ -123,21 +196,34 @@ class PersonFaceIndex:
                 raise MissingPermission("person.read") from e
             raise
         refs = []
-        for person in people:
+        exact = True  # until the key turns out to have no `face.read`
+        named = [p for p in people if person_tag(p["name"])]  # an unnamed match could not be tagged anyway
+        for person in named:
             try:
-                faces = self.matcher.faces(lib.immich.person_thumbnail(person["id"]))
+                try:
+                    photos = self._photos(lib.immich, person["id"], exact)
+                except requests.HTTPError as e:
+                    if not exact or not forbidden(e):
+                        raise
+                    log.info("The Immich key has no face.read: face references come from recurring faces")
+                    exact = False
+                    photos = self._photos(lib.immich, person["id"], exact)
             except requests.HTTPError as e:
                 log.info("Face reference of %s skipped (%s)", person["id"], e)
                 continue
-            if not faces:
+            if exact:
+                embedding = typical_face([face["embedding"] for faces in photos for face in faces])
+            else:
+                embedding = recurring_face(photos, self.matcher.max_distance)
+            if embedding is None:
                 continue
-            biggest = max(faces, key=lambda f: f["area"])
             refs.append({
                 "person_id": person["id"],
                 "name": person["name"],
-                "embedding": biggest["embedding"],
+                "embedding": embedding,
                 "fetched_at": self.now().isoformat(),
             })
+        log.info("Face references: %d of %d named people", len(refs), len(named))
         self.store.replace_person_faces(owner, refs)
         return refs
 

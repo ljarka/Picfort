@@ -53,6 +53,18 @@ class ImmichClientCheckTest(unittest.TestCase):
             headers=client.headers, timeout=client.timeout)
         client.session.put.assert_not_called()
 
+    def test_person_photos_and_face_boxes(self):
+        client = ImmichClient("http://photos.example.com", "key")
+        client.session = mock.Mock()
+        client.session.post.return_value.json.return_value = {"assets": {"items": [
+            {"id": "group", "people": [{}, {}, {}]}, {"id": "solo", "people": [{}]}]}}
+        self.assertEqual(["solo", "group"], client.person_photos("p1"))
+        face = {"boundingBoxX1": 10, "boundingBoxY1": 10, "boundingBoxX2": 20, "boundingBoxY2": 30,
+                "imageWidth": 100, "imageHeight": 50}
+        client.session.get.return_value.json.return_value = [
+            {**face, "person": {"id": "p1"}}, {**face, "person": {"id": "p2"}}, {**face, "person": None}]
+        self.assertEqual([(0.1, 0.2, 0.2, 0.6)], client.face_boxes("a1", "p1"))
+
     def test_every_result_has_a_log_line_with_the_fix(self):
         for state in (IMMICH_OK, IMMICH_UNREACHABLE, IMMICH_NOT_IMMICH, IMMICH_KEY_REJECTED):
             self.assertIn("%s", IMMICH_CHECK_LOG[state])

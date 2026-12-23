@@ -204,6 +204,7 @@ Create it in Immich under **Account settings → API keys**, logged in as the us
 | `tag.read`, `tag.create`, `tag.asset` | *(Optional)* Writing `ai/*` tags back to Immich when Photo AI (`OLLAMA_URL`) is enabled |
 | `asset.update` | *(Optional)* Filling empty video descriptions in Immich when Video AI (`VIDEO_AI_TRANSCRIBE_MODEL`) is enabled |
 | `person.read` | *(Optional)* Face matching in videos (`IMMICH_ML_URL`): the owner's Immich people are the references |
+| `face.read` | *(Optional)* Face matching in videos: exactly which face on a photo is whose; without it Picfort uses the face that recurs across a person's photos |
 | `partner.read` | *(Optional)* "Best only" on the frame also picks from partners' libraries shared with the key's owner |
 
 A missing optional permission is logged once and listed under problems on `/dashboard` until Immich allows the call (T-140).

@@ -237,12 +237,21 @@ class ImmichClient:
         people = body.get("people", []) if isinstance(body, dict) else body
         return [{"id": p["id"], "name": p.get("name") or ""} for p in people]
 
-    def person_thumbnail(self, person_id: str) -> bytes:
-        """A person's face thumbnail JPEG, the reference for face matching (T-131)."""
-        r = self.session.get(f"{self.base_url}/api/people/{person_id}/thumbnail",
+    def person_photos(self, person_id: str, size: int = 20) -> list[str]:
+        """Ids of a person's newest photos, those with the fewest recognized people first (T-131)."""
+        body = {"type": "IMAGE", "personIds": [person_id], "withPeople": True, "page": 1, "size": size, "order": "desc"}
+        items = self._post("/search/metadata", body).get("assets", {}).get("items", [])
+        return [a["id"] for a in sorted(items, key=lambda a: len(a.get("people") or []))]
+
+    def face_boxes(self, asset_id: str, person_id: str) -> list[tuple[float, float, float, float]]:
+        """Where [person_id]'s face is on a photo, as (x1, y1, x2, y2) fractions of its size (face.read)."""
+        r = self.session.get(f"{self.base_url}/api/faces", params={"id": asset_id},
                              headers=self.headers, timeout=self.timeout)
         r.raise_for_status()
-        return r.content
+        return [(f["boundingBoxX1"] / f["imageWidth"], f["boundingBoxY1"] / f["imageHeight"],
+                 f["boundingBoxX2"] / f["imageWidth"], f["boundingBoxY2"] / f["imageHeight"])
+                for f in r.json()
+                if (f.get("person") or {}).get("id") == person_id and f.get("imageWidth") and f.get("imageHeight")]
 
     def upsert_tags(self, names: list[str]) -> dict[str, str]:
         """Create/fetch hierarchical tags in Immich; returns {tag_value: tag_id} (T-089)."""

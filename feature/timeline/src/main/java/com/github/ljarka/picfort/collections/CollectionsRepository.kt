@@ -322,6 +322,7 @@ val PHOTO_AI_KEY_PERMISSIONS = listOf(
     "tag.asset",
     "user.read",
     "person.read",
+    "face.read",
 )
 
 /** A tag on a photo's details (T-097): tapping it searches by [id] (T-100). */

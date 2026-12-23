@@ -20,8 +20,9 @@ the family's Immich people, without a cloud service and without a second face mo
    same insightface model Immich clusters people with, so identities live in one space. The URL
    passes the same local-only check as Ollama's; public addresses disable the worker.
 3. **Reference embeddings from Immich people:** per library owner (server key or member keys,
-   ADR 0020), each person's face thumbnail is embedded once and cached 24 h in `video_ai.db`
-   (`person_faces`). Keyframe faces match by cosine distance ≤ `VIDEO_AI_FACE_MAX_DISTANCE`
+   ADR 0020), each named person's face is embedded from a few of their own photos (Immich's face
+   box with `face.read`, else the face that recurs; thumbnails are too tight for the detector) and
+   cached 24 h in `video_ai.db` (`person_faces`). Keyframe faces match by cosine distance ≤ `VIDEO_AI_FACE_MAX_DISTANCE`
    (default 0.5, Immich's clustering distance).
 4. **Results are Immich tags:** `ai/person/<name>` per matched person, applied/removed through the
    photo AI's tagger (extended to dynamic names). They surface in Details chips (T-097) and tag
