@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.intl.Locale
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.NightMode
@@ -11,13 +12,12 @@ import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.ui.theme.AccentTheme
 import com.github.ljarka.picfort.core.ui.theme.BrandAccent
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
-import java.time.DayOfWeek
-import java.time.DayOfWeek.MONDAY
-import java.time.DayOfWeek.SATURDAY
-import java.time.DayOfWeek.TUESDAY
-import java.time.DayOfWeek.WEDNESDAY
-import java.time.LocalTime
-import java.util.Locale
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.DayOfWeek.MONDAY
+import kotlinx.datetime.DayOfWeek.SATURDAY
+import kotlinx.datetime.DayOfWeek.TUESDAY
+import kotlinx.datetime.DayOfWeek.WEDNESDAY
+import kotlinx.datetime.LocalTime
 import org.junit.Rule
 import org.junit.Test
 
@@ -125,28 +125,28 @@ class SchoolScreenshotTest {
     fun during_school_dark() = snap(dark = true) { SchoolContent(day("09:10")) }
 
     @Test
-    fun twelve_hour_clock() = snap { SchoolContent(day("07:20"), Locale.US, is24Hour = false) }
+    fun twelve_hour_clock() = snap { SchoolContent(day("07:20"), Locale("en-US"), is24Hour = false) }
 
     @Test
     fun entry_sheet_lesson() = sheet {
-        EntryForm(ola, null, MONDAY, Locale.ENGLISH, timeFormatter(true, Locale.ENGLISH), false, { _, _, _ -> }, {}, {})
+        EntryForm(ola, null, MONDAY, Locale("en"), timeFormatter(true, Locale("en")), false, { _, _, _ -> }, {}, {})
     }
 
     @Test
     fun entry_sheet_activity() = sheet {
-        EntryForm(ola, ola.entries[5], MONDAY, Locale.ENGLISH, timeFormatter(true, Locale.ENGLISH), false, { _, _, _ ->
+        EntryForm(ola, ola.entries[5], MONDAY, Locale("en"), timeFormatter(true, Locale("en")), false, { _, _, _ ->
         }, {}, {})
     }
 
     @Test
     fun entry_sheet_no_bells() = sheet {
-        EntryForm(stas, null, MONDAY, Locale.ENGLISH, timeFormatter(true, Locale.ENGLISH), false, { _, _, _ ->
+        EntryForm(stas, null, MONDAY, Locale("en"), timeFormatter(true, Locale("en")), false, { _, _, _ ->
         }, {}, {})
     }
 
     @Test
     fun bell_schedule() = sheet {
-        BellsForm(ola, listOf(stas), timeFormatter(true, Locale.ENGLISH), false, {}, {})
+        BellsForm(ola, listOf(stas), timeFormatter(true, Locale("en")), false, {}, {})
     }
 
     @Test

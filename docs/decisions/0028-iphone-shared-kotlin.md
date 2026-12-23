@@ -42,7 +42,7 @@ Not checked yet: a real iPhone, the server connection, sign-in.
 
 | Today | On an iPhone |
 |---|---|
-| Compose, Material 3, Lifecycle, Coil, coroutines, serialization | Work (Compose and Lifecycle in JetBrains' builds) |
+| Compose, Material 3, Lifecycle, Coil, coroutines, serialization | Work (Compose in JetBrains' builds) |
 | Haze (glass) | Works, refraction included. **Not over native views** (a map, a video): only the outline is left |
 | OkHttp, Hilt | Android only, see 3 and 4 |
 | `java.time` | `kotlinx-datetime`; day and month names come from each system |

@@ -1,26 +1,13 @@
 package com.github.ljarka.picfort.ui.school
 
-import android.content.Context
-import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.model.pollEvery
-import com.github.ljarka.picfort.core.network.PicfortServerClient
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.time.DayOfWeek
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import java.util.Locale
-import javax.inject.Inject
+import com.github.ljarka.picfort.core.server.PicfortServer
+import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,10 +15,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.toLocalDateTime
 
 private const val POLL_MILLIS = 60_000L
-private const val PREFS = "school"
-private const val SELECTED_CHILD = "selected_child"
+private const val MINUTE_MILLIS = 60_000L
+
+/** The child chosen last, kept on the phone. */
+interface SelectedChild {
+    fun save(id: Long)
+
+    /** Null until a child is chosen. */
+    fun load(): Long?
+}
 
 data class SchoolUi(
     val configured: Boolean = true,
@@ -45,7 +43,7 @@ data class SchoolUi(
     /** "14:32" (or "12 Nov 14:32") when showing the offline copy; editing is off then. */
     val offlineSince: String? = null,
     val today: DayOfWeek = DayOfWeek.MONDAY,
-    val now: LocalTime = LocalTime.NOON,
+    val now: LocalTime = LocalTime(12, 0),
     /** A change is being saved: forms wait. */
     val saving: Boolean = false,
     /**
@@ -63,20 +61,18 @@ data class SchoolUi(
     val days: List<DayOfWeek> get() = visibleDays(selected, editing && canEdit)
 }
 
-@HiltViewModel
-class SchoolViewModel @Inject constructor(
+/** Open for Android's `SchoolHiltViewModel`, which only passes the parameters in. */
+open class SchoolViewModel(
     private val repository: SchoolRepository,
-    private val server: PicfortServerClient,
+    private val server: PicfortServer,
     private val familyMembers: FamilyMemberProvider,
-    @ApplicationContext context: Context,
+    private val selectedChild: SelectedChild,
 ) : ViewModel() {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
     private val local = MutableStateFlow(
         SchoolUi(
             configured = server.isConfigured,
             isLoading = !repository.hasData,
-            selectedId = prefs.getLong(SELECTED_CHILD, -1L).takeIf { it >= 0 },
+            selectedId = selectedChild.load(),
         ).withClock().let { it.copy(day = it.today) },
     )
     private val _state = MutableStateFlow(local.value)
@@ -91,7 +87,7 @@ class SchoolViewModel @Inject constructor(
                         ?.let { child.copy(name = it.name, photoUrl = it.avatarUrl ?: child.photoUrl) }
                         ?: child
                 }
-                val withChildren = ui.copy(children = named, offlineSince = offline?.let(::savedAt))
+                val withChildren = ui.copy(children = named, offlineSince = offline?.let(::savedAtText))
                 withChildren.copy(day = shownDay(withChildren.day, withChildren.today, withChildren.days))
             }.collect { shown ->
                 _state.value = shown
@@ -112,8 +108,7 @@ class SchoolViewModel @Inject constructor(
     suspend fun tick() {
         while (true) {
             local.update { it.withClock() }
-            val now = LocalDateTime.now()
-            delay(ChronoUnit.MILLIS.between(now, now.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)).coerceAtLeast(1))
+            delay(MINUTE_MILLIS - Clock.System.now().toEpochMilliseconds().mod(MINUTE_MILLIS))
         }
     }
 
@@ -142,7 +137,7 @@ class SchoolViewModel @Inject constructor(
     }
 
     fun selectChild(id: Long) {
-        prefs.edit { putLong(SELECTED_CHILD, id) }
+        selectedChild.save(id)
         local.update { it.copy(selectedId = id) }
     }
 
@@ -190,14 +185,8 @@ class SchoolViewModel @Inject constructor(
         }
     }
 
-    private fun savedAt(millis: Long): String {
-        val at = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
-        val pattern = if (at.toLocalDate() == LocalDate.now()) "HH:mm" else "d MMM HH:mm"
-        return at.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
-    }
-
     private fun SchoolUi.withClock(): SchoolUi {
-        val now = LocalDateTime.now()
-        return copy(today = now.dayOfWeek, now = now.toLocalTime().truncatedTo(ChronoUnit.MINUTES))
+        val now = Clock.System.now().toLocalDateTime(TimeZoneContext.System.currentTimeZone())
+        return copy(today = now.dayOfWeek, now = LocalTime(now.hour, now.minute))
     }
 }

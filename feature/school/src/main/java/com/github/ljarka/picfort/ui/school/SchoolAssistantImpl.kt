@@ -5,10 +5,12 @@ import com.github.ljarka.picfort.core.model.AssistantSchoolResult
 import com.github.ljarka.picfort.core.model.SchoolAssistantProvider
 import java.text.Normalizer
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.toJavaLocalTime
+import kotlinx.datetime.toKotlinDayOfWeek
 
 @Singleton
 class SchoolAssistantImpl @Inject constructor(private val repository: SchoolRepository) : SchoolAssistantProvider {
@@ -30,24 +32,26 @@ class SchoolAssistantImpl @Inject constructor(private val repository: SchoolRepo
                 message = "No child matching \"$childName\". Available: ${children.joinToString { it.name }}.",
             )
 
-        val entries = target.on(date.dayOfWeek)
+        val weekday = date.dayOfWeek.toKotlinDayOfWeek()
+        val entries = target.on(weekday)
         val formatter = DateTimeFormatter.ofPattern("HH:mm")
+        fun LocalTime.text() = toJavaLocalTime().format(formatter)
         val mapped = entries.map { e ->
             AssistantSchoolEntry(
                 title = e.title,
                 kind = e.kind.wire,
-                startTime = e.start.format(formatter),
-                endTime = e.end.format(formatter),
+                startTime = e.start.text(),
+                endTime = e.end.text(),
                 location = e.place,
             )
         }
-        val day = schoolDay(entries, date.dayOfWeek, LocalTime.MIN)
+        val day = schoolDay(entries, weekday, LocalTime(0, 0))
         val lessonsEnd = when (val status = day.status) {
-            is SchoolStatus.Today -> status.finishesAt.format(formatter)
-            is SchoolStatus.Finished -> status.finishedAt.format(formatter)
+            is SchoolStatus.Today -> status.finishesAt.text()
+            is SchoolStatus.Finished -> status.finishedAt.text()
             SchoolStatus.NoSchool -> null
         }
-        val allEnd = entries.maxOfOrNull { it.end }?.format(formatter)
+        val allEnd = entries.maxOfOrNull { it.end }?.text()
         val finishesAt = allEnd ?: lessonsEnd
         val msg = when {
             lessonsEnd != null && allEnd != null && allEnd != lessonsEnd ->

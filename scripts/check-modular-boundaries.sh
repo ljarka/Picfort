@@ -102,10 +102,10 @@ for optional in "feature/school-journal"; do
     fi
 done
 
-for shared in shared/*/; do
-    if [ -d "$shared" ]; then
-        MODULES+=("${shared%/}")
-    fi
+# Not every folder there is a module: Gradle also makes shared/build.
+for build_file in shared/*/build.gradle.kts; do
+    [ -f "$build_file" ] || continue
+    MODULES+=("$(dirname "$build_file")")
 done
 
 for mod in "${MODULES[@]}"; do

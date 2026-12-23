@@ -1,26 +1,11 @@
 package com.github.ljarka.picfort.ui.school
 
-import android.content.Context
-import com.github.ljarka.picfort.core.model.SchoolAssistantProvider
-import com.github.ljarka.picfort.core.model.SchoolMembership
-import com.github.ljarka.picfort.core.network.AccessTokenStore
-import com.github.ljarka.picfort.core.network.FrameSettingsStore
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import dagger.Binds
-import dagger.Module
-import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dagger.hilt.components.SingletonComponent
-import java.io.File
-import java.time.DayOfWeek
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import kotlinx.datetime.DayOfWeek
 
 /** The timetables as last seen online, for "when does Ola finish?" away from home (T-029). */
 interface SchoolOfflineCopy {
@@ -30,61 +15,12 @@ interface SchoolOfflineCopy {
     fun load(): Pair<Long, String>?
 }
 
-@Serializable
-private data class SavedSchool(val savedAt: Long, val server: String, val user: String, val raw: String)
-
-/** A JSON file. Ignored (and deleted) after a logout or a change of server: it names both. */
-@Singleton
-class FileSchoolOfflineCopy @Inject constructor(
-    @ApplicationContext context: Context,
-    private val settings: FrameSettingsStore,
-    private val tokens: AccessTokenStore,
-    private val json: Json,
-) : SchoolOfflineCopy {
-    private val file = File(context.filesDir, "school.json")
-
-    override fun save(raw: String) {
-        val saved = SavedSchool(System.currentTimeMillis(), settings.frameUrl, tokens.userId, raw)
-        runCatching { file.writeText(json.encodeToString(SavedSchool.serializer(), saved)) }
-    }
-
-    override fun load(): Pair<Long, String>? {
-        val saved =
-            runCatching { json.decodeFromString(SavedSchool.serializer(), file.readText()) }.getOrNull() ?: return null
-        if (saved.server != settings.frameUrl || saved.user != tokens.userId) {
-            file.delete()
-            return null
-        }
-        return saved.savedAt to saved.raw
-    }
-}
-
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class SchoolModule {
-    @Binds
-    abstract fun backend(api: SchoolApi): SchoolBackend
-
-    @Binds
-    abstract fun offlineCopy(file: FileSchoolOfflineCopy): SchoolOfflineCopy
-
-    @Binds
-    abstract fun membership(impl: SchoolMembershipImpl): SchoolMembership
-
-    @Binds
-    abstract fun assistant(impl: SchoolAssistantImpl): SchoolAssistantProvider
-}
-
 /**
  * The children's timetables (T-029). Not optimistic: a change is shown once the server has it
  * (the answer replaces the child, or everything is loaded again). A child or entry someone else
  * deleted (404) reloads quietly.
  */
-@Singleton
-class SchoolRepository @Inject constructor(
-    private val backend: SchoolBackend,
-    private val offline: SchoolOfflineCopy,
-) {
+class SchoolRepository(private val backend: SchoolBackend, private val offline: SchoolOfflineCopy) {
     private val _children = MutableStateFlow<List<Child>>(emptyList())
     val children: StateFlow<List<Child>> = _children.asStateFlow()
 

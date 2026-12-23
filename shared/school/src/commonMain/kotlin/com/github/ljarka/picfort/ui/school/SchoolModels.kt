@@ -1,7 +1,7 @@
 package com.github.ljarka.picfort.ui.school
 
-import java.time.DayOfWeek
-import java.time.LocalTime
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalTime
 
 enum class EntryKind(val wire: String) {
     LESSON("lesson"),
@@ -94,7 +94,7 @@ fun timeRange(start: LocalTime, end: LocalTime, time: (LocalTime) -> String): St
 }
 
 /** Whether [time] writes AM/PM. */
-fun isTwelveHour(time: (LocalTime) -> String): Boolean = time(LocalTime.of(13, 0)).any(Char::isLetter)
+fun isTwelveHour(time: (LocalTime) -> String): Boolean = time(LocalTime(13, 0)).any(Char::isLetter)
 
 /** The card's lines: "Today Ola finishes school at 13:40", "Starts at 08:00", "then Swimming …". */
 fun summaryLines(name: String, day: SchoolDay, time: (LocalTime) -> String): List<String> {

@@ -1,9 +1,9 @@
 package com.github.ljarka.picfort.ui.school
 
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import java.time.DayOfWeek
-import java.time.LocalTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -96,7 +96,7 @@ class SchoolRepositoryTest {
     private val repository = SchoolRepository(backend, copy)
 
     private fun draft(title: String, day: DayOfWeek = DayOfWeek.MONDAY) =
-        EntryDraft(EntryKind.LESSON, day, title, start = LocalTime.of(8, 0), end = LocalTime.of(8, 45))
+        EntryDraft(EntryKind.LESSON, day, title, start = LocalTime(8, 0), end = LocalTime(8, 45))
 
     @Test
     fun loadsSavesTheCopyAndFallsBackToItOffline() = runTest {
@@ -132,7 +132,7 @@ class SchoolRepositoryTest {
     fun changesReplaceTheChildAndEntriesReload() = runTest {
         val ola = repository.addChild(" Ola ", "pink")
         assertEquals("Ola", repository.children.value.single().name)
-        repository.setPeriods(ola.id, fillBells(LocalTime.of(8, 0), 45, 10, 2))
+        repository.setPeriods(ola.id, fillBells(LocalTime(8, 0), 45, 10, 2))
         assertEquals(2, repository.children.value.single().periods.size)
 
         repository.addEntry(ola.id, draft("Maths"))

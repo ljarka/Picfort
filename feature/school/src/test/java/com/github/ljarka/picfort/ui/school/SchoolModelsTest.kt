@@ -1,12 +1,13 @@
 package com.github.ljarka.picfort.ui.school
 
-import java.time.DayOfWeek
-import java.time.DayOfWeek.FRIDAY
-import java.time.DayOfWeek.MONDAY
-import java.time.DayOfWeek.SATURDAY
-import java.time.DayOfWeek.SUNDAY
-import java.time.DayOfWeek.TUESDAY
-import java.time.LocalTime
+import androidx.compose.ui.text.intl.Locale
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.DayOfWeek.FRIDAY
+import kotlinx.datetime.DayOfWeek.MONDAY
+import kotlinx.datetime.DayOfWeek.SATURDAY
+import kotlinx.datetime.DayOfWeek.SUNDAY
+import kotlinx.datetime.DayOfWeek.TUESDAY
+import kotlinx.datetime.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -142,10 +143,10 @@ class SchoolModelsTest {
 
     @Test
     fun timeRangeSaysAmPmOnceWhenShared() {
-        val twelve = timeFormatter(false, java.util.Locale.US)
+        val twelve = timeFormatter(false, Locale("en-US"))
         assertEquals("8:00–8:45 AM", timeRange(t("08:00"), t("08:45"), twelve))
         assertEquals("11:40 AM–12:25 PM", timeRange(t("11:40"), t("12:25"), twelve))
-        assertEquals("8:00–8:45", timeRange(t("08:00"), t("08:45"), timeFormatter(true, java.util.Locale.US)))
+        assertEquals("8:00–8:45", timeRange(t("08:00"), t("08:45"), timeFormatter(true, Locale("en-US"))))
     }
 
     @Test

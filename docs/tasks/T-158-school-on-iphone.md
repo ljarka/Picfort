@@ -25,6 +25,8 @@ The owner uses School on a real iPhone against the test server, then decides whe
 - **Children:** names and colors from `GET /school`, no photos (there is no `FamilyMemberProvider` on iOS
   yet). "+" says that children are added in the Android app.
 - **Offline copy:** a file, with the same server and user check as on Android.
+- **The rest School needs from iOS** (the full list is in [`shared/school/AGENTS.md`](../../shared/school/AGENTS.md)):
+  `SelectedChild`, the 12/24-hour setting, and `tick()` and `keepFresh()` running while the tab is visible.
 
 Out of scope: other tabs, notifications, App Store, TestFlight.
 

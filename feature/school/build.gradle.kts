@@ -16,8 +16,9 @@ android {
 }
 
 dependencies {
+    api(project(":shared:school"))
+
     implementation(project(":core:model"))
-    implementation(project(":core:ui"))
     implementation(project(":core:network"))
 
     ksp(libs.hilt.android.compiler)
@@ -26,17 +27,11 @@ dependencies {
     implementation(libs.hilt.navigation.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
-    implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation(libs.material.icons.core)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlin.serialization.json)
-    implementation(libs.okhttp)
-    implementation(libs.coil)
-    implementation(libs.coil.network.okhttp)
 
+    testImplementation(project(":core:ui"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    debugImplementation(libs.androidx.ui.tooling)
 }

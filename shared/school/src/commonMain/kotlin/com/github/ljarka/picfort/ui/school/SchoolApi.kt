@@ -1,11 +1,12 @@
 package com.github.ljarka.picfort.ui.school
 
-import com.github.ljarka.picfort.core.network.PicfortServerClient
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import java.time.DayOfWeek
-import java.time.LocalTime
-import javax.inject.Inject
-import javax.inject.Singleton
+import com.github.ljarka.picfort.core.server.PicfortServer
+import com.github.ljarka.picfort.core.server.ServerMethod
+import com.github.ljarka.picfort.core.server.ServerRequest
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.isoDayNumber
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -16,10 +17,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable
 data class PeriodDto(
@@ -58,14 +55,15 @@ data class ChildDto(
 data class SchoolDto(val children: List<ChildDto> = emptyList())
 
 private fun time(text: String): LocalTime = LocalTime.parse(text)
-private fun LocalTime.wire(): String = "%02d:%02d".format(hour, minute)
+private fun LocalTime.wire(): String = "${twoDigits(hour)}:${twoDigits(minute)}"
+private fun twoDigits(number: Int): String = number.toString().padStart(2, '0')
 
-/** [base] resolves the server's relative photo path; null keeps it as is (offline copy). */
-fun ChildDto.toChild(base: HttpUrl?): Child = Child(
+/** [resolve] gives the server's relative photo path its full address; null keeps it as is (no server set). */
+fun ChildDto.toChild(resolve: (String) -> String?): Child = Child(
     id = id,
     name = name,
     color = color,
-    photoUrl = photoUrl?.let { base?.resolve(it)?.toString() ?: it },
+    photoUrl = photoUrl?.let { resolve(it) ?: it },
     myPersonId = myPersonId,
     memberId = memberId,
     periods = periods.map { Period(it.number, time(it.startTime), time(it.endTime)) },
@@ -73,7 +71,7 @@ fun ChildDto.toChild(base: HttpUrl?): Child = Child(
         SchoolEntry(
             id = it.id,
             kind = EntryKind.fromWire(it.kind),
-            weekday = DayOfWeek.of(it.weekday),
+            weekday = DayOfWeek(it.weekday),
             start = time(it.startTime),
             end = time(it.endTime),
             title = it.title,
@@ -115,38 +113,35 @@ interface SchoolBackend {
     suspend fun copyDay(childId: Long, from: DayOfWeek, to: DayOfWeek): Child
 }
 
-@Singleton
-class SchoolApi @Inject constructor(private val server: PicfortServerClient, private val json: Json) : SchoolBackend {
+class SchoolApi(private val server: PicfortServer, private val json: Json) : SchoolBackend {
 
     override suspend fun children(): Pair<List<Child>, String> {
-        val raw = server.execute(Request.Builder().url(school().build()).build(), notFound(null)).body
-        return decode(raw, server.base()) to raw
+        val request = ServerRequest(ServerMethod.GET, listOf("school"))
+        val raw = server.call(request) { PicfortServerException.Outdated("school timetables") }.body
+        return decode(raw) to raw
     }
 
-    override fun decode(raw: String): List<Child> = decode(raw, runCatching { server.base() }.getOrNull())
-
-    private fun decode(raw: String, base: HttpUrl?) = json.decodeFromString<SchoolDto>(raw).children.map {
-        it.toChild(base)
-    }
+    override fun decode(raw: String): List<Child> =
+        json.decodeFromString<SchoolDto>(raw).children.map { it.toChild(server::resolve) }
 
     override suspend fun addChild(name: String, color: String, memberId: String?) = childCall(
-        Request.Builder().url(school().addPathSegment("children").build()).post(
-            body(
-                buildJsonObject {
-                    put("name", name)
-                    put("color", color)
-                    memberId?.let { put("immich_user_id", it) }
-                },
-            ),
-        ).build(),
+        ServerMethod.POST,
+        listOf("school", "children"),
+        buildJsonObject {
+            put("name", name)
+            put("color", color)
+            memberId?.let { put("immich_user_id", it) }
+        },
     )
 
     override suspend fun deleteChild(id: Long) {
-        call(Request.Builder().url(child(id).build()).delete().build(), id)
+        call(ServerMethod.DELETE, child(id))
     }
 
-    override suspend fun setPeriods(childId: Long, periods: List<Period>): Child {
-        val array = buildJsonArray {
+    override suspend fun setPeriods(childId: Long, periods: List<Period>) = childCall(
+        ServerMethod.PUT,
+        child(childId, "periods"),
+        buildJsonArray {
             periods.forEach { p ->
                 add(
                     buildJsonObject {
@@ -156,50 +151,41 @@ class SchoolApi @Inject constructor(private val server: PicfortServerClient, pri
                     },
                 )
             }
-        }
-        return childCall(
-            Request.Builder().url(child(childId).addPathSegment("periods").build()).put(body(array)).build(),
-        )
-    }
+        },
+    )
 
     override suspend fun copyPeriods(childId: Long, fromChild: Long) = childCall(
-        Request.Builder().url(child(childId).addPathSegment("copy-periods").build())
-            .post(body(buildJsonObject { put("from_child", fromChild) })).build(),
+        ServerMethod.POST,
+        child(childId, "copy-periods"),
+        buildJsonObject { put("from_child", fromChild) },
     )
 
     override suspend fun addEntry(childId: Long, draft: EntryDraft) {
-        call(
-            Request.Builder().url(child(childId).addPathSegment("entries").build()).post(body(draft.wire())).build(),
-            childId,
-        )
+        call(ServerMethod.POST, child(childId, "entries"), draft.wire())
     }
 
     override suspend fun updateEntry(childId: Long, entryId: Long, draft: EntryDraft) {
-        val url = child(childId).addPathSegment("entries").addPathSegment("$entryId").build()
-        call(Request.Builder().url(url).patch(body(draft.wire())).build(), childId)
+        call(ServerMethod.PATCH, child(childId, "entries", "$entryId"), draft.wire())
     }
 
     override suspend fun deleteEntry(childId: Long, entryId: Long) {
-        val url = child(childId).addPathSegment("entries").addPathSegment("$entryId").build()
-        call(Request.Builder().url(url).delete().build(), childId)
+        call(ServerMethod.DELETE, child(childId, "entries", "$entryId"))
     }
 
     override suspend fun copyDay(childId: Long, from: DayOfWeek, to: DayOfWeek) = childCall(
-        Request.Builder().url(child(childId).addPathSegment("copy-day").build()).post(
-            body(
-                buildJsonObject {
-                    put("from", from.value)
-                    put("to", to.value)
-                    put("kinds", JsonArray(listOf(JsonPrimitive(EntryKind.LESSON.wire))))
-                },
-            ),
-        ).build(),
+        ServerMethod.POST,
+        child(childId, "copy-day"),
+        buildJsonObject {
+            put("from", from.isoDayNumber)
+            put("to", to.isoDayNumber)
+            put("kinds", JsonArray(listOf(JsonPrimitive(EntryKind.LESSON.wire))))
+        },
     )
 
     /** Every field, `null` clearing the optional ones; times only without a period. */
     private fun EntryDraft.wire() = buildJsonObject {
         put("kind", kind.wire)
-        put("weekday", weekday.value)
+        put("weekday", weekday.isoDayNumber)
         put("title", title.trim())
         val byPeriod = kind == EntryKind.LESSON && period != null
         put("period", if (byPeriod) JsonPrimitive(period) else JsonNull)
@@ -215,25 +201,14 @@ class SchoolApi @Inject constructor(private val server: PicfortServerClient, pri
     private fun String?.orNullIfBlank(): JsonElement = this?.trim()?.takeIf { it.isNotEmpty() }?.let(::JsonPrimitive)
         ?: JsonNull
 
-    private fun school(): HttpUrl.Builder = server.base().newBuilder().addPathSegment("school")
-    private fun child(id: Long) = school().addPathSegment("children").addPathSegment("$id")
+    private fun child(id: Long, vararg path: String) = listOf("school", "children", "$id", *path)
 
-    private fun notFound(childId: Long?) = {
-        if (childId == null) {
-            PicfortServerException.Outdated("school timetables")
-        } else {
+    /** A change to one child. A 404 means someone else deleted the child or the entry. */
+    private suspend fun call(method: ServerMethod, path: List<String>, body: JsonElement? = null): String =
+        server.call(ServerRequest(method, path, json = body?.toString())) {
             PicfortServerException.Gone("Someone else changed this timetable")
-        }
-    }
+        }.body
 
-    private suspend fun call(request: Request, childId: Long? = -1) = server.execute(request, notFound(childId)).body
-
-    private suspend fun childCall(request: Request) =
-        json.decodeFromString<ChildDto>(call(request)).toChild(server.base())
-
-    private fun body(element: JsonElement) = element.toString().toRequestBody(JSON)
-
-    private companion object {
-        val JSON = "application/json".toMediaType()
-    }
+    private suspend fun childCall(method: ServerMethod, path: List<String>, body: JsonElement) =
+        json.decodeFromString<ChildDto>(call(method, path, body)).toChild(server::resolve)
 }

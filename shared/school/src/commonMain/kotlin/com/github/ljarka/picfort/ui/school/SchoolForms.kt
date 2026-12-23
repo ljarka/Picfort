@@ -59,16 +59,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
-import java.time.DayOfWeek
-import java.time.LocalTime
-import java.time.format.TextStyle
-import java.util.Locale
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalTime
 
 private const val MAX_SUGGESTIONS = 8
 
@@ -193,14 +192,14 @@ fun EntryForm(
                 custom = true
             }
         } else if (end != null) {
-            val length = java.time.Duration.between(start, end)
+            val length = start!!.minutesUntil(end!!)
             start = end
-            end = end!!.plus(length).takeIf { it > start!! }
+            end = end!!.plusMinutes(length).takeIf { it > start!! }
         }
     }
 
     FormColumn {
-        val dayName = day.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+        val dayName = dayName(day, locale)
         Text(
             when {
                 entry != null -> "Edit · $dayName"
@@ -345,7 +344,7 @@ fun BellsForm(
     onCopyFrom: (Long) -> Unit,
 ) {
     val periods = remember { mutableStateListOf<Period>().apply { addAll(child.periods.sortedBy { it.number }) } }
-    var first by remember { mutableStateOf(LocalTime.of(8, 0)) }
+    var first by remember { mutableStateOf(LocalTime(8, 0)) }
     var length by remember { mutableStateOf("45") }
     var pause by remember { mutableStateOf("10") }
     var count by remember { mutableStateOf("8") }
@@ -369,7 +368,7 @@ fun BellsForm(
         TextButton(
             onClick = {
                 val last = periods.lastOrNull()
-                val start = last?.end?.plusMinutes(10) ?: LocalTime.of(8, 0)
+                val start = last?.end?.plusMinutes(10) ?: LocalTime(8, 0)
                 periods += Period((last?.number ?: 0) + 1, start, start.plusMinutes(45))
             },
             enabled = canAddPeriod,
@@ -431,7 +430,7 @@ fun CopyDayDialog(
 ) {
     val picked = remember { mutableStateListOf<DayOfWeek>() }
     val replaced = picked.filter { day -> child.entries.any { it.weekday == day && it.isLesson } }.sorted()
-    fun name(day: DayOfWeek) = day.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+    fun name(day: DayOfWeek) = dayName(day, locale)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Copy ${name(from)}'s lessons to") },
@@ -485,7 +484,7 @@ fun TimeField(label: String, value: LocalTime?, time: (LocalTime) -> String, onP
         val state = rememberTimePickerState(
             initialHour = value?.hour ?: 8,
             initialMinute = value?.minute ?: 0,
-            is24Hour = !time(LocalTime.of(13, 0)).contains(Regex("[AaPp]")),
+            is24Hour = !time(LocalTime(13, 0)).contains(Regex("[AaPp]")),
         )
         AlertDialog(
             onDismissRequest = { open = false },
@@ -493,7 +492,7 @@ fun TimeField(label: String, value: LocalTime?, time: (LocalTime) -> String, onP
             text = { TimePicker(state = state) },
             confirmButton = {
                 TextButton(onClick = {
-                    onPick(LocalTime.of(state.hour, state.minute))
+                    onPick(LocalTime(state.hour, state.minute))
                     open = false
                 }) { Text("OK") }
             },
