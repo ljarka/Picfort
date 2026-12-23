@@ -1,0 +1,106 @@
+# T-158, School on an iPhone (pilot, ADR 0028): sign in, two children, swiping, adding, editing, copying and
+# deleting lessons, the chosen child after a restart. Test server only.
+#   DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school.yaml
+appId: com.github.ljarka.picfort
+name: School on an iPhone (T-158)
+---
+- runScript:
+    file: ../scripts/test-data.js
+    env:
+      SCHOOL: "1"
+- runScript:
+    file: ../scripts/test-data.js
+    env:
+      SCHOOL: "2"
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible: "Connect Picfort"
+    file: connect.yaml
+
+# Two children, different timetables
+- extendedWaitUntil:
+    visible: "Ola"
+    timeout: 15000
+- tapOn: "Ola"
+- tapOn: "Mon.*"
+- extendedWaitUntil:
+    visible: "Period 1, .*Maths T029.*"
+    timeout: 10000
+- tapOn: "Kuba"
+- assertVisible: "Activity, Chess club T029.*"
+- assertNotVisible: "Period 1, .*Maths T029.*"
+
+# The chosen child and the login survive a restart
+- launchApp:
+    stopApp: true
+- tapOn: "Mon.*"
+- extendedWaitUntil:
+    visible: "Activity, Chess club T029.*"
+    timeout: 10000
+
+# Swiping: Monday → Tuesday and back. A wide move: Maestro rests the finger before lifting it on iOS.
+- tapOn: "Ola"
+- tapOn: "Mon.*"
+- swipe:
+    start: 90%, 60%
+    end: 10%, 60%
+- extendedWaitUntil:
+    visible: "Period 1, .*Art T029.*"
+    timeout: 5000
+- swipe:
+    start: 10%, 60%
+    end: 90%, 60%
+- extendedWaitUntil:
+    visible: "Period 1, .*Maths T029.*"
+    timeout: 5000
+
+# Add a lesson, then edit it
+- tapOn: "Edit timetable"
+- tapOn: "Add lesson or activity"
+- tapOn: "Subject"
+- inputText: "Polish T158"
+- scrollUntilVisible:
+    element: "^Save$"
+- tapOn: "^Save$"
+- extendedWaitUntil:
+    visible: "Period 2, .*Polish T158.*"
+    timeout: 10000
+- tapOn: "Period 2, .*Polish T158.*"
+- tapOn: "Room.*"
+- inputText: "12"
+- scrollUntilVisible:
+    element: "^Save$"
+- tapOn: "^Save$"
+- extendedWaitUntil:
+    visible: "Period 2, .*Polish T158.*12.*"
+    timeout: 10000
+
+# Copy Monday to Friday
+- tapOn: "Copy lessons to…"
+- tapOn: "Friday"
+- tapOn: "Copy"
+- tapOn: "Fri.*"
+- extendedWaitUntil:
+    visible: "Period 2, .*Polish T158.*"
+    timeout: 10000
+
+# Delete it on Friday; Monday keeps it
+- tapOn: "Period 2, .*Polish T158.*"
+- scrollUntilVisible:
+    element: "Delete.*"
+- tapOn: "Delete.*"
+- extendedWaitUntil:
+    notVisible: "Period 2, .*Polish T158.*"
+    timeout: 10000
+- tapOn: "Mon.*"
+- extendedWaitUntil:
+    visible: "Period 2, .*Polish T158.*"
+    timeout: 5000
+- tapOn: "Done editing"
+
+# "+": children come from Android for now
+- tapOn: "Family settings"
+- assertVisible: "Add children on Android"
+- tapOn: "Close"

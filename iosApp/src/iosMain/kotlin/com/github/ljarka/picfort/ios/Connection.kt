@@ -1,0 +1,61 @@
+package com.github.ljarka.picfort.ios
+
+import com.github.ljarka.picfort.core.server.ServerAccess
+import platform.Foundation.NSUserDefaults
+
+private const val IMMICH = "immich"
+private const val PICFORT = "picfort"
+private const val USER_ID = "user_id"
+private const val EMAIL = "email"
+private const val TOKEN = "immich_token"
+private const val KEY = "picfort_key"
+
+/** Who is signed in and where. Not a data class: `toString()` must not show the token and the key. */
+internal class Connection(
+    val immich: String,
+    val picfort: String,
+    val userId: String,
+    val email: String,
+    private val token: String,
+    private val key: String,
+) {
+    fun access() = ServerAccess(picfort, token, key)
+
+    /** False when the Keychain refused: the login would be gone at the next start. */
+    fun save(): Boolean {
+        val settings = NSUserDefaults.standardUserDefaults
+        settings.setObject(immich, IMMICH)
+        settings.setObject(picfort, PICFORT)
+        settings.setObject(userId, USER_ID)
+        settings.setObject(email, EMAIL)
+        return Keychain.write(TOKEN, token) && Keychain.write(KEY, key)
+    }
+
+    companion object {
+        fun load(): Connection? {
+            val settings = NSUserDefaults.standardUserDefaults
+            val picfort = settings.stringForKey(PICFORT)
+            if (picfort == null) {
+                // The Keychain outlives a deleted app: a new install must not find the old login.
+                clear()
+                return null
+            }
+            // Nothing is deleted here: the Keychain may only be refusing for a moment.
+            val token = Keychain.read(TOKEN)?.takeIf { it.isNotEmpty() } ?: return null
+            return Connection(
+                immich = settings.stringForKey(IMMICH).orEmpty(),
+                picfort = picfort,
+                userId = settings.stringForKey(USER_ID).orEmpty(),
+                email = settings.stringForKey(EMAIL).orEmpty(),
+                token = token,
+                key = Keychain.read(KEY).orEmpty(),
+            )
+        }
+
+        fun clear() {
+            Keychain.delete(TOKEN)
+            Keychain.delete(KEY)
+            listOf(IMMICH, PICFORT, USER_ID, EMAIL).forEach(NSUserDefaults.standardUserDefaults::removeObjectForKey)
+        }
+    }
+}

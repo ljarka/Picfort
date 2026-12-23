@@ -64,12 +64,13 @@ core/model/              Shared domain models and cross-feature contracts
 core/ui/                 Design system: theme, avatars, shared UI components
 core/database/           Room entities/DAOs for local cache and backup state
 core/network/            OkHttp/Retrofit clients, secure stores, network policies
-core/server/             The Picfort server's contract and errors, for code shared with iOS
+core/server/             The Picfort server for code shared with iOS: contract, errors, the iOS client
 feature/wall/            Family Wall feed, reactions, frame photo card + today panel
 feature/shopping/        Shared shopping lists + offline copy, receipts, spending, wishlist
 feature/events/          Family events (upcoming/past, detail, form, reminders)
 feature/school/          School timetables per child
 shared/school/           Screens and logic of feature/school, for Android and iOS
+iosApp/                  iPhone app, a pilot with School only (ADR 0028)
 feature/school-journal/  Optional school e-journal grades & messages (ADR 0017)
 feature/family/          Family member profiles, avatars, birth dates
 feature/frame/           Picture-frame controls + server setup/pairing

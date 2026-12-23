@@ -63,7 +63,7 @@ Spec: [docs/specs/school-journal.md](../../docs/specs/school-journal.md). **Remo
 ## Dependencies & Boundaries
 
 - `:core:model`, `:core:ui` (theme), `:core:network` (`SecurePreferencesStore`, `AccessTokenStore`,
-  `CleartextPolicyInterceptor`, `defaultSchemeFor`). Nothing may depend on this module except `:app`.
+  `CleartextPolicyInterceptor`, and `defaultSchemeFor` from `:core:server` through it). Nothing may depend on this module except `:app`.
 
 ## Verification
 

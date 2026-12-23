@@ -1,0 +1,59 @@
+# iosApp
+
+The iPhone app: the counterpart of `:app`, over the modules shared with Android. A pilot with School only
+(T-158, [ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
+
+One folder is two things: the Gradle module `:iosApp` (the Kotlin framework `PicfortKit`) and the Xcode
+project that builds, links and signs it.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `Picfort/PicfortApp.swift` | All the Swift there is: shows `picfortViewController()` |
+| `src/iosMain/…/ios/PicfortApp.kt` | The connect form or School; what the gear and "+" say |
+| `…/ConnectScreen.kt`, `Connector.kt` | The pilot's plain form: signs in to Immich, then asks Picfort for `/school` with that login |
+| `…/Connection.kt`, `Keychain.kt` | Who is signed in: token and key in the Keychain, the rest in `NSUserDefaults` |
+| `Config.xcconfig` | All build settings (iOS 18+, iPhone only). `project.pbxproj` only points to it |
+| `Picfort/Info.plist` | 120 Hz, the local network question, plain http |
+
+## Rules
+
+- Depends only on `:core:model`, `:core:ui`, `:core:server` and `:shared:*`; no `java.*`, no Hilt. Objects are made by hand.
+- The password is used once and never saved. Token and key never go to logs or `toString()`.
+- **Plain http is allowed twice**: iOS reads `Info.plist`, our code asks `isLocalNetworkHost` (`:core:server`).
+  Change both together. iOS can't write "172.16–31" or "any name without a dot" there; `NSAllowsLocalNetworking` covers them.
+- The Keychain outlives a deleted app: `Connection.load()` clears what an earlier install left.
+- `flingSheetsClosed()` works around a bug of Compose 1.13.0; delete it with 1.14.
+- iOS asks about the local network once, at the first request to a home server, and without a yes every request there
+  fails: the form says where the switch is in Settings. The simulator never asks.
+
+## On a real iPhone
+
+Put your team in `iosApp/Local.xcconfig` (git ignores it): `DEVELOPMENT_TEAM = …`. Then open `Picfort.xcodeproj`
+in Xcode, choose the iPhone and run. With a free Apple ID the app stops opening after 7 days,
+and a phone takes at most three such apps (the install fails with "maximum number of installed apps").
+Judge speed only on a Release build: Kotlin's Debug code is much slower.
+
+Nothing can type on a real iPhone from the Mac (Maestro drives only the simulator), so the form can come filled in.
+Test account only; then tap "Connect":
+
+```bash
+set -a; source ~/.config/picfort/test.env; set +a
+for v in IMMICH_URL IMMICH_EMAIL IMMICH_PASSWORD; do export "DEVICECTL_CHILD_PICFORT_TEST_$v=$(printenv PICFORT_TEST_$v)"; done
+export DEVICECTL_CHILD_PICFORT_TEST_SERVER_URL=http://<this Mac>:5051
+xcrun devicectl device process launch --device <iPhone id> --terminate-existing com.github.ljarka.picfort
+```
+
+## Verification
+
+Needs a Mac with Xcode; CI doesn't build it (Linux). Test server only.
+
+```bash
+./gradlew :iosApp:iosSimulatorArm64Test :core:server:iosSimulatorArm64Test :shared:school:iosSimulatorArm64Test
+xcodebuild -project iosApp/Picfort.xcodeproj -scheme Picfort -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath iosApp/build/xcode build
+xcrun simctl install booted iosApp/build/xcode/Build/Products/Debug-iphonesimulator/Picfort.app
+DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school.yaml          # signs in when needed
+DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school-offline.yaml  # test server stopped, see the file
+```

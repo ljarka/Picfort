@@ -8,7 +8,6 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSLocale
 import platform.Foundation.NSTimeZone
-import platform.Foundation.currentLocale
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.timeZoneForSecondsFromGMT
 
@@ -31,10 +30,11 @@ actual fun timeFormatter(is24Hour: Boolean, locale: Locale): (LocalTime) -> Stri
     return { formatter.stringFromDate(NSDate.dateWithTimeIntervalSince1970(it.toSecondOfDay().toDouble())) }
 }
 
+/** In the phone's language, like the day names: `NSLocale.currentLocale` knows only the app's own, English. */
 internal actual fun savedAtText(millis: Long): String {
     val at = NSDate.dateWithTimeIntervalSince1970(millis / 1000.0)
     val formatter = NSDateFormatter().apply {
-        locale = NSLocale.currentLocale
+        locale = Locale.current.foundation()
         dateFormat = if (NSCalendar.currentCalendar.isDateInToday(at)) "HH:mm" else "d MMM HH:mm"
     }
     return formatter.stringFromDate(at)

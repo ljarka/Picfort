@@ -23,7 +23,7 @@ Kotlin Multiplatform (KMP). What the code says:
 - School ran on the iPhone simulator with sample data; day names followed the phone's language.
 - An Android build ran no iOS tasks.
 
-Not checked yet: a real iPhone, the server connection, sign-in.
+The prototype left open: a real iPhone, the server connection, sign-in.
 
 ## Decision
 
@@ -33,10 +33,26 @@ Not checked yet: a real iPhone, the server connection, sign-in.
    and a new `:core:server`. `:feature:<name>` stays the Android module, with Hilt wiring, Android-only
    parts and Paparazzi. So Hilt, KSP and Paparazzi never have to work inside a KMP module.
 3. **The server is a contract** (`PicfortServer`). Android keeps today's OkHttp client behind it; iOS
-   gets a small Ktor one. The Android network code doesn't change.
+   gets a small Ktor one. The Android network code doesn't change. The price: two clients to keep alike.
 4. **No DI framework in shared code**: plain constructors. Hilt creates the objects on Android; iOS
-   creates its few by hand.
+   creates its few by hand, in `:iosApp`: the counterpart of `:app`, one folder with the Xcode project.
 5. **Pilot first**, on the branch `kmp-pilot`. `main` and the mission don't change until the owner decides.
+
+## What the pilot showed
+
+- **School works on iOS** against the test server: sign-in, two children, adding, editing, copying and
+  deleting lessons, the offline copy, dark mode, large text, Polish and American settings.
+- **On Android nothing visible changed:** no screenshot had to be recorded again.
+- **The two server clients behave the same:** 114 requests to a fake server arrived identical, and the
+  answers and errors were read the same way.
+- **Shared: 2,900 lines of Kotlin**, 1,800 of them School. Only for iOS: 340 lines next to them and 500 in
+  `:iosApp`, mostly signing in.
+- **Compose has bugs on iOS that Android doesn't have.** One in this pilot: a quick swipe down didn't close
+  a form (Compose 1.13.0). `:iosApp` works around it; 1.14.0-alpha01 has the fix.
+- The release app takes 42 MB.
+- CI runs on Linux and builds no iOS code; until it gets a Mac job, only a Mac catches what breaks there.
+- **On a real iPhone** (iOS 27.2.1) it signs in, shows the timetable over plain http at home, and the last one
+  without the server. The owner: "It works well." Not tried there: saving a lesson, VoiceOver.
 
 ## Libraries on iOS
 
@@ -75,4 +91,5 @@ Not checked yet: a real iPhone, the server connection, sign-in.
 - **Notifications:** real push goes through Apple (against "no cloud services"), and other families'
   servers would need a relay run by us, as ntfy does. Without it, news waits until iOS wakes the app.
 - **Installing:** no signed file from GitHub as on Android. The Apple Developer Program costs $99 a
-  year; TestFlight builds expire after 90 days.
+  year; TestFlight builds expire after 90 days. A free Apple ID is enough only for trying out: the app opens
+  for 7 days, and a phone takes at most three such apps.

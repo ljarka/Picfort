@@ -1,0 +1,29 @@
+// Build settings of the iPhone app. Xcode's project file only points here.
+
+PRODUCT_NAME = Picfort
+PRODUCT_BUNDLE_IDENTIFIER = com.github.ljarka.picfort
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1
+
+SDKROOT = iphoneos
+IPHONEOS_DEPLOYMENT_TARGET = 18.0
+TARGETED_DEVICE_FAMILY = 1
+SWIFT_VERSION = 6.0
+// The Kotlin framework has no Intel simulator.
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64
+
+INFOPLIST_FILE = Picfort/Info.plist
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = Picfort
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+
+// The "Kotlin framework" build phase puts it there; Gradle writes outside Xcode's sandbox.
+ENABLE_USER_SCRIPT_SANDBOXING = NO
+FRAMEWORK_SEARCH_PATHS = $(inherited) $(SRCROOT)/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+OTHER_LDFLAGS = $(inherited) -framework PicfortKit
+
+// For a real iPhone, put your team in Local.xcconfig (git ignores it): DEVELOPMENT_TEAM = ABCDE12345
+CODE_SIGN_STYLE = Automatic
+#include? "Local.xcconfig"

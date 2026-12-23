@@ -2,7 +2,8 @@
 
 School timetables (T-029) as code for Android and iOS (T-157, [ADR 0028](../../docs/decisions/0028-iphone-shared-kotlin.md)):
 one child at a time, "finishes at" today, the week day by day, editing. Used only by
-[`:feature:school`](../../feature/school/AGENTS.md), which has the Android parts, the screenshots and the Maestro flows.
+[`:feature:school`](../../feature/school/AGENTS.md), which has the Android parts, the screenshots and the Android Maestro
+flows, and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md).
 Server API: T-028 (`picfort-server/school.py`, `/school`, `school.db`).
 
 ## Scope & Files (package `…picfort.ui.school`)
@@ -16,6 +17,8 @@ Server API: T-028 (`picfort-server/school.py`, `/school`, `school.db`).
 | `SchoolContent.kt` | The screen without its wiring: child chips, summary card, day chips + `HorizontalPager`, rows, sheets |
 | `SchoolForms.kt` | `ChildForm` (bells, remove), `EntryForm` ("Save and add next"), `BellsForm` (Fill in, Copy from), `CopyDayDialog`, `TimeField` |
 | `SchoolTime.kt` | Day names, times, "saved at": `java.time` on Android, `NSDateFormatter` on iOS |
+| `SchoolScreen.ios.kt` | iOS: `schoolViewModel(…)` by hand, `SchoolScreen` with its wiring (Android's is in `:feature:school`) |
+| `SchoolStorage.ios.kt` | iOS: the offline copy (`school.json`, not in backups) and the chosen child (`NSUserDefaults`) |
 
 ## How School behaves
 
@@ -48,5 +51,5 @@ Tests of code that differs between the systems go to `commonTest`: they run on b
 
 ```bash
 ./gradlew :shared:school:testDebugUnitTest :feature:school:testDebugUnitTest :feature:school:verifyPaparazziDebug
-./gradlew :shared:school:iosSimulatorArm64Test   # needs a Mac with Xcode
+./gradlew :shared:school:iosSimulatorArm64Test   # needs a Mac with Xcode; the iPhone flows are in iosApp/AGENTS.md
 ```

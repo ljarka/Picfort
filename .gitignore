@@ -10,6 +10,11 @@ build/
 .cxx
 local.properties
 
+# Xcode (iosApp): a user's own files and the signing team
+xcuserdata/
+*.xcuserstate
+iosApp/Local.xcconfig
+
 # Obsidian vault settings (docs/ opened as a vault)
 .obsidian/
 

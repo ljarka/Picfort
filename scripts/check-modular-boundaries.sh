@@ -68,6 +68,15 @@ for build_file in shared/*/build.gradle.kts; do
     fi
 done
 
+# The iPhone app is a thin shell like :app, but only over the shared modules (ADR 0028).
+if grep -oE 'project\([^)]*\)|projects\.[A-Za-z.]+' iosApp/build.gradle.kts \
+    | grep -vxE 'project\(":(core:(model|ui|server)|shared:[a-z-]+)"\)'; then
+    echo "  [ERROR] iosApp/build.gradle.kts may depend only on :core:model, :core:ui, :core:server and :shared:*!"
+    FAILED=1
+else
+    echo "  [OK] iosApp depends only on shared modules."
+fi
+
 # School journal is removable (ADR 0017): no core module may know about it.
 if grep -rniE 'school-?journal' core --include='*.kt' --include='*.kts' --include='*.xml' \
     --exclude-dir=build 2>/dev/null; then
@@ -94,6 +103,7 @@ MODULES=(
     "feature/timeline"
     "feature/map"
     "app"
+    "iosApp"
 )
 # Optional modules (ADR 0017): checked only while they exist, so removing one keeps this green.
 for optional in "feature/school-journal"; do

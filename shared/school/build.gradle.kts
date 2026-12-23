@@ -27,6 +27,9 @@ kotlin {
         androidMain.dependencies {
             implementation(project.dependencies.platform(libs.androidx.compose.bom))
         }
+        iosMain.dependencies {
+            implementation(libs.androidx.lifecycle.runtime.compose)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)

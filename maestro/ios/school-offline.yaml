@@ -1,0 +1,18 @@
+# T-158: with the test server stopped, a fresh start on an iPhone shows the last timetable read only.
+# Run after school.yaml, with the server down:
+#   docker stop picfort_test
+#   SKIP_SERVER_CHECK=1 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school-offline.yaml
+#   docker start picfort_test
+appId: com.github.ljarka.picfort
+name: School on an iPhone, offline copy (T-158)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Offline. Timetable from .*"
+    timeout: 20000
+- tapOn: "Ola"
+- tapOn: "Mon.*"
+- assertVisible: "Period 1, .*Maths T029.*"
+- assertNotVisible: "Edit timetable"
+- assertVisible: "No school today|.*finish.*school.*"
