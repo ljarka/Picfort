@@ -120,9 +120,10 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
 
   # The only check of the iOS code: Gradle on Linux skips it without an error.
+  # Not on `xcode-27`: GitHub often has no such machine, and after 15 minutes of waiting CI goes red.
   iphone:
     name: iPhone app
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7

@@ -34,9 +34,10 @@
 
 ## As built
 
-- The `iphone` job takes 12 minutes on `xcode-27` without a cache for `~/.konan`; add one if it gets slower.
-- The first run had no machine: after 15 minutes GitHub gave up ("not acquired by Runner") and marked the job as
-  cancelled. Nothing is broken then; run the job again.
+- The `iphone` job runs on `macos-26` (Xcode 26.6), not `xcode-27`. On `xcode-27`, two of the first three runs got no
+  machine: after 15 minutes GitHub gave up ("not acquired by Runner"), and that turns CI red. If it happens on
+  `macos-26` too, nothing is broken; run the job again.
+- It takes 14 minutes without a cache for `~/.konan`; add one if it gets slower.
 - The broken code was tried on a Mac with the job's own Gradle command, not in a second CI run.
 - The pull request was only for the CI run. Its last commit, the exception for the size guard, never reached `main`.
 - Released in v1.4.0, which has no iPhone app to install, only its code.

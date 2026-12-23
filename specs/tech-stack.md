@@ -40,7 +40,7 @@ The family features only; so far School ([ADR 0028](../docs/decisions/0028-iphon
 | **Ktor** behind `PicfortServer` | OkHttp has no iOS version. | Two server clients to keep alike. |
 | **Xcode project with almost no Swift** | Links, signs and installs the app. | Needs a Mac; a Linux machine can't build it. |
 
-iOS 18+, Xcode 27.
+iOS 18+, Xcode 27 (CI: Xcode 26.6).
 
 ## Picfort server (`picfort-server/`)
 
