@@ -48,7 +48,7 @@ and the frame stay on Android.
 
 | Step | Goal | Done when… |
 |---|---|---|
-| **Events on iPhone** *(to write)* | The second tab: a tab bar, and members with their names, colors and photos. | An event added on the iPhone shows on Android. The same trial covers what T-158 left: typing, the time picker, airplane mode, VoiceOver. |
+| **Events on iPhone** ([T-160](../docs/tasks/T-160-events-shared-code.md), [T-161](../docs/tasks/T-161-events-on-iphone.md)) | The second tab: a tab bar, and members with their names, colors and photos. | An event added on the iPhone shows on Android. The same trial covers what T-158 left: typing, the time picker, airplane mode, VoiceOver. |
 | **Shopping on iPhone** *(to write)* | Lists with the offline copy; receipts typed by hand. | The list opens in a shop without a connection. |
 | **Family on iPhone** *(to write)* | Members, their settings, children in School. | A child added on the iPhone shows in School on Android. |
 | **Wall on iPhone** *(to write)* | Posts with photos and reactions; animated GIFs need a decoder of our own. | A post with a photo goes both ways. |
