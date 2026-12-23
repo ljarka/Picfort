@@ -319,6 +319,18 @@ Where the family is now, on a map opened from the Family Wall's toolbar ([ADR 00
 
 ---
 
+### Phase 15 — iPhone pilot
+Can the family features run on an iPhone from the same code? School goes first, on the branch `kmp-pilot`;
+the owner decides at the end of T-158 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md), proposed).
+
+| Task | Description | Status |
+|------|-------------|--------|
+| [T-156](tasks/T-156-shared-core-modules.md) | `:core:model` and `:core:ui` also compile for iOS; server contract in the new `:core:server`; CI runs all unit tests | `ready` |
+| [T-157](tasks/T-157-school-shared-code.md) | School moves to `:shared:school`; Android looks and works the same | `ready` |
+| [T-158](tasks/T-158-school-on-iphone.md) | School on a real iPhone against the test server, then the owner's decision | `ready` |
+
+---
+
 ## Task statuses
 
 - `draft` — idea captured, not yet designed
@@ -359,3 +371,4 @@ Where the family is now, on a map opened from the Family Wall's toolbar ([ADR 00
 | [0025](decisions/0025-video-faces-immich-ml.md) | Video faces: LLM presence gate, Immich ML embeddings matched to Immich people, `ai/person/*` tags |
 | [0026](decisions/0026-join-invites.md) | Joining the family: one-time invite codes from the Picfort server in a `picfort://join` QR, open `/join`, `JoinableServer` |
 | [0027](decisions/0027-family-map.md) | Family map: last position only, sent by the shared 15-min job; MapLibre + OpenFreeMap tiles as an exception to "no cloud" |
+| [0028](decisions/0028-iphone-shared-kotlin.md) | Picfort on iPhone: family features in shared Kotlin (Compose Multiplatform), School as the pilot (proposed) |
