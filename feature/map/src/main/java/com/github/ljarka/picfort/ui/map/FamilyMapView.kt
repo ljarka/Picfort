@@ -109,6 +109,8 @@ internal class NoteMarkers(
     val notes: List<MapNote>,
     val selected: MapNote?,
     val look: NoteLook,
+    /** Author badge per note id. */
+    val authors: Map<Int, NoteAuthor>,
     /** The selected note was tapped, not opened from elsewhere: the map moves only if its card would hide it. */
     val tapped: Boolean,
     /** The post's picture, small; null when it can't be loaded. */
@@ -180,18 +182,25 @@ internal fun FamilyMapView(
                     into.addImage(name, drawNote(markers.look, density, count = if (count > 99) "99+" else "$count"))
                     return@addOnStyleImageMissingListener
                 }
-                val id = name.substringAfterLast('-').toIntOrNull()
                 when {
-                    name.startsWith(NOTE_PHOTO) ->
-                        into.addImage(name, drawNote(markers.look, density, photo = notePhotos[id]))
+                    name.startsWith(NOTE_PHOTO) -> {
+                        val id = noteIdFrom(name, NOTE_PHOTO)
+                        into.addImage(
+                            name,
+                            drawNote(markers.look, density, photo = notePhotos[id], author = markers.authors[id]),
+                        )
+                    }
 
                     name.startsWith(NOTE_IMAGE) -> {
-                        into.addImage(name, drawNote(markers.look, density))
+                        val id = noteIdFrom(name, NOTE_IMAGE)
+                        into.addImage(name, drawNote(markers.look, density, author = markers.authors[id]))
                         val url = (markers.notes + listOfNotNull(markers.selected)).firstOrNull {
                             it.id == id
                         }?.photoUrl
                         // A replaced image isn't always drawn again, so a loaded photo gets its own name.
-                        if (id != null && url != null) scope.launch { markers.photo(url)?.let { notePhotos[id] = it } }
+                        if (id != null && url != null && id !in notePhotos) {
+                            scope.launch { markers.photo(url)?.let { notePhotos[id] = it } }
+                        }
                     }
                 }
             }
@@ -275,19 +284,23 @@ internal fun FamilyMapView(
             ),
         )
     }
-    LaunchedEffect(style, notes.notes, withPhoto) {
+    LaunchedEffect(style, notes.notes, notes.authors, withPhoto) {
         val ready = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
         ready.getSourceAs<GeoJsonSource>(NOTES)
-            ?.setGeoJson(FeatureCollection.fromFeatures(notes.notes.map { noteFeature(it, withPhoto) }))
+            ?.setGeoJson(
+                FeatureCollection.fromFeatures(
+                    notes.notes.map { noteFeature(it, withPhoto, notes.authors[it.id]) },
+                ),
+            )
     }
     LaunchedEffect(style, photos.photos) { if (style != null) photoLayer.show(photos.photos) }
-    LaunchedEffect(style, notes.selected, withPhoto) {
+    LaunchedEffect(style, notes.selected, notes.authors, withPhoto) {
         val ready = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
         ready.getSourceAs<GeoJsonSource>(SELECTED_NOTE)
             ?.setGeoJson(
                 FeatureCollection.fromFeatures(
                     listOfNotNull(notes.selected).map {
-                        noteFeature(it, withPhoto)
+                        noteFeature(it, withPhoto, notes.authors[it.id])
                     },
                 ),
             )
@@ -339,14 +352,18 @@ internal fun FamilyMapView(
     AndroidView(factory = { mapView }, modifier = modifier)
 }
 
-private fun noteFeature(note: MapNote, withPhoto: Set<Int>): Feature {
-    val image = when {
-        note.photoUrl == null -> "${NOTE_IMAGE}text"
+private fun noteIdFrom(name: String, prefix: String): Int? =
+    name.removePrefix(prefix).substringBefore(':').toIntOrNull()
 
-        note.id in withPhoto -> "$NOTE_PHOTO${note.id}"
+private fun noteFeature(note: MapNote, withPhoto: Set<Int>, author: NoteAuthor?): Feature {
+    val authorTag = author?.let { ":${it.color}_${it.initials}_${if (it.photo != null) 1 else 0}" }.orEmpty()
+    val image = when {
+        note.photoUrl == null -> "$NOTE_IMAGE${note.id}$authorTag"
+
+        note.id in withPhoto -> "$NOTE_PHOTO${note.id}$authorTag"
 
         // Drawn as text until the photo is loaded.
-        else -> "$NOTE_IMAGE${note.id}"
+        else -> "$NOTE_IMAGE${note.id}$authorTag"
     }
     return Feature.fromGeometry(Point.fromLngLat(note.lon, note.lat)).apply {
         addNumberProperty(NOTE_ID, note.id)

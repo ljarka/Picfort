@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
@@ -84,14 +85,16 @@ class FamilyMapScreenshotTest {
                             Image(
                                 drawPin(pinLook(m, checkNotNull(m.position), state, null), density).asImageBitmap(),
                                 contentDescription = null,
-                                modifier = Modifier.offset(x = (40 + 80 * i).dp, y = (150 + 60 * (i % 2)).dp),
+                                modifier = Modifier.offset(x = (40 + 80 * i).dp, y = (210 + 60 * (i % 2)).dp),
                             )
                         }
                         if (state.notes != null && state.showNotes) {
                             val look = noteLook()
+                            val ola = NoteAuthor(avatarColor("green").toArgb(), "O", null)
+                            val mama = NoteAuthor(avatarColor("pink").toArgb(), "M", null)
                             val markers = listOf(
-                                drawNote(look, density),
-                                drawNote(look, density, photo = sunset),
+                                drawNote(look, density, author = ola),
+                                drawNote(look, density, photo = sunset, author = mama),
                                 drawNote(look, density, count = "3"),
                                 drawNote(look, density, count = "99+"),
                             )
@@ -99,7 +102,7 @@ class FamilyMapScreenshotTest {
                                 Image(
                                     marker.asImageBitmap(),
                                     contentDescription = null,
-                                    modifier = Modifier.offset(x = (50 + 80 * i).dp, y = 330.dp),
+                                    modifier = Modifier.offset(x = (50 + 80 * i).dp, y = 390.dp),
                                 )
                             }
                         }
@@ -115,7 +118,7 @@ class FamilyMapScreenshotTest {
                                 Image(
                                     marker.asImageBitmap(),
                                     contentDescription = null,
-                                    modifier = Modifier.offset(x = (50 + 80 * i).dp, y = 400.dp),
+                                    modifier = Modifier.offset(x = (50 + 80 * i).dp, y = 460.dp),
                                 )
                             }
                         }

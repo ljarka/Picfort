@@ -86,24 +86,38 @@ internal fun drawPin(look: PinLook, density: Float): Bitmap {
 }
 
 /** The side of a note's marker; its middle is the place. */
-private const val NOTE_SIZE_DP = 52f
+private const val NOTE_SIZE_DP = 62f
 
-/** Colors of the notes' markers. */
-internal data class NoteLook(@ColorInt val card: Int, @ColorInt val accent: Int, @ColorInt val onAccent: Int)
+/** Colors of the notes' and photos' markers. */
+internal data class NoteLook(
+    @ColorInt val card: Int,
+    @ColorInt val accent: Int,
+    @ColorInt val onAccent: Int,
+    @ColorInt val ink: Int = onAccent,
+)
+
+/** Author badge on a single note's marker: the member's ring color, initials and optional face photo. */
+internal data class NoteAuthor(@ColorInt val color: Int, val initials: String, val photo: Bitmap?)
 
 /**
- * A note's marker: a square card, unlike the members' drops, with the post's [photo] or lines of text.
- * With a [count], a pile of notes.
+ * A note's marker: a square card, unlike the members' drops, with the post's [photo] or lines of text,
+ * and an [author] avatar badge on the bottom-right corner. With a [count], a pile of notes.
  */
-internal fun drawNote(look: NoteLook, density: Float, photo: Bitmap? = null, count: String? = null): Bitmap {
+internal fun drawNote(
+    look: NoteLook,
+    density: Float,
+    photo: Bitmap? = null,
+    count: String? = null,
+    author: NoteAuthor? = null,
+): Bitmap {
     val size = (NOTE_SIZE_DP * density).toInt()
     val bitmap = createBitmap(size, size)
     bitmap.density = (density * 160).toInt()
     val canvas = Canvas(bitmap)
     canvas.scale(density, density)
     val card = cardPaint(look.card)
-    if (count != null) canvas.drawRoundRect(RectF(10f, 4f, 48f, 42f), 11f, 11f, card)
-    val body = if (count != null) RectF(4f, 9f, 42f, 47f) else RectF(5f, 5f, 47f, 47f)
+    if (count != null) canvas.drawRoundRect(RectF(14f, 7f, 52f, 45f), 11f, 11f, card)
+    val body = if (count != null) RectF(8f, 13f, 46f, 51f) else RectF(8f, 8f, 50f, 50f)
     canvas.drawRoundRect(body, 12f, 12f, card)
     body.inset(3f, 3f)
     val inside = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = look.accent }
@@ -127,7 +141,28 @@ internal fun drawNote(look: NoteLook, density: Float, photo: Bitmap? = null, cou
             }
         }
     }
+    if (count == null && author != null) {
+        drawAuthorBadge(canvas, look, author, cx = 47f, cy = 47f)
+    }
     return bitmap
+}
+
+/** Small circular author avatar tucked onto the corner of a note card. */
+private fun drawAuthorBadge(canvas: Canvas, look: NoteLook, author: NoteAuthor, cx: Float, cy: Float) {
+    canvas.drawCircle(cx, cy, 12.5f, cardPaint(look.card))
+    canvas.drawCircle(cx, cy, 11f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = author.color })
+    val radius = 9f
+    val face = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    if (author.photo != null) {
+        face.shader = author.photo.filling(RectF(cx - radius, cy - radius, cx + radius, cy + radius))
+        canvas.drawCircle(cx, cy, radius, face)
+    } else {
+        face.color = ColorUtils.blendARGB(look.card, author.color, 0.25f)
+        canvas.drawCircle(cx, cy, radius, face)
+        val textSize = if (author.initials.length > 1) 8.5f else 10f
+        val text = textPaint(look.ink, textSize)
+        canvas.drawText(author.initials, cx, cy - (text.ascent() + text.descent()) / 2, text)
+    }
 }
 
 private const val PHOTO_SIZE_DP = 48f

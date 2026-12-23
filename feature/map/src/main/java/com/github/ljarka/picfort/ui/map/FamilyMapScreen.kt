@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -52,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
@@ -192,7 +196,22 @@ private fun FamilyMap(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val photos = rememberAvatars(state.onMap.mapNotNull { it.member.avatarUrl })
+    val allNotes = state.otherNotes + listOfNotNull(state.selectedNote)
+    val photos = rememberAvatars(
+        (state.onMap.map { it.member } + allNotes.map(state::authorOf))
+            .mapNotNull { it.avatarUrl }
+            .distinct(),
+    )
+    val noteAuthors = remember(allNotes, state.members, photos.toMap()) {
+        allNotes.associate { note ->
+            val author = state.authorOf(note)
+            note.id to NoteAuthor(
+                color = author.color.toArgb(),
+                initials = initials(author.name),
+                photo = photos[author.avatarUrl],
+            )
+        }
+    }
     val drawn = remember(density) { mutableMapOf<PinLook, Bitmap>() }
     val pins = state.onMap.map { m ->
         val look = pinLook(m, checkNotNull(m.position), state, photos[m.member.avatarUrl])
@@ -223,10 +242,11 @@ private fun FamilyMap(
             state.here?.let { AccuracyCircle(it, hereColor) }
         }?.takeIf { it.position.accuracyM != null }
     }
+    val statusBarTop = WindowInsets.statusBars.getTop(density)
     val insets = with(density) {
         MapInsets(
             left = 48.dp.roundToPx(),
-            top = 136.dp.roundToPx(),
+            top = statusBarTop + (if (state.members.isEmpty()) 144.dp else 248.dp).roundToPx(),
             // Clear of the action buttons, which give way to a card.
             right = if (selected == null && state.selectedNote == null) 80.dp.roundToPx() else 48.dp.roundToPx(),
             bottom = when {
@@ -242,6 +262,7 @@ private fun FamilyMap(
             notes = state.otherNotes,
             selected = state.selectedNote,
             look = noteLook(),
+            authors = noteAuthors,
             tapped = state.focus.noteId != state.selectedNote?.id,
             photo = { url -> loadBitmap(context, url, NOTE_PHOTO_PX) },
             onClick = onSelectNotes,
@@ -288,6 +309,7 @@ internal fun noteLook() = with(MaterialTheme.colorScheme) {
         card = mapCardColor().toArgb(),
         accent = secondaryContainer.toArgb(),
         onAccent = onSecondaryContainer.toArgb(),
+        ink = onSurface.toArgb(),
     )
 }
 
@@ -336,27 +358,83 @@ internal fun FamilyMapContent(
     /** The map itself; a placeholder in screenshot tests, which can't draw it. */
     map: @Composable (Modifier) -> Unit,
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Family map") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        if (!state.configured) {
+    if (!state.configured) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Family map") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                )
+            },
+        ) { padding ->
             ServerRequiredContent(
                 "The family map needs your Picfort server.",
                 onSetUpServer,
                 Modifier.padding(padding),
             )
-            return@Scaffold
         }
-        Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
+        return
+    }
+    Surface(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            val glass = rememberHazeState()
+            map(Modifier.fillMaxSize().hazeSource(glass))
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                MapTopPanel(state, glass, onBack, onSelect)
+                if ((!state.loaded && state.error == null) || state.photosLoading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                Notices(
+                    state,
+                    onShare,
+                    onRetryPhotos,
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    MapFilters(state, glass, onShowNotes, onShowPhotos, Modifier.weight(1f))
+                    MapActions(state, glass, onSelect, onLocate, onAddNote, onFindThings)
+                }
+                state.selected?.let { SelectedCard(it, state, onLinkMember) }
+                state.selectedNote?.let { NoteCard(it, state, onNextNote, onCloseNote, onOpenOnWall) }
+                Attribution()
+            }
+        }
+    }
+}
+
+/** Full-width frosted glass header over the map: top bar and the family's avatars. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MapTopPanel(state: FamilyMapUi, glass: HazeState, onBack: () -> Unit, onSelect: (String?) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .hazeGlass(input = HazeInput.Sources(glass), style = mapGlassStyle(RoundedCornerShape(0.dp))),
+    ) {
+        TopAppBar(
+            title = { Text("Family map") },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        )
+        if (state.members.isNotEmpty()) {
             MemberCarousel(
                 members = state.members.map { it.member },
                 selectedId = state.selectedId,
@@ -364,38 +442,19 @@ internal fun FamilyMapContent(
                 onEditMember = null,
                 dimmedIds = state.dimmedIds,
             )
-            Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))) {
-                val glass = rememberHazeState()
-                map(Modifier.fillMaxSize().hazeSource(glass))
-                if ((!state.loaded && state.error == null) || state.photosLoading) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
-                }
-                Column(
-                    Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MapFilters(state, glass, onShowNotes, onShowPhotos)
-                    Notices(state, onShare, onRetryPhotos)
-                }
-                Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    MapActions(state, glass, onSelect, onLocate, onAddNote, onFindThings, Modifier.align(Alignment.End))
-                    state.selected?.let { SelectedCard(it, state, onLinkMember) }
-                    state.selectedNote?.let { NoteCard(it, state, onNextNote, onCloseNote, onOpenOnWall) }
-                    Attribution()
-                }
-            }
         }
     }
 }
 
-/** What's wrong or missing, under the filters. */
+/** What's wrong or missing, under the top panel. */
 @Composable
-private fun Notices(state: FamilyMapUi, onShare: () -> Unit, onRetryPhotos: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Notices(
+    state: FamilyMapUi,
+    onShare: () -> Unit,
+    onRetryPhotos: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.notSharing) {
             NoticeCard("Your family can’t see where you are.") { Button(onClick = onShare) { Text("Share") } }
         }
@@ -434,8 +493,10 @@ private fun MapFilters(
     glass: HazeState,
     onShowNotes: (Boolean) -> Unit,
     onShowPhotos: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     FlowRow(
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -453,7 +514,7 @@ private fun MapActions(
     onLocate: () -> Unit,
     onAddNote: () -> Unit,
     onFindThings: () -> Unit,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     if (state.selected != null || state.selectedNote != null) {
         GlassButton(glass, { onSelect(null) }, modifier) {
@@ -516,6 +577,18 @@ private fun MapSwitch(
     Text(text, style = MaterialTheme.typography.labelLarge)
 }
 
+@Composable
+private fun mapGlassStyle(shape: RoundedCornerShape, highlighted: Boolean = false): GlassStyle {
+    val colors = MaterialTheme.colorScheme
+    return GlassStyle.regular
+        .material3(
+            containerColor = colors.surfaceContainerHigh,
+            // "On" stays readable over any map; the rest lets it through.
+            tint = if (highlighted) colors.primary.copy(alpha = 0.8f) else colors.surface.copy(alpha = 0.22f),
+        )
+        .then { shape(shape) }
+}
+
 /** Frosted glass over the map, like the timeline's fast scroll pill. */
 @Composable
 private fun GlassButton(
@@ -529,13 +602,7 @@ private fun GlassButton(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(50)
     val interactions = remember { MutableInteractionSource() }
-    val style = GlassStyle.regular
-        .material3(
-            containerColor = colors.surfaceContainerHigh,
-            // "On" stays readable over any map; the rest lets it through.
-            tint = if (highlighted) colors.primary.copy(alpha = 0.8f) else colors.surface.copy(alpha = 0.22f),
-        )
-        .then { shape(shape) }
+    val style = mapGlassStyle(shape, highlighted)
     CompositionLocalProvider(LocalContentColor provides if (highlighted) colors.onPrimary else colors.onSurface) {
         Row(
             modifier

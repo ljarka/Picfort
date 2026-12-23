@@ -7,10 +7,10 @@ sends its position (T-151); the map shows everyone's (T-152) and the family's no
 
 | File | Purpose |
 |---|---|
-| `FamilyMapScreen.kt` | `FamilyMapScreen(onBack, onSetUpServer, noteId, onOpenOnWall, onOpenPhoto, onLinkMember, noteSheet)`, `FamilyMapTopBarAction` (Wall's top bar); people row, filters ("Photos", "Notes") top left, notices, selected card, icon-only actions bottom right ("My location", "Add note", "Find things" = Google Find Hub; hidden over a card). The map is a slot: Paparazzi can't draw it |
+| `FamilyMapScreen.kt` | `FamilyMapScreen(onBack, onSetUpServer, noteId, onOpenOnWall, onOpenPhoto, onLinkMember, noteSheet)`, `FamilyMapTopBarAction` (Wall's top bar); full-width glass top panel (top bar + people row) over a full-bleed map, notices below it, filters ("Photos", "Notes") bottom left, selected card, icon-only actions bottom right ("My location", "Add note", "Find things" = Google Find Hub; hidden over a card). The map is a slot: Paparazzi can't draw it |
 | `FamilyMapViewModel.kt`, `FamilyMapModel.kt` | Refresh every 60 s while visible, own position sent on open, selection; ages, "old" after 1 h, camera bounds, accuracy circle |
 | `FamilyMapView.kt` | MapLibre view: OpenFreeMap positron/dark, pins as a `SymbolLayer`, empty background and a retry when tiles fail |
-| `MemberPin.kt` | Draws a member's pin (picture, ring, age) and a note's marker (photo, text or pile with a count) to bitmaps; `hitsPin` |
+| `MemberPin.kt` | Draws a member's pin (picture, ring, age) and a note's marker (photo or text with an author avatar badge, or pile with a count) to bitmaps; `hitsPin` |
 | `PhotoLayer.kt` | Best photos: clustered source, thumbnails of what is on screen (at most 300 kept), taps |
 | `MapPreferences.kt` | "Notes" (on) and "Photos" (off) switches, on this phone |
 | `LocationReporter.kt` | Sends my position (`NotificationChecker` with `runsLast`, in the shared 15-min job) and deletes it when sharing stops; implements `LocationSharing` |
@@ -39,7 +39,7 @@ sends its position (T-151); the map shows everyone's (T-152) and the family's no
   not the source: with 20 000 photos clustering again would be slow.
 - "My location" (`FamilyMapViewModel.locate`) uses `CurrentLocation`: works without sharing, asks only for "while using", and
   the position (`here`, a dot refreshed every minute) stays on this phone.
-- Buttons over the map are Haze glass (`GlassButton`); it samples the map only because `FamilyMapView` uses `textureMode`.
+- Controls over the map (the top panel, filters and action buttons) are Haze glass; it samples the map only because `FamilyMapView` uses `textureMode`.
 - `FamilyMapView` saves the camera with its padding (without it the map comes back shifted).
 - Only `:core:*` dependencies, never another feature.
 
