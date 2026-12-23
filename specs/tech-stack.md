@@ -75,6 +75,7 @@ Every change must pass (see the Definition of Done in [AGENTS.md](../AGENTS.md))
 - `./scripts/check-modular-boundaries.sh` — features stay isolated.
 - `./gradlew ktlintCheck` (ADR 0013) and `lintDebug` (CI).
 - `./gradlew testDebugUnitTest` — JUnit unit tests and **Paparazzi** screenshot tests (JVM, no device).
+- `./gradlew iosSimulatorArm64Test` and an unsigned build of the iPhone app, on a Mac (CI job `iphone`).
 - Server: Python `unittest` suite, including API contract checks, on 3.11 and 3.13.
 - Device checks with **Maestro** flows (`maestro/`) on the test server only, never the family's.
 - CI on GitHub Actions: all of the above, a diff secret scan, and a Docker image smoke test.

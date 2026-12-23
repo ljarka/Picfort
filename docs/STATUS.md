@@ -328,7 +328,7 @@ yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What com
 | [T-156](tasks/T-156-shared-core-modules.md) | `:core:model` and `:core:ui` also compile for iOS; server contract in the new `:core:server`; CI runs all unit tests | `done` |
 | [T-157](tasks/T-157-school-shared-code.md) | School moves to `:shared:school`; Android looks and works the same | `done` |
 | [T-158](tasks/T-158-school-on-iphone.md) | School on a real iPhone against the test server, then the owner's decision | `done` |
-| [T-159](tasks/T-159-iphone-code-on-main.md) | The pilot's branch on `main`; CI compiles and tests the iPhone app on a Mac | `ready` |
+| [T-159](tasks/T-159-iphone-code-on-main.md) | The pilot's branch on `main`; CI compiles and tests the iPhone app on a Mac | `in-progress` |
 
 ---
 

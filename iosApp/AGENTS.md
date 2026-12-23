@@ -47,7 +47,7 @@ xcrun devicectl device process launch --device <iPhone id> --terminate-existing 
 
 ## Verification
 
-Needs a Mac with Xcode; CI doesn't build it (Linux). Test server only.
+Needs a Mac with Xcode. CI's `iphone` job runs the first two commands; Maestro only runs here. Test server only.
 
 ```bash
 ./gradlew :iosApp:iosSimulatorArm64Test :core:server:iosSimulatorArm64Test :shared:school:iosSimulatorArm64Test

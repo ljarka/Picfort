@@ -1,6 +1,6 @@
 # T-159 — iPhone code on `main`, checked by CI
 
-**Status:** ready
+**Status:** in-progress
 **Component:** CI (`.github/workflows/ci.yml`), git
 **Depends on:** T-158
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md)
