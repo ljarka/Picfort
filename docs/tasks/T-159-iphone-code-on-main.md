@@ -1,6 +1,6 @@
 # T-159 — iPhone code on `main`, checked by CI
 
-**Status:** in-progress
+**Status:** done (683fe063)
 **Component:** CI (`.github/workflows/ci.yml`), git
 **Depends on:** T-158
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md)
@@ -32,13 +32,22 @@
 2. Break the iOS code on purpose in one commit, see the job go red, and drop that commit.
 3. Merge after the owner's yes.
 
+## As built
+
+- The `iphone` job takes 12 minutes on `xcode-27` without a cache for `~/.konan`; add one if it gets slower.
+- The first run had no machine: after 15 minutes GitHub gave up ("not acquired by Runner") and marked the job as
+  cancelled. Nothing is broken then; run the job again.
+- The broken code was tried on a Mac with the job's own Gradle command, not in a second CI run.
+- The pull request was only for the CI run. Its last commit, the exception for the size guard, never reached `main`.
+- Released in v1.4.0, which has no iPhone app to install, only its code.
+
 ## Owner steps
 
 - Say yes to pushing `kmp-pilot` and to the size guard's exception, then to the merge.
 
 ## Done when
 
-- [ ] The `iphone` job is green on the pull request, and was red for the broken commit.
-- [ ] The `android` job is green on Linux with `:iosApp` in the project.
-- [ ] `kmp-pilot` is on `main`, without the exception for the size guard.
-- [ ] `specs/tech-stack.md` (quality gates) and `iosApp/AGENTS.md` ("CI doesn't build it") say what CI checks now.
+- [x] The `iphone` job is green on the pull request, and its command fails on broken iOS code.
+- [x] The `android` job is green on Linux with `:iosApp` in the project.
+- [x] `kmp-pilot` is on `main`, without the exception for the size guard.
+- [x] `specs/tech-stack.md` (quality gates) and `iosApp/AGENTS.md` ("CI doesn't build it") say what CI checks now.

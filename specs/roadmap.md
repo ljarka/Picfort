@@ -48,7 +48,6 @@ and the frame stay on Android.
 
 | Step | Goal | Done when… |
 |---|---|---|
-| **T-159** iPhone code on `main` | CI compiles and tests it on a Mac; the pilot's branch is merged. | A change that breaks the iPhone app goes red. |
 | **Events on iPhone** *(to write)* | The second tab: a tab bar, and members with their names, colors and photos. | An event added on the iPhone shows on Android. The same trial covers what T-158 left: typing, the time picker, airplane mode, VoiceOver. |
 | **Shopping on iPhone** *(to write)* | Lists with the offline copy; receipts typed by hand. | The list opens in a shop without a connection. |
 | **Family on iPhone** *(to write)* | Members, their settings, children in School. | A child added on the iPhone shows in School on Android. |

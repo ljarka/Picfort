@@ -321,14 +321,14 @@ Where the family is now, on a map opened from the Family Wall's toolbar ([ADR 00
 
 ### Phase 15 — Picfort on iPhone
 The family features on an iPhone, from the same code as on Android. The pilot with School worked and the owner said
-yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What comes after T-159: [roadmap](../specs/roadmap.md#4-picfort-on-iphone).
+yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What comes next: [roadmap](../specs/roadmap.md#4-picfort-on-iphone).
 
 | Task | Description | Status |
 |------|-------------|--------|
 | [T-156](tasks/T-156-shared-core-modules.md) | `:core:model` and `:core:ui` also compile for iOS; server contract in the new `:core:server`; CI runs all unit tests | `done` |
 | [T-157](tasks/T-157-school-shared-code.md) | School moves to `:shared:school`; Android looks and works the same | `done` |
 | [T-158](tasks/T-158-school-on-iphone.md) | School on a real iPhone against the test server, then the owner's decision | `done` |
-| [T-159](tasks/T-159-iphone-code-on-main.md) | The pilot's branch on `main`; CI compiles and tests the iPhone app on a Mac | `in-progress` |
+| [T-159](tasks/T-159-iphone-code-on-main.md) | The pilot's branch on `main`; CI compiles and tests the iPhone app on a Mac | `done` |
 
 ---
 
