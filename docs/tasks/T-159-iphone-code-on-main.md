@@ -34,9 +34,11 @@
 
 ## As built
 
-- The `iphone` job runs on `macos-26` (Xcode 26.6). It passed there and on `xcode-27`, but three of the first five
-  jobs, on both kinds, got no machine: GitHub is short of Macs, gives up after 15 minutes, and CI goes red. Nothing
-  is broken then; run the job again.
+- The `iphone` job runs on `macos-26` (Xcode 26.6). It passed there and on `xcode-27`, but four of the first six
+  jobs, on both kinds, got no machine: GitHub is short of Macs and gives up after 15 minutes. So the job has its own
+  workflow, `iphone.yml`, and doesn't turn CI red. Without a machine nothing is broken; run it again.
+- CI's Android job gives Gradle 4 GB. `:app:packageDebug` had failed at random since 9 December, and once the build
+  hung after it. Memory is a guess: the build reached its 2 GB, but no log names the cause.
 - It takes 14 minutes without a cache for `~/.konan`; add one if it gets slower.
 - The broken code was tried on a Mac with the job's own Gradle command, not in a second CI run.
 - The pull request was only for the CI run. Its last commit, the exception for the size guard, never reached `main`.

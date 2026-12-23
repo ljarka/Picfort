@@ -1,0 +1,64 @@
+name: iPhone
+
+# The only check of the iOS code: Gradle on Linux skips it without an error. Apart from CI, because GitHub is
+# short of Macs: with none free for 15 minutes it cancels the job and this run goes red. Then run it again.
+on:
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "specs/**"
+      - "*.md"
+      - "picfort-server/API.md"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "specs/**"
+      - "*.md"
+      - "picfort-server/API.md"
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Maven Central occasionally times out from runners; be patient and retry.
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.http.connectionTimeout=60000
+    -Dorg.gradle.internal.http.socketTimeout=120000
+    -Dorg.gradle.internal.repository.max.retries=5
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    name: iPhone app
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Download Gradle
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew --version && exit 0
+            echo "Gradle download failed (attempt $attempt), retrying in 15 s"
+            sleep 15
+          done
+          exit 1
+
+      - name: Tests of the code shared with iOS
+        run: ./gradlew iosSimulatorArm64Test
+
+      - name: Build the app for the simulator
+        run: >-
+          xcodebuild -project iosApp/Picfort.xcodeproj -scheme Picfort
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
