@@ -55,8 +55,8 @@ without touching other modules ([ADR 0017](decisions/0017-school-journal-removab
   bound to implementations by Hilt in `:app`.
 - `:core:model` has no UI, network or database dependencies; `:core:ui` has no network or
   database dependencies.
-- `:core:model`, `:core:ui`, `:core:server` and `:shared:school` also compile for iOS (pilot,
-  [ADR 0028](decisions/0028-iphone-shared-kotlin.md)). A `:shared:<name>` holds the screens and logic of `:feature:<name>`,
+- `:core:model`, `:core:ui`, `:core:server` and `:shared:school` also compile for iOS
+  ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). A `:shared:<name>` holds the screens and logic of `:feature:<name>`,
   which adds the Android parts. `:iosApp`, the iPhone counterpart of `:app`, uses only these modules.
 - `./scripts/check-modular-boundaries.sh` enforces these rules. Each module's scope, files
   and tests are in its own `AGENTS.md` (module map in the root [`AGENTS.md`](../AGENTS.md)).

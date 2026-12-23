@@ -46,7 +46,7 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 | `:feature:timeline` | Photo timeline, justified layout, full-screen viewer, albums, search, sync | done |
 | `:feature:school-journal` | School-server grades & messages, "new" dot on Wall/School, notifications; removable (ADR 0017) | done |
 | `:feature:map` | Family map: everyone's last position, notes (Wall posts with a place), my best photos, sending this phone's, Settings → "Location" | in progress |
-| `:iosApp` | The iPhone app (pilot, [ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md)): sign-in and School; Gradle module and Xcode project in one | in progress |
+| `:iosApp` | The iPhone app ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md)): sign-in and School so far; Gradle module and Xcode project in one | in progress |
 | `:app` | Thin shell: `MainActivity`, root navigation graph, `AppShell`, Hilt assembly | done |
 
 ## Architecture rules
@@ -56,7 +56,7 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 3. **Core Layer Boundaries** — `:core:model` has zero UI/network/db dependencies; `:core:ui` has no db/network dependencies.
 4. **Fast Isolated Tests** — Run tests per module: `./gradlew :feature:<name>:testDebugUnitTest :feature:<name>:verifyPaparazziDebug` (takes ~2s).
 5. **Enforced Boundaries** — Verified by `./scripts/check-modular-boundaries.sh`.
-6. **Code shared with iOS** ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md), pilot) — modules with the `picfort.kmp.library` plugin; no `java.*`, `android.*`, Hilt or OkHttp in `commonMain`. A `:shared:<name>` is used only by `:feature:<name>` and `:iosApp`.
+6. **Code shared with iOS** ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md)) — modules with the `picfort.kmp.library` plugin; no `java.*`, `android.*`, Hilt or OkHttp in `commonMain`. A `:shared:<name>` is used only by `:feature:<name>` and `:iosApp`.
 
 ## Definition of Done (every task)
 

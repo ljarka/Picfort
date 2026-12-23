@@ -1,6 +1,6 @@
 # iosApp
 
-The iPhone app: the counterpart of `:app`, over the modules shared with Android. A pilot with School only
+The iPhone app: the counterpart of `:app`, over the modules shared with Android. So far with School only
 (T-158, [ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
 
 One folder is two things: the Gradle module `:iosApp` (the Kotlin framework `PicfortKit`) and the Xcode

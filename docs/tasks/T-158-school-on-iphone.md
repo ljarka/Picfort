@@ -1,9 +1,9 @@
 # T-158 — School on an iPhone, and the decision (iPhone pilot, step 3)
 
-**Status:** in-progress
+**Status:** done (4b85222)
 **Component:** iOS (new `iosApp/`, `iosMain` in `:core:server` and `:shared:school`)
 **Depends on:** T-157 (same branch, `kmp-pilot`)
-**Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md) (proposed)
+**Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md)
 
 ## Goal
 
@@ -93,6 +93,9 @@ because it leaves room for a tab bar that isn't there.
 `specs/tech-stack.md`; merge `kmp-pilot`; add a macOS CI job that compiles the iOS code; write the next tasks
 (Events, Shopping, Family, then the Wall, which needs GIFs and photo upload) and the ADRs on
 notifications and installing.
+
+*The owner said yes: the documents changed on 2026-12-23, the merge and the CI job are
+[T-159](T-159-iphone-code-on-main.md), and the next features are in the [roadmap](../../specs/roadmap.md#4-picfort-on-iphone).*
 
 **If no:** ADR 0028 → rejected, with the reason; delete the branch. The fallback is a SwiftUI app for the
 same five features.

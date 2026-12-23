@@ -18,7 +18,7 @@ the Picfort server checks the caller's Immich token (ADR 0006).
 
 | Choice | Why | Tradeoff considered |
 |---|---|---|
-| **Kotlin + Jetpack Compose, Material 3** | Modern Android standard; fast UI work for agents. | Android only (a non-goal is iOS), so no KMP/Flutter overhead. |
+| **Kotlin + Jetpack Compose, Material 3** | Modern Android standard; fast UI work for agents. | The family features share their code with the iPhone app (below); everything else is Android only. |
 | **Multi-module: `:core:*` + `:feature:*` + thin `:app`** (ADR 0011) | Each module fits in an agent's context; features never depend on each other, only on contracts in `:core:model`. | More Gradle setup and wiring in `:app`, in exchange for isolation and fast per-module tests. |
 | **Hilt** | Standard DI; bridges feature contracts in `:app`. | Compile time (KSP runs one at a time, ADR 0012). |
 | **Room** (`:core:database`) | Local timeline cache and backup state; offline start (ADR 0005). | Migrations required for every bump (ADR 0016). |
@@ -29,6 +29,18 @@ the Picfort server checks the caller's Immich token (ADR 0006).
 | **Offline copies** (JSON files / Room) | The shop and the school run often have no connection to home. | Read-only offline; edits wait for the connection. |
 
 minSdk 26, compileSdk 37, JDK 21.
+
+## iPhone app (`iosApp/`)
+
+The family features only; so far School ([ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
+
+| Choice | Why | Tradeoff considered |
+|---|---|---|
+| **Kotlin and Compose Multiplatform** (`:shared:*`, `:core:model`, `:core:ui`, `:core:server`) | One code for both systems: a change is written, reviewed and tested once. | Kotlin, Compose, Haze, Coil and Ktor have to be updated together; Compose has bugs on iOS that Android doesn't. |
+| **Ktor** behind `PicfortServer` | OkHttp has no iOS version. | Two server clients to keep alike. |
+| **Xcode project with almost no Swift** | Links, signs and installs the app. | Needs a Mac; a Linux machine can't build it. |
+
+iOS 18+, Xcode 27.
 
 ## Picfort server (`picfort-server/`)
 

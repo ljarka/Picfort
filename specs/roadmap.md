@@ -40,17 +40,21 @@ See where everyone is, from the Family Wall ([ADR 0027](../docs/decisions/0027-f
 | **T-153** Photos on the map | A switch that shows the best Immich photos by place. | Clusters open into the full-screen viewer. |
 | **T-154** Place on a Wall post, notes on the map | Add where you are to a post, from the Wall or the map. | The post shows on the Wall and on the map. |
 
-## 4. iPhone pilot
+## 4. Picfort on iPhone
 
-Find out whether the family features can run on an iPhone from the same code, before deciding on iOS
-([ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md), proposed). On the branch `kmp-pilot`; the mission's
-"Android only" stays until the owner decides in T-158.
+The family features on an iPhone, from the same code as on Android. The pilot with School (T-156 to T-158) worked and
+the owner said yes on 2026-12-23 ([ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)). Photos, backup, the map
+and the frame stay on Android.
 
 | Step | Goal | Done when… |
 |---|---|---|
-| **T-156** Shared core | The core code School needs also compiles for iOS. | The Android app is unchanged: no screenshot re-recorded. |
-| **T-157** School in shared code | School runs from code that both systems can use. | School's screenshots and Maestro flows pass as before. |
-| **T-158** School on an iPhone | The owner tries School on a real iPhone. | The owner's decision is written in ADR 0028. |
+| **T-159** iPhone code on `main` | CI compiles and tests it on a Mac; the pilot's branch is merged. | A change that breaks the iPhone app goes red. |
+| **Events on iPhone** *(to write)* | The second tab: a tab bar, and members with their names, colors and photos. | An event added on the iPhone shows on Android. The same trial covers what T-158 left: typing, the time picker, airplane mode, VoiceOver. |
+| **Shopping on iPhone** *(to write)* | Lists with the offline copy; receipts typed by hand. | The list opens in a shop without a connection. |
+| **Family on iPhone** *(to write)* | Members, their settings, children in School. | A child added on the iPhone shows in School on Android. |
+| **Wall on iPhone** *(to write)* | Posts with photos and reactions; animated GIFs need a decoder of our own. | A post with a photo goes both ways. |
+| **Setup on iPhone** *(to write)* | The real setup page and the family's invite instead of the pilot's form. | Someone in the family signs in without help. |
+| **Installing and notifications** *(to write)* | One ADR each: how the app gets onto the family's iPhones, and how news reaches them. | The owner has decided both. |
 
 ## Later, not planned yet
 

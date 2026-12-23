@@ -1,6 +1,6 @@
 # ADR 0028 — Picfort on iPhone: shared Kotlin code, starting with School
 
-**Status:** proposed (accepted or rejected by the owner at the end of the pilot, T-158)  
+**Status:** accepted (by the owner after trying School on an iPhone, 2026-12-23)  
 **Date:** 2026-12-23  
 **Tasks:** T-156 (shared core), T-157 (School in shared code), T-158 (School on an iPhone, decision)
 
@@ -86,7 +86,7 @@ The prototype left open: a real iPhone, the server connection, sign-in.
 - **The whole app at once:** the Android-only parts are the largest and gain the least.
 - **Turning `:feature:*` into KMP modules:** puts Hilt, KSP and Paparazzi at risk for no gain.
 
-## Still open if the pilot succeeds (each needs its own ADR)
+## Still open (each needs its own ADR)
 
 - **Notifications:** real push goes through Apple (against "no cloud services"), and other families'
   servers would need a relay run by us, as ntfy does. Without it, news waits until iOS wakes the app.

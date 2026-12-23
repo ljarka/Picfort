@@ -70,7 +70,7 @@ feature/shopping/        Shared shopping lists + offline copy, receipts, spendin
 feature/events/          Family events (upcoming/past, detail, form, reminders)
 feature/school/          School timetables per child
 shared/school/           Screens and logic of feature/school, for Android and iOS
-iosApp/                  iPhone app, a pilot with School only (ADR 0028)
+iosApp/                  iPhone app, so far with School only (ADR 0028)
 feature/school-journal/  Optional school e-journal grades & messages (ADR 0017)
 feature/family/          Family member profiles, avatars, birth dates
 feature/frame/           Picture-frame controls + server setup/pairing

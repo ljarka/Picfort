@@ -9,7 +9,8 @@ Picfort is a private family hub for Android, built on top of a self-hosted
 [Immich](https://immich.app) photo server. It shows the Immich library and the photos on the phone
 in one timeline, and adds what a family shares day to day: a Family Wall, shopping lists with
 receipts and spending, events and birthdays, and school timetables. A small Picfort server next to
-Immich keeps the family's data and can drive a picture frame.
+Immich keeps the family's data and can drive a picture frame. The family features are coming to the
+iPhone too ([ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
 
 ## Who it is for
 
@@ -49,7 +50,9 @@ app shows photos, but not the family around them.
 ## Non-goals
 
 - **Cloud services of any kind**, including push services and hosted AI.
-- **iOS or a web app.** Android only. The browser frame (`/frame`) is a display, not an app.
+- **Photos on the iPhone, or a web app.** An iPhone gets the family features: wall, shopping, events, school and
+  family. Photos and backup there are the Immich app's job ([ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
+  The browser frame (`/frame`) is a display, not an app.
 - **Many families on one server.** One family, one server; accounts are the Immich users.
 - **Replacing Immich.** No photo editing, face recognition, ML or photo storage of our own.
 
