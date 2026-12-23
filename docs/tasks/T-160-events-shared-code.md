@@ -1,6 +1,6 @@
 # T-160 — Events in shared code
 
-**Status:** in-progress
+**Status:** done (f9198828)
 **Component:** Android (new `:shared:events`, `:feature:events`, `:core:model`, `:core:ui`)
 **Depends on:** T-157 (the same move for School)
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md)
