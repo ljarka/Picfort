@@ -86,6 +86,24 @@ private fun List<WallPost>.updated(id: Int, change: (WallPost) -> WallPost) = ma
     }
 }
 
+/** The posts just loaded, with what only the phone has: posts being sent and an open post older than the feed. */
+internal fun FamilyWallUiState.withFeed(feed: List<WallPost>): FamilyWallUiState {
+    val open = openPost
+    // The open post keeps all its loaded comments, not just the feed's last two.
+    val merged = feed.map { fresh ->
+        if (open != null && fresh.id == open.id && fresh.commentCount == open.commentCount) {
+            fresh.copy(latestComments = open.latestComments)
+        } else {
+            fresh
+        }
+    }
+    // A new note opened from the map can arrive before the feed that has it. It isn't "older" then, and
+    // closing its comments must not take it off the Wall.
+    val older = olderPostId?.takeIf { id -> feed.none { it.id == id } }
+    val kept = posts.filter { it.id < 0 || it.id == older }
+    return copy(posts = merged + kept, olderPostId = older, isLoading = false, loadError = null)
+}
+
 private fun List<WallPost>.ordered() =
     sortedWith(compareByDescending<WallPost> { it.pinned }.thenByDescending { it.created }.thenByDescending { it.id })
 
@@ -168,21 +186,7 @@ class FamilyWallViewModel @Inject constructor(
             val open = _state.value.openPost
             val reloadComments =
                 open != null && posts.firstOrNull { it.id == open.id }?.commentCount != open.commentCount
-            _state.update { s ->
-                // The open post keeps all its loaded comments, not just the feed's last two.
-                val merged = posts.map { fresh ->
-                    val open = s.openPost
-                    if (open != null && fresh.id == open.id && fresh.commentCount == open.commentCount) {
-                        fresh.copy(latestComments = open.latestComments)
-                    } else {
-                        fresh
-                    }
-                }
-                val kept = s.posts.filter { old ->
-                    old.id < 0 || (old.id == s.olderPostId && posts.none { it.id == old.id })
-                }
-                s.copy(posts = merged + kept, isLoading = false, loadError = null)
-            }
+            _state.update { it.withFeed(posts) }
             // Asked for before the posts were here (a tapped notification or note).
             if (open == null) _state.value.openPostId?.let { showOpenPost(it) }
             // Someone else commented (or deleted) while the post is open: show their change too.

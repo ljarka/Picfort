@@ -85,6 +85,31 @@ class WallCommentsTest {
     }
 
     @Test
+    fun `an opened post stays on the Wall once the feed has it, and only an older one goes when closed`() {
+        val known = post.copy(id = 6)
+        val opened = FamilyWallUiState(posts = listOf(known, post), openPostId = 7, olderPostId = 7)
+
+        val inFeed = opened.withFeed(listOf(post, known))
+        assertEquals(listOf(7, 6), inFeed.posts.map { it.id })
+        assertNull("closing the comments would remove it", inFeed.olderPostId)
+
+        val tooOld = opened.withFeed(listOf(known))
+        assertEquals(listOf(6, 7), tooOld.posts.map { it.id })
+        assertEquals(7, tooOld.olderPostId)
+    }
+
+    @Test
+    fun `a refresh keeps the open post's comments and posts being sent`() {
+        val loaded = post.withComments(listOf(comment(1), comment(2), comment(3)))
+        val state = FamilyWallUiState(posts = listOf(post.copy(id = -1), loaded), openPostId = 7, isLoading = true)
+
+        val fresh = state.withFeed(listOf(loaded.copy(latestComments = listOf(comment(2), comment(3)))))
+        assertEquals(listOf(7, -1), fresh.posts.map { it.id })
+        assertEquals(listOf(1, 2, 3), fresh.openPost?.latestComments?.map { it.id })
+        assertFalse(fresh.isLoading)
+    }
+
+    @Test
     fun `one notification per post, quoting the newest comment`() {
         fun new(id: Int, postId: Int, by: String, text: String, postText: String? = "Pierwsze pomidory") =
             NewCommentDto(
