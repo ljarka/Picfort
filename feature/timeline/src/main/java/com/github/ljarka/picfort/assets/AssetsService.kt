@@ -5,8 +5,8 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.HTTP
+import retrofit2.http.PATCH
 import retrofit2.http.POST
-import retrofit2.http.PUT
 import retrofit2.http.Path
 
 @Serializable
@@ -80,7 +80,7 @@ interface AssetsService {
     suspend fun deleteAssets(@Body body: AssetBulkDeleteRequest)
 
     /** Updates asset properties such as visibility ("locked" / "timeline") (T-143). */
-    @PUT("/api/assets")
+    @PATCH("/api/assets")
     suspend fun updateAssets(@Body body: AssetBulkUpdateRequest): Response<Unit>
 
     /** Checks whether the user has a Locked Folder PIN configured and whether the session is unlocked. */

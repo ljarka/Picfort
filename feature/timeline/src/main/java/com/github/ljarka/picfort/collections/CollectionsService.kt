@@ -234,7 +234,7 @@ interface CollectionsService {
         @Body body: UpdateAlbumUserRequest,
     ): Response<Unit>
 
-    /** Removes a user from a shared album (or "me" to leave). 204 No Content. */
+    /** Removes a user from a shared album (to leave: your own user id; Immich 4 refuses "me"). 204 No Content. */
     @DELETE("/api/albums/{id}/user/{userId}")
     suspend fun removeAlbumUser(@Path("id") albumId: String, @Path("userId") userId: String): Response<Unit>
 

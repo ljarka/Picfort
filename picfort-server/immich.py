@@ -195,8 +195,8 @@ class ImmichClient:
 
     def set_description(self, asset_id: str, text: str) -> None:
         """Writes the asset's description (asset.update; only the owner's key may, T-122)."""
-        r = self.session.put(f"{self.base_url}/api/assets/{asset_id}", json={"description": text},
-                             headers=self.headers, timeout=self.timeout)
+        r = self.session.patch(f"{self.base_url}/api/assets/{asset_id}", json={"description": text},
+                               headers=self.headers, timeout=self.timeout)
         r.raise_for_status()
 
     def download_video(self, asset_id: str, dest: str, original: bool = False, chunk: int = 1 << 20) -> None:

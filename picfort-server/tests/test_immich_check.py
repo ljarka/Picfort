@@ -43,6 +43,16 @@ class ImmichClientCheckTest(unittest.TestCase):
         self.assertEqual(IMMICH_KEY_REJECTED, self.check(response(200, "pong"), response(401))[0])
         self.assertEqual(IMMICH_KEY_REJECTED, self.check(response(200, "pong"), response(403))[0])
 
+    def test_description_is_written_with_patch(self):
+        """Immich 4 dropped PUT /assets/{id} from its API spec; PATCH works on 3 and 4."""
+        client = ImmichClient("http://photos.example.com", "key")
+        client.session = mock.Mock()
+        client.set_description("a1", "Lake")
+        client.session.patch.assert_called_once_with(
+            "http://photos.example.com/api/assets/a1", json={"description": "Lake"},
+            headers=client.headers, timeout=client.timeout)
+        client.session.put.assert_not_called()
+
     def test_every_result_has_a_log_line_with_the_fix(self):
         for state in (IMMICH_OK, IMMICH_UNREACHABLE, IMMICH_NOT_IMMICH, IMMICH_KEY_REJECTED):
             self.assertIn("%s", IMMICH_CHECK_LOG[state])
