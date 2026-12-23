@@ -315,7 +315,7 @@ Where the family is now, on a map opened from the Family Wall's toolbar ([ADR 00
 | [T-152](tasks/T-152-family-map-screen.md) | Map screen: photo pins, people row, age of the position; icon in the Family Wall toolbar; "Find things" opens Find Hub | `done` |
 | [T-153](tasks/T-153-photos-on-family-map.md) | "Photos" switch on the map: best Immich photos by location, clustered, of everyone or one person | `done` |
 | [T-154](tasks/T-154-wall-post-location.md) | Place on a Wall post, by hand; the same posts are notes on the map, also added there, only where you are now | `done` |
-| [T-155](tasks/T-155-map-controls-and-my-location.md) | Map controls: glass filters apart from icon-only actions, "My location" button | `in-progress` |
+| [T-155](tasks/T-155-map-controls-and-my-location.md) | Map controls: glass filters apart from icon-only actions, "My location" button | `done` |
 
 ---
 

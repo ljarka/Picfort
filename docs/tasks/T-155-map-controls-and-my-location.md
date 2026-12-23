@@ -1,6 +1,6 @@
 # T-155 — Map controls: filters apart from actions, "My location"
 
-**Status:** in-progress
+**Status:** done (50978dc)
 **Component:** Android (`:feature:map`)
 **Depends on:** T-152, T-153, T-154
 **Decisions:** [ADR 0027](../decisions/0027-family-map.md)
