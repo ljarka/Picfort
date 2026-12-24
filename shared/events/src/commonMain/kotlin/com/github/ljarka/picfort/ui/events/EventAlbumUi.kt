@@ -51,13 +51,13 @@ import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.isTestAccount
 
 /** Immich user IDs of the rest of the family (excluding [myId] and test accounts). */
-internal fun familyUserIds(immichUsers: List<FamilyMember>, myId: String): List<String> =
+fun familyUserIds(immichUsers: List<FamilyMember>, myId: String): List<String> =
     immichUsers.filter { it.isImmichUser && it.id != myId && !isTestAccount(it.name) }.map { it.id }
 
-internal fun missingFamilyMembers(album: EventAlbum, familyIds: List<String>): List<String> =
+fun missingFamilyMembers(album: EventAlbum, familyIds: List<String>): List<String> =
     familyIds.filter { it !in album.memberIds }
 
-internal fun isSharedWithFamily(album: EventAlbum, familyIds: List<String>): Boolean =
+fun isSharedWithFamily(album: EventAlbum, familyIds: List<String>): Boolean =
     missingFamilyMembers(album, familyIds).isEmpty()
 
 @Composable
