@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 from datetime import datetime
+from unittest import mock
 
 import requests
 
@@ -10,6 +11,7 @@ from photo_ai import (
     ALL_AI_TAGS,
     MAX_ATTEMPTS,
     ImmichTagger,
+    OllamaAnalyzer,
     PhotoAiConfig,
     PhotoAiStore,
     PhotoAiWorker,
@@ -118,6 +120,34 @@ class ActiveHoursTest(unittest.TestCase):
         self.assertTrue(in_active_hours(w, datetime(2026, 11, 28, 6, 0)))
         self.assertFalse(in_active_hours(w, datetime(2026, 11, 28, 12, 0)))
         self.assertTrue(in_active_hours(None, datetime(2026, 11, 28, 12, 0)))
+
+
+class OllamaAnalyzerTest(unittest.TestCase):
+    def analyze(self, answer):
+        analyzer = OllamaAnalyzer("http://ollama:11434", "m")
+        response = mock.Mock()
+        response.json.return_value = answer
+        analyzer.session = mock.Mock()
+        analyzer.session.post.return_value = response
+        try:
+            return analyzer.analyze(b"jpeg")
+        finally:
+            self.body = analyzer.session.post.call_args.kwargs["json"]
+
+    def test_answer_length_is_bounded_and_repeated_issues_collapse(self):
+        insight = self.analyze({
+            "done_reason": "stop",
+            "message": {"content": '{"category": "photo", "issues": ["overexposed", "overexposed", "blurry"]}'},
+        })
+        self.assertEqual(["overexposed", "blurry"], insight["issues"])
+        self.assertGreater(self.body["options"]["num_predict"], 0)
+        issues = self.body["format"]["properties"]["issues"]
+        self.assertEqual(len(issues["items"]["enum"]), issues["maxItems"])
+
+    def test_unfinished_answer_is_the_photos_failure_not_an_outage(self):
+        with self.assertRaises(ValueError) as caught:
+            self.analyze({"done_reason": "length", "message": {"content": '{"issues": ["overexposed",'}})
+        self.assertIn("did not finish", str(caught.exception))
 
 
 class PhotoAiWorkerAndStoreTest(unittest.TestCase):

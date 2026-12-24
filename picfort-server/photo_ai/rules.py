@@ -42,7 +42,8 @@ PHOTO_AI_SCHEMA = {
         "is_nature": {"type": "boolean"},
         "is_sensitive": {"type": "boolean"},
         "quality": {"type": "integer", "minimum": 1, "maximum": 5},
-        "issues": {"type": "array", "items": {"type": "string", "enum": list(ISSUES)}},
+        # Bounded: without maxItems the model can repeat one issue until the request times out.
+        "issues": {"type": "array", "items": {"type": "string", "enum": list(ISSUES)}, "maxItems": len(ISSUES)},
         "frame_worthy": {"type": "boolean"},
         "cleanup_candidate": {"type": "boolean"},
         "cleanup_reason": {"type": "string"},

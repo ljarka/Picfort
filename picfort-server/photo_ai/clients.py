@@ -20,6 +20,9 @@ from .rules import (
 
 log = logging.getLogger("photo_ai")
 
+# A normal answer is under 100 tokens; a model stuck repeating itself stops here, not at the timeout.
+MAX_ANSWER_TOKENS = 600
+
 
 class OllamaAnalyzer:
     """Calls local Ollama /api/chat with a vision model and strict JSON schema."""
@@ -39,13 +42,19 @@ class OllamaAnalyzer:
                 "stream": False,
                 "think": False,
                 "format": PHOTO_AI_SCHEMA,
+                "options": {"num_predict": MAX_ANSWER_TOKENS},
                 "messages": [{"role": "user", "content": PHOTO_AI_PROMPT, "images": [img_b64]}],
             },
             timeout=self.timeout,
         )
         r.raise_for_status()
-        content = r.json()["message"]["content"]
-        return json.loads(content)
+        answer = r.json()
+        if answer.get("done_reason") == "length":
+            # Counted against this photo: a timeout would stop the batch as if Ollama were down.
+            raise ValueError(f"the model did not finish its answer within {MAX_ANSWER_TOKENS} tokens")
+        insight = json.loads(answer["message"]["content"])
+        insight["issues"] = list(dict.fromkeys(insight.get("issues") or []))
+        return insight
 
     def name_album(self, cluster: dict, scenes: list[str]) -> tuple[str, bool]:
         """Suggest a short, natural album title for a photo cluster (text-only, T-098)."""
