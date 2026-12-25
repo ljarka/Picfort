@@ -41,7 +41,8 @@ fun serverHttpClient(engine: HttpClientEngine = darwinEngine()): HttpClient = Ht
     install(CleartextPolicy)
 }
 
-private fun darwinEngine() = Darwin.create { configureSession { setURLCache(null) } }
+/** NSURLSession without a cache of its own. */
+fun darwinEngine(): HttpClientEngine = Darwin.create { configureSession { setURLCache(null) } }
 
 /**
  * What people type as a server's address ("192.168.0.10:5000", "picfort.example.com/"), or null when it isn't
