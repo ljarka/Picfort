@@ -19,6 +19,8 @@ Maestro flows, and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md).
 | `WallComments.kt`, `WallReactions.kt` | Pure helpers for optimistic changes; `ReactionBar`, `ReactionSummary` (T-084) |
 | `TodayPanel.kt` | Timed events first, then ongoing trips, then one-day events (birthdays before others) |
 | `WallSystem.kt` | What each system does itself: "2 hours ago", the panel's date, dialogs, whether a GIF moves |
+| `iosMain/…/WallScreen.ios.kt` | iPhone (T-168): `WallTab` (kept while another tab shows) and the screen's wiring |
+| `iosMain/…/WallPhotos.ios.kt` | iPhone: a chosen photo as a file in the temporary folder until sign-out or the next start; the picker of `:core:ui` |
 
 ## Rules for this module
 

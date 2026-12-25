@@ -20,7 +20,7 @@ tests, and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md).
 | `ShoppingFormats.kt` | Currency, dates and times: `java.text`/`java.time` on Android, Foundation on iOS |
 | `iosMain/…/ShoppingScreen.ios.kt` | iPhone (T-163): `ShoppingTab` (what is open, kept while another tab shows) and the screens' wiring |
 | `iosMain/…/FileShoppingOfflineCopy.ios.kt` | iPhone: the active lists as `shopping_lists.json`, for one server and user, not in backups |
-| `iosMain/…/ReceiptPhotos.ios.kt` | iPhone: iOS's camera and photo picker, and the upright JPEG |
+| `iosMain/…/ReceiptPhotos.ios.kt` | iPhone: receipts through the photo picker of `:core:ui` |
 
 ## Rules for this module
 

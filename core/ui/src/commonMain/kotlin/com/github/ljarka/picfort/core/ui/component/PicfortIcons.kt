@@ -18,6 +18,7 @@ object PicfortIcons {
     val BarChart: ImageVector by lazy { icon("BarChart", BARS) }
     val Image: ImageVector by lazy { icon("Image", IMAGE) }
     val Location: ImageVector by lazy { icon("Location", LOCATION) }
+    val Forum: ImageVector by lazy { icon("Forum", FORUM) }
     val PushPin: ImageVector by lazy { icon("PushPin", PUSH_PIN) }
     val PhotoFrame: ImageVector by lazy { icon("PhotoFrame", PHOTO_FRAME, fillType = PathFillType.EvenOdd) }
     val Favorite: ImageVector by lazy { icon("Favorite", FAVORITE) }
@@ -91,3 +92,7 @@ private const val FAVORITE =
 private const val CHAT_BUBBLE =
     "M20,2L4,2c-1.1,0 -2,0.9 -2,2v18l4,-4h14c1.1,0 2,-0.9 2,-2L22,4c0,-1.1 -0.9,-2 -2,-2zM20,16L6,16l" +
         "-2,2L4,4h16v12z"
+
+private const val FORUM =
+    "M21,6h-2v9H6v2c0,0.55 0.45,1 1,1h11l4,4V7c0,-0.55 -0.45,-1 -1,-1zM17,12V3c0,-0.55 -0.45,-1 -1,-1" +
+        "H3c-0.55,0 -1,0.45 -1,1v14l4,-4h10c0.55,0 1,-0.45 1,-1z"

@@ -35,6 +35,8 @@ import com.github.ljarka.picfort.ui.school.SchoolScreen
 import com.github.ljarka.picfort.ui.school.SchoolTab
 import com.github.ljarka.picfort.ui.shopping.ShoppingScreen
 import com.github.ljarka.picfort.ui.shopping.ShoppingTab
+import com.github.ljarka.picfort.ui.wall.WallScreen
+import com.github.ljarka.picfort.ui.wall.WallTab
 import io.ktor.client.HttpClient
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIViewController
@@ -99,8 +101,10 @@ private class Session(val connection: Connection, http: HttpClient) {
     val shopping = ShoppingTab(server, family, connection.picfort, connection.userId)
     val events = EventsTab(server, family)
     val school = SchoolTab(server, connection.picfort, connection.userId, family)
+    val wall = WallTab(server, family, events.upcoming, connection.userId)
 
     fun close() {
+        wall.close()
         shopping.close()
         events.close()
         school.close()
@@ -111,11 +115,13 @@ private class Session(val connection: Connection, http: HttpClient) {
         close()
         savedFamily.delete()
         shopping.forget()
+        wall.forget()
     }
 }
 
 /** In Android's order, with its icons and colors. */
 private enum class Tab(val item: TabBarItem, val accent: BrandAccent) {
+    Wall(TabBarItem("Wall", PicfortIcons.Forum), BrandAccent.Coral),
     Shopping(TabBarItem("Shopping", PicfortIcons.ShoppingCart), BrandAccent.Mint),
     Events(TabBarItem("Events", PicfortIcons.Event), BrandAccent.Amber),
     School(TabBarItem("School", PicfortIcons.School), BrandAccent.Sky),
@@ -127,7 +133,7 @@ private enum class Tab(val item: TabBarItem, val accent: BrandAccent) {
     companion object {
         fun last(): Tab {
             val name = NSUserDefaults.standardUserDefaults.stringForKey(LAST_TAB)
-            return entries.firstOrNull { it.name == name } ?: Events
+            return entries.firstOrNull { it.name == name } ?: Wall
         }
     }
 }
@@ -177,11 +183,27 @@ private fun Tabs(
     onSettingsClick: () -> Unit,
     onOpenFamily: (String?) -> Unit,
 ) {
-    var tab by remember { mutableStateOf(Tab.last()) }
+    var selected by remember { mutableStateOf(Tab.last()) }
+    // An event can be opened on the Wall as well; going back from it returns there, as on Android.
+    val tab = if (session.events.isAtList) selected else Tab.Events
+
+    fun select(tab: Tab) {
+        selected = tab
+        tab.save()
+    }
     AccentTheme(tab.accent) {
         Box(Modifier.fillMaxSize()) {
             saved.SaveableStateProvider(tab.name) {
                 when (tab) {
+                    Tab.Wall -> WallScreen(
+                        tab = session.wall,
+                        onSettingsClick = onSettingsClick,
+                        onEditMember = onOpenFamily,
+                        onOpenFamily = { onOpenFamily(null) },
+                        onOpenEvent = session.events::show,
+                        onOpenEvents = { select(Tab.Events) },
+                    )
+
                     Tab.Shopping -> ShoppingScreen(session.shopping, onSettingsClick)
 
                     Tab.Events -> EventsScreen(session.events, onSettingsClick, onEditBirthday = onOpenFamily)
@@ -196,13 +218,13 @@ private fun Tabs(
             val atRoot = when (tab) {
                 Tab.Shopping -> session.shopping.isAtLists
                 Tab.Events -> session.events.isAtList
-                Tab.School -> true
+                Tab.Wall, Tab.School -> true
             }
             if (atRoot) {
                 FloatingTabBar(
                     tabs = Tab.entries.map { it.item },
                     selected = tab.ordinal,
-                    onSelect = { tab = Tab.entries[it].also(Tab::save) },
+                    onSelect = { select(Tab.entries[it]) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }

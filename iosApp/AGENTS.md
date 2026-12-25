@@ -1,7 +1,7 @@
 # iosApp
 
 The iPhone app: the counterpart of `:app`, over the modules shared with Android. So far with
-Shopping, Events, School and Family (T-158, T-161, T-163, T-166, [ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
+the Wall, Shopping, Events, School and Family (T-158, T-161, T-163, T-166, T-168, [ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
 
 One folder is two things: the Gradle module `:iosApp` (the Kotlin framework `PicfortKit`) and the Xcode
 project that builds, links and signs it.
@@ -11,15 +11,16 @@ project that builds, links and signs it.
 | File | Purpose |
 |---|---|
 | `Picfort/PicfortApp.swift` | All the Swift there is: shows `picfortViewController()` |
-| `src/iosMain/…/ios/PicfortApp.kt` | The connect form or the three tabs (`Session`: the objects of whoever is signed in); Family over them, from the gear, School's "+" or a birthday |
+| `src/iosMain/…/ios/PicfortApp.kt` | The connect form or the four tabs (`Session`: the objects of whoever is signed in); Family over them, from the gear, School's "+", a birthday or the Wall; an event opened on the Wall |
 | `…/ConnectScreen.kt`, `Connector.kt` | The pilot's plain form: signs in to Immich, then asks Picfort for `/school` with that login |
 | `…/Connection.kt`, `Keychain.kt` | Who is signed in: token and key in the Keychain, the rest in `NSUserDefaults` |
 | `…/IosFamily.kt`, `ImmichUsers.kt` | `FamilyMemberProvider`: `FamilyRepository` of `:shared:family` with the people from Immich |
 | `…/ImmichPeople.kt` | Faces for the family: the people in my Immich photos, one face as a square JPEG |
 | `…/SavedFamily.kt` | `FamilyOfflineCopy` and Immich's users on disk (`family.json`) for a start without a connection, for this server and user |
 | `…/MemberPhotos.kt` | Coil with the login, its own folder in Caches |
+| `…/GifDecoder.kt` | Moving GIFs for Coil, read by Skia's `Codec`; they move only while drawn and stand still with "Reduce Motion" |
 | `Config.xcconfig` | All build settings (iOS 18+, iPhone only). `project.pbxproj` only points to it |
-| `Picfort/Info.plist` | 120 Hz, the local network question, the camera (receipts), plain http |
+| `Picfort/Info.plist` | 120 Hz, the local network question, the camera (receipts, the Wall), plain http |
 
 ## Rules
 
@@ -29,7 +30,7 @@ project that builds, links and signs it.
   the token and the key.
 - Immich's people come from the sync stream, not `GET /api/users`: only the stream says that nobody picked a color, and
   then both phones must hand out the same one (`mergeFamilyUsers`).
-- Signing out deletes the saved family, the shopping lists on disk and the photos.
+- Signing out deletes the saved family, the shopping lists on disk, the photos and those chosen for a post.
 - **Plain http is allowed twice**: iOS reads `Info.plist`, our code asks `isLocalNetworkHost` (`:core:server`).
   Change both together. iOS can't write "172.16–31" or "any name without a dot" there; `NSAllowsLocalNetworking` covers them.
 - The Keychain outlives a deleted app: `Connection.load()` clears what an earlier install left.
@@ -60,7 +61,8 @@ Needs a Mac with Xcode. GitHub's `iphone.yml` runs the first two commands; Maest
 
 ```bash
 ./gradlew :iosApp:iosSimulatorArm64Test :core:server:iosSimulatorArm64Test :shared:school:iosSimulatorArm64Test \
-  :shared:events:iosSimulatorArm64Test :shared:family:iosSimulatorArm64Test :shared:shopping:iosSimulatorArm64Test :core:ui:iosSimulatorArm64Test
+  :shared:events:iosSimulatorArm64Test :shared:family:iosSimulatorArm64Test :shared:shopping:iosSimulatorArm64Test \
+  :shared:wall:iosSimulatorArm64Test :core:ui:iosSimulatorArm64Test
 xcodebuild -project iosApp/Picfort.xcodeproj -scheme Picfort -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath iosApp/build/xcode build
 xcrun simctl install booted iosApp/build/xcode/Build/Products/Debug-iphonesimulator/Picfort.app
@@ -68,6 +70,7 @@ DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school.yaml        
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/events.yaml
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/shopping.yaml
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/family.yaml
+DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/wall.yaml
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school-offline.yaml  # test server stopped, see the file
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/shopping-offline.yaml  # the same, after shopping.yaml
 ```

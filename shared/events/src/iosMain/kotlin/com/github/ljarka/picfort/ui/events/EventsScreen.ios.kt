@@ -7,6 +7,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.text.intl.Locale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.github.ljarka.picfort.core.model.FamilyEventsProvider
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.server.PicfortServer
 import com.github.ljarka.picfort.core.ui.page.SwipeBack
@@ -41,6 +42,12 @@ class EventsTab(server: PicfortServer, internal val family: FamilyMemberProvider
 
     /** The tab bar shows only over the list, as on Android. */
     val isAtList: Boolean get() = pages.isEmpty()
+
+    /** For the Wall's today panel. */
+    val upcoming: FamilyEventsProvider get() = repository
+
+    /** Opens an event tapped on the Wall. */
+    fun show(eventId: Long) = open(EventsPage.Detail(eventId))
 
     internal fun open(page: EventsPage) {
         pages += page
