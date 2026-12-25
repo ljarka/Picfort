@@ -12,7 +12,6 @@ School looks or behaves**. This module wires it with Hilt and keeps what only An
 | `ui/school/SchoolModule.kt` | Hilt: creates `SchoolRepository` and `SchoolApi`; `SchoolHiltViewModel` |
 | `ui/school/FileSchoolOfflineCopy.kt` | The offline copy: `school.json`, tied to server + user |
 | `ui/school/SavedSelectedChild.kt` | The chosen child: SharedPreferences `school`, key `selected_child` |
-| `ui/school/SchoolMembershipImpl.kt` | `SchoolMembership` for Family's "Goes to school" switch (T-068) |
 | `ui/school/SchoolAssistantImpl.kt` | `SchoolAssistantProvider` for Gemini AppFunctions (T-074) |
 
 ## Rules

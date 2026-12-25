@@ -334,6 +334,8 @@ yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What com
 | [T-162](tasks/T-162-shopping-shared-code.md) | Shopping moves to `:shared:shopping`; Android looks and works the same | `in-progress` |
 | [T-163](tasks/T-163-shopping-on-iphone.md) | Shopping on the iPhone: lists with the offline copy, receipts, spending | `in-progress` |
 | [T-164](tasks/T-164-gift-ideas-on-iphone.md) | Gift ideas on the iPhone, above the lists and in an event | `draft` |
+| [T-165](tasks/T-165-family-shared-code.md) | Family moves to `:shared:family`; Android looks and works the same | `in-progress` |
+| [T-166](tasks/T-166-family-on-iphone.md) | Family on the iPhone: members, their settings, children in School | `in-progress` |
 
 ---
 
