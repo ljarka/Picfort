@@ -53,7 +53,7 @@ and the frame stay on Android.
 | **Gift ideas on iPhone** ([T-164](../docs/tasks/T-164-gift-ideas-on-iphone.md), draft) | The wishlist above the lists and in an event. | A gift reserved on the iPhone shows as reserved on Android. |
 | **Family on iPhone** ([T-165](../docs/tasks/T-165-family-shared-code.md), [T-166](../docs/tasks/T-166-family-on-iphone.md)) | Members, their settings, children in School. | A child added on the iPhone shows in School on Android. |
 | **Wall on iPhone** ([T-167](../docs/tasks/T-167-wall-shared-code.md), [T-168](../docs/tasks/T-168-wall-on-iphone.md)) | Posts with photos and reactions; animated GIFs with a decoder of our own. | A post with a photo goes both ways. |
-| **Setup on iPhone** *(to write)* | The real setup page and the family's invite instead of the pilot's form. | Someone in the family signs in without help. |
+| **Setup on iPhone** ([T-169](../docs/tasks/T-169-setup-shared-code.md), [T-170](../docs/tasks/T-170-setup-on-iphone.md)) | The real setup page and the family's invite instead of the pilot's form. | Someone in the family signs in without help. |
 | **Installing and notifications** *(to write)* | One ADR each: how the app gets onto the family's iPhones, and how news reaches them. | The owner has decided both. |
 
 ## Later, not planned yet

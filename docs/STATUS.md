@@ -339,6 +339,7 @@ yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What com
 | [T-167](tasks/T-167-wall-shared-code.md) | The Family Wall moves to `:shared:wall`; Android looks and works the same | `in-progress` |
 | [T-168](tasks/T-168-wall-on-iphone.md) | The Wall on the iPhone: posts with photos, reactions, comments, moving GIFs | `in-progress` |
 | [T-169](tasks/T-169-setup-shared-code.md) | The setup page moves to `:shared:setup`; Android looks and works the same | `in-progress` |
+| [T-170](tasks/T-170-setup-on-iphone.md) | The setup page on the iPhone, joining with the family's QR code | `in-progress` |
 
 ---
 

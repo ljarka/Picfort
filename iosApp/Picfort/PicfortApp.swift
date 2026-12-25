@@ -6,7 +6,9 @@ import SwiftUI
 struct PicfortApp: App {
     var body: some Scene {
         WindowGroup {
-            ComposeView().ignoresSafeArea()
+            ComposeView()
+                .ignoresSafeArea()
+                .onOpenURL { PicfortAppKt.openLink(url: $0.absoluteString) }
         }
     }
 }

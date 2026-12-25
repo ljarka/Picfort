@@ -13,7 +13,7 @@ name: Wall on an iPhone (T-168)
     stopApp: true
 - runFlow:
     when:
-      visible: "Connect Picfort"
+      visible: "Welcome to Picfort"
     file: connect.yaml
 - extendedWaitUntil:
     visible: "Wall"

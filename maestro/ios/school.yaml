@@ -16,7 +16,7 @@ name: School on an iPhone (T-158)
     stopApp: true
 - runFlow:
     when:
-      visible: "Connect Picfort"
+      visible: "Welcome to Picfort"
     file: connect.yaml
 - extendedWaitUntil:
     visible: "School"

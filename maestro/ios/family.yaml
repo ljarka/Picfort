@@ -14,7 +14,7 @@ name: Family on an iPhone (T-166)
     stopApp: true
 - runFlow:
     when:
-      visible: "Connect Picfort"
+      visible: "Welcome to Picfort"
     file: connect.yaml
 - extendedWaitUntil:
     visible: "School"

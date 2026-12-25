@@ -1,7 +1,7 @@
 # iosApp
 
 The iPhone app: the counterpart of `:app`, over the modules shared with Android. So far with
-the Wall, Shopping, Events, School and Family (T-158, T-161, T-163, T-166, T-168, [ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
+setup, the Wall, Shopping, Events, School and Family (T-158, T-161, T-163, T-166, T-168, T-170, [ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
 
 One folder is two things: the Gradle module `:iosApp` (the Kotlin framework `PicfortKit`) and the Xcode
 project that builds, links and signs it.
@@ -10,9 +10,10 @@ project that builds, links and signs it.
 
 | File | Purpose |
 |---|---|
-| `Picfort/PicfortApp.swift` | All the Swift there is: shows `picfortViewController()` |
-| `src/iosMain/…/ios/PicfortApp.kt` | The connect form or the four tabs (`Session`: the objects of whoever is signed in); Family over them, from the gear, School's "+", a birthday or the Wall; an event opened on the Wall |
-| `…/ConnectScreen.kt`, `Connector.kt` | The pilot's plain form: signs in to Immich, then asks Picfort for `/school` with that login |
+| `Picfort/PicfortApp.swift` | All the Swift there is: shows `picfortViewController()`, passes a `picfort://` link to `openLink()` |
+| `src/iosMain/…/ios/PicfortApp.kt` | The setup page or the four tabs (`Session`: the objects of whoever is signed in); Family over them, from the gear, School's "+", a birthday or the Wall; an event opened on the Wall |
+| `…/SetupScreen.kt`, `IosSetup.kt` | The setup page of [`:shared:setup`](../shared/setup/AGENTS.md); signs in to Immich, checks Picfort with that login, redeems an invite |
+| `…/QrScanner.kt` | The family's QR code (ADR 0026): AVFoundation's camera over the page, portrait only |
 | `…/Connection.kt`, `Keychain.kt` | Who is signed in: token and key in the Keychain, the rest in `NSUserDefaults` |
 | `…/IosFamily.kt`, `ImmichUsers.kt` | `FamilyMemberProvider`: `FamilyRepository` of `:shared:family` with the people from Immich |
 | `…/ImmichPeople.kt` | Faces for the family: the people in my Immich photos, one face as a square JPEG |
@@ -20,7 +21,7 @@ project that builds, links and signs it.
 | `…/MemberPhotos.kt` | Coil with the login, its own folder in Caches |
 | `…/GifDecoder.kt` | Moving GIFs for Coil, read by Skia's `Codec`; they move only while drawn and stand still with "Reduce Motion" |
 | `Config.xcconfig` | All build settings (iOS 18+, iPhone only). `project.pbxproj` only points to it |
-| `Picfort/Info.plist` | 120 Hz, the local network question, the camera (receipts, the Wall), plain http |
+| `Picfort/Info.plist` | 120 Hz, the local network question, the camera (receipts, the Wall, the QR code), `picfort://` links, plain http |
 
 ## Rules
 
@@ -30,13 +31,13 @@ project that builds, links and signs it.
   the token and the key.
 - Immich's people come from the sync stream, not `GET /api/users`: only the stream says that nobody picked a color, and
   then both phones must hand out the same one (`mergeFamilyUsers`).
-- Signing out deletes the saved family, the shopping lists on disk, the photos and those chosen for a post.
+- After signing out only the two addresses stay, for the setup page. Signing out deletes the saved family, the shopping lists on disk, the photos and those chosen for a post.
 - **Plain http is allowed twice**: iOS reads `Info.plist`, our code asks `isLocalNetworkHost` (`:core:server`).
   Change both together. iOS can't write "172.16–31" or "any name without a dot" there; `NSAllowsLocalNetworking` covers them.
 - The Keychain outlives a deleted app: `Connection.load()` clears what an earlier install left.
 - `flingSheetsClosed()` works around a bug of Compose 1.13.0; delete it with 1.14.
 - iOS asks about the local network once, at the first request to a home server, and without a yes every request there
-  fails: the form says where the switch is in Settings. The simulator never asks.
+  fails: the page says where the switch is in Settings, and "Try again" is always there. The simulator never asks.
 
 ## On a real iPhone
 
@@ -45,7 +46,7 @@ in Xcode, choose the iPhone and run. With a free Apple ID the app stops opening 
 and a phone takes at most three such apps (the install fails with "maximum number of installed apps").
 Judge speed only on a Release build: Kotlin's Debug code is much slower.
 
-Nothing can type on a real iPhone from the Mac (Maestro drives only the simulator), so the form can come filled in.
+Nothing can type on a real iPhone from the Mac (Maestro drives only the simulator), so the setup page can come filled in.
 Test account only; then tap "Connect":
 
 ```bash
@@ -62,10 +63,11 @@ Needs a Mac with Xcode. GitHub's `iphone.yml` runs the first two commands; Maest
 ```bash
 ./gradlew :iosApp:iosSimulatorArm64Test :core:server:iosSimulatorArm64Test :shared:school:iosSimulatorArm64Test \
   :shared:events:iosSimulatorArm64Test :shared:family:iosSimulatorArm64Test :shared:shopping:iosSimulatorArm64Test \
-  :shared:wall:iosSimulatorArm64Test :core:ui:iosSimulatorArm64Test
+  :shared:wall:iosSimulatorArm64Test :shared:setup:iosSimulatorArm64Test :core:ui:iosSimulatorArm64Test
 xcodebuild -project iosApp/Picfort.xcodeproj -scheme Picfort -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath iosApp/build/xcode build
 xcrun simctl install booted iosApp/build/xcode/Build/Products/Debug-iphonesimulator/Picfort.app
+DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/setup.yaml           # signs out first
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school.yaml          # signs in when needed
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/events.yaml
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/shopping.yaml
