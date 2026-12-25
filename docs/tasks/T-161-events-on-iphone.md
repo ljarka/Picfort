@@ -1,6 +1,6 @@
 # T-161 — Events on an iPhone, with tabs and faces
 
-**Status:** ready
+**Status:** in-progress (the code is ready; left: the simulator flows, the emulator and the owner's steps)
 **Component:** iOS (`:iosApp`, `iosMain` in `:shared:events`), `:core:ui`
 **Depends on:** T-160
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md)
@@ -34,6 +34,15 @@ iPhone.
 
 **No offline copy of events:** Android has none either. Without a server the tab says so and offers to try again.
 
+## As built
+
+- **People come from Immich's sync stream** (`POST /api/sync/stream`, only `UsersV1`), not from `GET /api/users`. It is what
+  Android reads, and it leaves the color empty when nobody picked one. Nothing is acknowledged, so each call gets everyone.
+- `mergeFamilyUsers` is in `:core:ui`, next to the colors; `ImmichUser` and `FamilyProfile` are in `:core:model`.
+- The token and key rule for photos is `photosHttpClient` in `:core:server`: same scheme, host, port and path.
+- "Edit in Family settings" on a birthday says to do it on Android, like School's "+".
+- Written without a Mac: the iOS code compiles on Linux, its tests run only in `iphone.yml`.
+
 ## Owner steps
 
 About ten minutes on the iPhone, on the home network, with the test account. The Mac installs the app and fills in the form.
@@ -50,8 +59,8 @@ About ten minutes on the iPhone, on the home network, with the test account. The
 - [ ] An event goes both ways between the simulator and the Android emulator within a minute; an album linked on Android is
   still there after an edit on the iPhone.
 - [ ] Names, colors and hidden members are the same as on Android for the test family.
-- [ ] Token and key: tests for the hosts they go to; none in logs or in Coil's cache folder.
+- [x] Token and key: tests for the hosts they go to; none in logs or in Coil's cache folder.
 - [ ] Dark mode, `accessibility-large` text, Polish and American settings, 12-hour clock.
-- [ ] Android's tab bar looks the same: `:app`'s screenshots pass without re-recording.
+- [x] Android's tab bar looks the same: `:app`'s screenshots pass without re-recording.
 - [ ] The owner's steps on a real iPhone, with their answers written here; T-158's open points closed.
 - [ ] GitHub's `iphone.yml` green; `iosApp/AGENTS.md`, `STATUS.md` and the roadmap updated.
