@@ -71,11 +71,13 @@ class KtorPicfortServer(private val client: HttpClient, private val access: () -
 private fun PhotoForm.toKtor() = MultiPartFormDataContent(
     formData {
         fields.forEach { (name, value) -> append(name, value) }
-        val photo = headersOf(
-            HttpHeaders.ContentType to listOf(ContentType.Image.JPEG.toString()),
-            HttpHeaders.ContentDisposition to listOf("filename=\"$PHOTO_FILE_NAME\""),
-        )
-        append("photo", jpeg, photo)
+        photo?.let {
+            val headers = headersOf(
+                HttpHeaders.ContentType to listOf(it.contentType),
+                HttpHeaders.ContentDisposition to listOf("filename=\"${it.fileName}\""),
+            )
+            append("photo", it.bytes, headers)
+        }
     },
 )
 

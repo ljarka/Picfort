@@ -29,11 +29,21 @@ data class ServerRequest(
     val ifNoneMatch: String? = null,
 )
 
-/** A form with a photo: [fields], then the [jpeg] as "photo". */
-class PhotoForm(val fields: Map<String, String>, val jpeg: ByteArray)
+/** A form: [fields], then the [photo], if there is one, as "photo". */
+class PhotoForm(val fields: Map<String, String>, val photo: FormPhoto?) {
+    constructor(fields: Map<String, String>, jpeg: ByteArray) : this(fields, FormPhoto(jpeg))
 
-/** What the photo of a [PhotoForm] is called; the server makes up its own name. */
-const val PHOTO_FILE_NAME = "photo.jpg"
+    /** The bytes of a photo that is surely there. */
+    val jpeg: ByteArray get() = checkNotNull(photo) { "This form has no photo" }.bytes
+}
+
+/** A JPEG, or with [gif] a GIF, which the server keeps as it is so that it still moves. */
+class FormPhoto(val bytes: ByteArray, gif: Boolean = false) {
+    val contentType: String = if (gif) "image/gif" else "image/jpeg"
+
+    /** The server makes up its own name, but without one it wouldn't see a file. */
+    val fileName: String = if (gif) "photo.gif" else "photo.jpg"
+}
 
 enum class ServerMethod { GET, POST, PUT, PATCH, DELETE }
 

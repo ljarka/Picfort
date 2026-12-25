@@ -1,6 +1,7 @@
 package com.github.ljarka.picfort.core.network
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.github.ljarka.picfort.core.server.FormPhoto
 import com.github.ljarka.picfort.core.server.PhotoForm
 import com.github.ljarka.picfort.core.server.ServerMethod
 import com.github.ljarka.picfort.core.server.ServerReply
@@ -108,6 +109,20 @@ class PicfortServerClientTest {
         val parts =
             listOf("name=\"date\"", "2026-12-25", "name=\"list_id\"", "filename=\"photo.jpg\"", "image/jpeg", "JPEG")
         parts.forEach { assertTrue(it, it in text) }
+    }
+
+    @Test
+    fun `a GIF goes as it is, and a form can go without a photo`() = runTest {
+        val client = client("http://192.168.0.10:5050")
+        suspend fun sent(photo: FormPhoto?): String {
+            val form = PhotoForm(mapOf("text" to "Hahaha"), photo)
+            client.call(ServerRequest(ServerMethod.POST, listOf("wall"), form = form), ::gone)
+            return Buffer().also { sent.last().body?.writeTo(it) }.readUtf8()
+        }
+        val gif = sent(FormPhoto("GIF89a".encodeToByteArray(), gif = true))
+        listOf("filename=\"photo.gif\"", "image/gif", "GIF89a", "Hahaha").forEach { assertTrue(it, it in gif) }
+        val text = sent(photo = null)
+        assertTrue(text, "Hahaha" in text && "filename" !in text)
     }
 
     @Test
