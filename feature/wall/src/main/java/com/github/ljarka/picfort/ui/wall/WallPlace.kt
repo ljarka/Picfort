@@ -4,7 +4,6 @@ import com.github.ljarka.picfort.core.model.CurrentLocation
 import com.github.ljarka.picfort.core.network.PicfortHttpClient
 import com.github.ljarka.picfort.core.network.ServerUrlStore
 import javax.inject.Inject
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,25 +20,6 @@ private const val NAME_TIMEOUT_MS = 6_000L
 
 /** A position less accurate than this is worth mentioning before posting an exact place. */
 private const val ROUGH_FROM_M = 200.0
-
-/** Where a post was written (T-154); [name] is null when Immich doesn't know the place. Never log it (ADR 0027). */
-data class PostPlace(val lat: Double, val lon: Double, val name: String?) {
-    /** On the post's card. */
-    val label: String get() = name ?: "On the map"
-}
-
-/** The place in the compose sheet. */
-sealed interface PlaceState {
-    data object None : PlaceState
-
-    data object Finding : PlaceState
-
-    /** [accuracyM] only when the position is too rough to say nothing about it. */
-    data class Found(val place: PostPlace, val accuracyM: Double? = null) : PlaceState
-
-    /** [denied]: Android doesn't let Picfort use the position. */
-    data class Failed(val denied: Boolean) : PlaceState
-}
 
 /** Names of places from the person's own Immich server, so no outside service sees them. */
 fun interface PlaceNames {
@@ -94,12 +74,3 @@ class PlaceFinder @Inject constructor(private val location: CurrentLocation, pri
 
 /** To 3 decimals: about 100 m. */
 internal fun roundPlace(degrees: Double): Double = Math.round(degrees * 1000) / 1000.0
-
-/** What the chip in the compose sheet says. */
-internal fun PlaceState.Found.chipText(): String {
-    val name = place.name ?: "Location added"
-    val rough = accuracyM ?: return name
-    val meters = rough.roundToInt()
-    val distance = if (meters < 1000) "$meters m" else "${(rough / 1000).roundToInt()} km"
-    return "$name, within about $distance"
-}

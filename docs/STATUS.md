@@ -336,6 +336,7 @@ yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What com
 | [T-164](tasks/T-164-gift-ideas-on-iphone.md) | Gift ideas on the iPhone, above the lists and in an event | `draft` |
 | [T-165](tasks/T-165-family-shared-code.md) | Family moves to `:shared:family`; Android looks and works the same | `in-progress` |
 | [T-166](tasks/T-166-family-on-iphone.md) | Family on the iPhone: members, their settings, children in School | `in-progress` |
+| [T-167](tasks/T-167-wall-shared-code.md) | The Family Wall moves to `:shared:wall`; Android looks and works the same | `in-progress` |
 
 ---
 

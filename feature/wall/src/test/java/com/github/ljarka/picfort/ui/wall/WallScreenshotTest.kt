@@ -18,11 +18,12 @@ import com.github.ljarka.picfort.core.model.FamilyEvent
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import kotlinx.datetime.toKotlinLocalDate
-import kotlinx.datetime.toKotlinLocalTime
+import kotlin.time.Instant
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import org.junit.Rule
 import org.junit.Test
 
@@ -67,7 +68,7 @@ class WallScreenshotTest {
         photoWidth = photo?.first,
         photoHeight = photo?.second,
         pinned = pinned,
-        created = Instant.ofEpochMilli(NOW - minutesAgo * 60_000),
+        created = Instant.fromEpochMilliseconds(NOW - minutesAgo * 60_000),
         reactions = reactions,
         commentCount = commentCount,
         latestComments = comments,
@@ -80,7 +81,7 @@ class WallScreenshotTest {
         authorId = author,
         authorName = members.first { it.id == author }.name,
         text = text,
-        created = Instant.ofEpochMilli(NOW - minutesAgo * 60_000),
+        created = Instant.fromEpochMilliseconds(NOW - minutesAgo * 60_000),
     )
 
     private val tomatoComments = listOf(
@@ -122,8 +123,8 @@ class WallScreenshotTest {
         wallPost(9, "mama", 900, null, photo = 1080 to 1620),
     )
 
-    private val panelDay = LocalDate.of(2026, 11, 11)
-    private val panelNow = LocalTime.of(12, 0)
+    private val panelDay = LocalDate(2026, 11, 11)
+    private val panelNow = LocalTime(12, 0)
 
     private fun panelEvent(
         id: Long,
@@ -135,9 +136,9 @@ class WallScreenshotTest {
     ) = FamilyEvent(
         id = id,
         title = title,
-        startDate = start.toKotlinLocalDate(),
-        endDate = end?.toKotlinLocalDate(),
-        startTime = time?.toKotlinLocalTime(),
+        startDate = start,
+        endDate = end,
+        startTime = time,
         location = location,
         created = "2026-11-0${id}T10:00:00Z",
     )
@@ -320,7 +321,7 @@ class WallScreenshotTest {
     @Test
     fun wall_panel_event_today() = snap {
         FamilyWallContent(
-            wallWithPanel(panelEvent(1, "Dentist", time = LocalTime.of(18, 0), location = "Przychodnia Zdrowie")),
+            wallWithPanel(panelEvent(1, "Dentist", time = LocalTime(18, 0), location = "Przychodnia Zdrowie")),
             now = NOW,
         )
     }
@@ -332,8 +333,8 @@ class WallScreenshotTest {
                 panelEvent(
                     1,
                     "Mazury trip",
-                    start = panelDay.minusDays(1),
-                    end = panelDay.plusDays(3),
+                    start = panelDay.minus(1, DateTimeUnit.DAY),
+                    end = panelDay.plus(3, DateTimeUnit.DAY),
                     location = "Giżycko",
                 ),
             ),
@@ -348,11 +349,11 @@ class WallScreenshotTest {
                 panelEvent(
                     1,
                     "Mazury trip",
-                    start = panelDay.minusDays(1),
-                    end = panelDay.plusDays(3),
+                    start = panelDay.minus(1, DateTimeUnit.DAY),
+                    end = panelDay.plus(3, DateTimeUnit.DAY),
                     location = "Giżycko",
                 ),
-                panelEvent(2, "Ola's football match", time = LocalTime.of(17, 30), location = "Orlik"),
+                panelEvent(2, "Ola's football match", time = LocalTime(17, 30), location = "Orlik"),
                 panelEvent(3, "Grandma's birthday"),
             ),
             now = NOW,
@@ -362,7 +363,7 @@ class WallScreenshotTest {
     @Test
     fun wall_panel_next_event() = snap {
         FamilyWallContent(
-            wallWithPanel(panelEvent(1, "Grandpa's 80th birthday", start = panelDay.plusDays(12))),
+            wallWithPanel(panelEvent(1, "Grandpa's 80th birthday", start = panelDay.plus(12, DateTimeUnit.DAY))),
             now = NOW,
         )
     }
@@ -379,7 +380,7 @@ class WallScreenshotTest {
                 members = members,
                 myId = "mama",
                 isLoading = false,
-                panel = todayPanel(listOf(panelEvent(1, "Dentist", time = LocalTime.of(18, 0))), panelDay, panelNow),
+                panel = todayPanel(listOf(panelEvent(1, "Dentist", time = LocalTime(18, 0))), panelDay, panelNow),
             ),
             now = NOW,
         )
@@ -392,11 +393,11 @@ class WallScreenshotTest {
                 panelEvent(
                     1,
                     "Mazury trip",
-                    start = panelDay.minusDays(1),
-                    end = panelDay.plusDays(3),
+                    start = panelDay.minus(1, DateTimeUnit.DAY),
+                    end = panelDay.plus(3, DateTimeUnit.DAY),
                     location = "Giżycko",
                 ),
-                panelEvent(2, "Ola's football match", time = LocalTime.of(17, 30)),
+                panelEvent(2, "Ola's football match", time = LocalTime(17, 30)),
             ),
             now = NOW,
         )

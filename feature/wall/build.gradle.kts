@@ -16,6 +16,7 @@ android {
 }
 
 dependencies {
+    api(project(":shared:wall"))
     implementation(project(":core:model"))
     implementation(project(":core:ui"))
     implementation(project(":core:network"))
@@ -39,8 +40,6 @@ dependencies {
     implementation(libs.kotlin.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.coil)
-    implementation(libs.coil.network.okhttp)
-    implementation(libs.coil.gif)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
