@@ -13,9 +13,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable
-data class InviteServerDto(val url: String, val key: String = "")
-
-@Serializable
 private data class CreateInviteBody(
     @SerialName("immich_url") val immichUrl: String,
     @SerialName("immich_home_url") val immichHomeUrl: String = "",
@@ -24,18 +21,6 @@ private data class CreateInviteBody(
 
 @Serializable
 data class CreatedInvite(val code: String, @SerialName("ttl_seconds") val ttlSeconds: Int = 15 * 60)
-
-@Serializable
-private data class JoinBody(val code: String)
-
-/** What a redeemed invite gives the new phone (`POST /join`). */
-@Serializable
-data class JoinedFamily(
-    @SerialName("immich_url") val immichUrl: String,
-    @SerialName("immich_home_url") val immichHomeUrl: String = "",
-    @SerialName("api_key") val apiKey: String = "",
-    val servers: Map<String, InviteServerDto> = emptyMap(),
-)
 
 /** `/invites` and `/join` on the Picfort server (T-148, ADR 0026). */
 class JoinClient @Inject constructor(private val server: PicfortServerClient, private val json: Json) {
@@ -73,12 +58,9 @@ class JoinClient @Inject constructor(private val server: PicfortServerClient, pr
     suspend fun join(link: JoinLink): JoinedFamily {
         val request = Request.Builder()
             .url(server.base(link.server).newBuilder().addPathSegment("join").build())
-            .post(json.encodeToString(JoinBody.serializer(), JoinBody(link.code)).toRequestBody(jsonType))
+            .post(joinBody(link).toRequestBody(jsonType))
             .picfortKey("")
             .build()
-        val reply = server.execute(request) {
-            PicfortServerException.Other("This QR code was already used or has expired. Ask for a new one.")
-        }
-        return json.decodeFromString(JoinedFamily.serializer(), reply.body)
+        return joinedFamily(server.execute(request, ::usedInvite).body)
     }
 }

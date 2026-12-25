@@ -23,6 +23,7 @@ object PicfortIcons {
     val PhotoFrame: ImageVector by lazy { icon("PhotoFrame", PHOTO_FRAME, fillType = PathFillType.EvenOdd) }
     val Favorite: ImageVector by lazy { icon("Favorite", FAVORITE) }
     val ChatBubble: ImageVector by lazy { icon("ChatBubble", CHAT_BUBBLE) }
+    val QrCodeScanner: ImageVector by lazy { icon("QrCodeScanner", QR_CODE_SCANNER) }
 
     private fun icon(name: String, vararg paths: String, fillType: PathFillType = PathFillType.NonZero) =
         ImageVector.Builder(
@@ -96,3 +97,10 @@ private const val CHAT_BUBBLE =
 private const val FORUM =
     "M21,6h-2v9H6v2c0,0.55 0.45,1 1,1h11l4,4V7c0,-0.55 -0.45,-1 -1,-1zM17,12V3c0,-0.55 -0.45,-1 -1,-1" +
         "H3c-0.55,0 -1,0.45 -1,1v14l4,-4h10c0.55,0 1,-0.45 1,-1z"
+
+private const val QR_CODE_SCANNER =
+    "M9.5,6.5v3h-3v-3H9.5M11,5H5v6h6V5L11,5zM9.5,14.5v3h-3v-3H9.5M11,13H5v6h6V13L11,13zM17.5,6.5v3h-" +
+        "3v-3H17.5M19,5h-6v6h6V5L19,5zM13,13h1.5v1.5H13V13zM14.5,14.5H16V16h-1.5V14.5zM16,13h1.5v1.5H16V" +
+        "13zM13,16h1.5v1.5H13V16zM14.5,17.5H16V19h-1.5V17.5zM16,16h1.5v1.5H16V16zM17.5,14.5H19V16h-1.5V1" +
+        "4.5zM17.5,17.5H19V19h-1.5V17.5zM22,7h-2V4h-3V2h5V7zM22,22v-5h-2v3h-3v2H22zM2,22h5v-2H4v-3H2V22z" +
+        "M2,2v5h2V4h3V2H2z"

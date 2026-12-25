@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
@@ -24,6 +25,7 @@ import com.github.ljarka.picfort.core.model.ShoppingItem
 import com.github.ljarka.picfort.core.model.ShoppingList
 import com.github.ljarka.picfort.core.network.picfortImmichProblem
 import com.github.ljarka.picfort.core.network.picfortUnreachableMessage
+import com.github.ljarka.picfort.core.ui.R as CoreUiR
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.AccentTheme
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
@@ -34,6 +36,7 @@ import com.github.ljarka.picfort.ui.init.JoinServerChoice
 import com.github.ljarka.picfort.ui.init.SetupContent
 import com.github.ljarka.picfort.ui.init.SetupStep
 import com.github.ljarka.picfort.ui.init.SetupUi
+import com.github.ljarka.picfort.ui.init.TypedAddresses
 import com.github.ljarka.picfort.ui.school.SchoolContent
 import com.github.ljarka.picfort.ui.school.SchoolUi
 import com.github.ljarka.picfort.ui.settings.BackupSettingsUi
@@ -250,26 +253,29 @@ class ScreenshotTest {
         password = "secret",
     )
 
-    @Test
-    fun setup() = snap { SetupContent(SetupUi()) }
+    @Composable
+    private fun Setup(state: SetupUi) = SetupContent(state, painterResource(CoreUiR.drawable.icon), TypedAddresses)
 
     @Test
-    fun setup_filled() = snap { SetupContent(setupFilled) }
+    fun setup() = snap { Setup(SetupUi()) }
+
+    @Test
+    fun setup_filled() = snap { Setup(setupFilled) }
 
     @Test
     fun setup_filled_dark() = snap(dark = true) {
-        SetupContent(setupFilled.copy(picfortAddress = "picfort.example.com", showApiKey = true))
+        Setup(setupFilled.copy(picfortAddress = "picfort.example.com", showApiKey = true))
     }
 
     /** T-148: joined with the family QR code; only email and password left, school can be unticked. */
     @Test
     fun setup_joining() = snap {
-        SetupContent(setupJoining)
+        Setup(setupJoining)
     }
 
     @Test
     fun setup_joining_dark() = snap(dark = true) {
-        SetupContent(
+        Setup(
             setupJoining.copy(
                 invite = setupJoining.invite?.copy(servers = listOf(schoolChoice.copy(selected = false))),
             ),
@@ -278,17 +284,17 @@ class ScreenshotTest {
 
     @Test
     fun setup_join_failed() = snap {
-        SetupContent(SetupUi(joinError = "This QR code was already used or has expired. Ask for a new one."))
+        Setup(SetupUi(joinError = "This QR code was already used or has expired. Ask for a new one."))
     }
 
     @Test
     fun setup_connecting() = snap {
-        SetupContent(setupFilled.copy(picfortAddress = "192.168.0.10:5000", step = SetupStep.SigningIn))
+        Setup(setupFilled.copy(picfortAddress = "192.168.0.10:5000", step = SetupStep.SigningIn))
     }
 
     @Test
     fun setup_picfort_failed() = snap {
-        SetupContent(
+        Setup(
             setupFilled.copy(
                 immichAddress = "photos.example.com",
                 password = "",
@@ -302,7 +308,7 @@ class ScreenshotTest {
     /** T-086: the server answers but can't reach Immich; saved, with the fix and "Continue anyway". */
     @Test
     fun setup_picfort_immich_problem() = snap {
-        SetupContent(
+        Setup(
             setupFilled.copy(
                 password = "",
                 signedIn = true,

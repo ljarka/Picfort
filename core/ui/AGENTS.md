@@ -24,7 +24,7 @@ Design tokens, Theme, MemberAvatar, and reusable Compose components. Compiles fo
 - `is24HourClock()` (iOS only): the iPhone's 12/24-hour setting.
 - `pageViewModel`, `WhileVisible`, `SwipeBack` (iOS only, `core.ui.page`): what Android's navigation does for one open page.
 - `rememberPhotoPicker` (iOS only, `core.ui.photo`): iOS's camera and photo picker; a photo as an upright JPEG, or a GIF as it is. Used for receipts and the Wall.
-- `PicfortIcons` (`Cake`, `Repeat`, `Event`, `School`, `PhotoCamera`, `BarChart`, `ShoppingCart`, `Image`, `Location`, `PushPin`, `PhotoFrame`, `Favorite`, `ChatBubble`, `Forum`): `ImageVector`s for shared code, which can't read Android's drawables (T-160).
+- `PicfortIcons` (`Cake`, `Repeat`, `Event`, `School`, `PhotoCamera`, `BarChart`, `ShoppingCart`, `Image`, `Location`, `PushPin`, `PhotoFrame`, `Favorite`, `ChatBubble`, `Forum`, `QrCodeScanner`): `ImageVector`s for shared code, which can't read Android's drawables (T-160).
 - UI guidelines: Never hardcode hex color literals in feature screens; consume from `MaterialTheme.colorScheme`.
 
 ## Verification

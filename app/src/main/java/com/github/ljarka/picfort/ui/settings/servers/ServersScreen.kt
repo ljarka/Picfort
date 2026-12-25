@@ -54,7 +54,6 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,8 +61,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.github.ljarka.picfort.R
 import com.github.ljarka.picfort.core.network.normalizeFrameUrl
+import com.github.ljarka.picfort.core.ui.component.PicfortIcons
 import com.github.ljarka.picfort.ui.frame.ConnectionTest
 import com.github.ljarka.picfort.ui.frame.PicfortServerForm
 import com.github.ljarka.picfort.ui.join.scanJoinQr
@@ -237,7 +236,7 @@ private fun InviteSection(
                 if (state.inviteBusy) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(painterResource(R.drawable.ic_qr_code_scanner), contentDescription = null)
+                    Icon(PicfortIcons.QrCodeScanner, contentDescription = null)
                 }
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                 Text("Show QR code")
@@ -246,7 +245,7 @@ private fun InviteSection(
                 if (state.scanBusy) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(painterResource(R.drawable.ic_qr_code_scanner), contentDescription = null)
+                    Icon(PicfortIcons.QrCodeScanner, contentDescription = null)
                 }
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                 Text("Scan QR code")
