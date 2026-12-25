@@ -59,6 +59,7 @@ class IosFamilyTest {
     private fun family(user: String = "me") = IosFamily(
         server = KtorPicfortServer(http) { connection.access() },
         immichUsers = ImmichUsers(http) { connection.immichAccess() }::all,
+        people = ImmichPeople(http) { connection.immichAccess() },
         saved = SavedFamily("nas", user, file),
         immich = connection.immich,
         myId = user,
@@ -104,7 +105,9 @@ class IosFamilyTest {
         online = false
         val later = family()
         assertIs<PicfortServerException.Unreachable>(later.refresh())
-        assertEquals(listOf("me", "dad", "ola"), later.allMembers.first().map { it.id })
+        val last = later.allMembers.first()
+        assertEquals(listOf("me", "dad", "ola"), last.map { it.id })
+        assertEquals("http://nas:2283/api/people/p1/thumbnail", last[2].avatarUrl)
 
         assertTrue(family(user = "other").allMembers.first().isEmpty())
         assertTrue(family().allMembers.first().isEmpty(), "and the file is gone")
@@ -118,6 +121,27 @@ class IosFamilyTest {
         answers["/family"] = """{"profiles":[{"user_id":"dad","display_name":"Tata"}]}"""
         assertNull(family.refresh())
         assertEquals(listOf("Anna Nowak", "Tata"), family.allMembers.first().map { it.name })
+    }
+
+    @Test
+    fun `nobody shows before Immich has answered once`() = runTest {
+        answers -= SYNC
+        val family = family()
+        assertNull(family.refresh())
+        assertTrue(family.allMembers.first().isEmpty())
+    }
+
+    @Test
+    fun `a new member shows everywhere and is there after a restart`() = runTest {
+        val family = family()
+        family.refresh()
+        answers["/family/members"] = """{"user_id":"kuba","display_name":"Kuba","manual":true}"""
+        answers["/family"] = """{"profiles":[{"user_id":"kuba","display_name":"Kuba","manual":true}]}"""
+        family.repository.addMember("Kuba")
+        assertEquals(listOf("Anna Nowak", "Kuba", "Piotr"), family.allMembers.first().map { it.name })
+
+        online = false
+        assertEquals(listOf("Anna Nowak", "Kuba", "Piotr"), family().allMembers.first().map { it.name })
     }
 
     @Test

@@ -12,6 +12,7 @@ kotlin {
             implementation(project(":core:server"))
             implementation(project(":core:ui"))
             implementation(project(":shared:events"))
+            implementation(project(":shared:family"))
             implementation(project(":shared:school"))
             implementation(project(":shared:shopping"))
             implementation(libs.compose.mp.runtime)

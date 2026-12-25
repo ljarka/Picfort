@@ -18,7 +18,7 @@ Server API: T-028 (`picfort-server/school.py`, `/school`, `school.db`).
 | `SchoolContent.kt` | The screen without its wiring: child chips, summary card, day chips + `HorizontalPager`, rows, sheets |
 | `SchoolForms.kt` | `ChildForm` (bells, remove), `EntryForm` ("Save and add next"), `BellsForm` (Fill in, Copy from), `CopyDayDialog`, `TimeField` |
 | `SchoolTime.kt` | Day names, times, "saved at": `java.time` on Android, `NSDateFormatter` on iOS |
-| `SchoolScreen.ios.kt` | iOS: `schoolViewModel(…)` by hand, `SchoolScreen` with its wiring (Android's is in `:feature:school`) |
+| `SchoolScreen.ios.kt` | iOS: `SchoolTab` (made by hand, with `SchoolMembership` for Family), `SchoolScreen` with its wiring (Android's is in `:feature:school`) |
 | `SchoolStorage.ios.kt` | iOS: the offline copy (`school.json`, not in backups) and the chosen child (`NSUserDefaults`) |
 
 ## How School behaves

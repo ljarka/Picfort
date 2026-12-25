@@ -53,9 +53,12 @@ class EventsTab(server: PicfortServer, internal val family: FamilyMemberProvider
     fun close() = list.viewModelScope.cancel()
 }
 
-/** What `EventsListScreen`, `EventDetailScreen`, `EventFormScreen` and the navigation do on Android. */
+/**
+ * What `EventsListScreen`, `EventDetailScreen`, `EventFormScreen` and the navigation do on Android.
+ * [onEditBirthday] gets the member whose birthday it is.
+ */
 @Composable
-fun EventsScreen(tab: EventsTab, onSettingsClick: () -> Unit, onEditBirthday: () -> Unit) {
+fun EventsScreen(tab: EventsTab, onSettingsClick: () -> Unit, onEditBirthday: (String) -> Unit) {
     val lists = rememberSaveableStateHolder()
     when (val page = tab.pages.lastOrNull()) {
         // The holder keeps how far the list was scrolled.
@@ -88,7 +91,7 @@ private fun ListPage(tab: EventsTab, onSettingsClick: () -> Unit) {
 }
 
 @Composable
-private fun DetailPage(tab: EventsTab, eventId: Long, onEditBirthday: () -> Unit) {
+private fun DetailPage(tab: EventsTab, eventId: Long, onEditBirthday: (String) -> Unit) {
     val viewModel = pageViewModel(eventId) {
         EventDetailViewModel(tab.repository, tab.family, eventAlbums = null, eventId).apply { onGone = tab::back }
     }
@@ -104,7 +107,7 @@ private fun DetailPage(tab: EventsTab, eventId: Long, onEditBirthday: () -> Unit
         onLocationClick = ::openInMaps,
         onRetry = viewModel::load,
         onMessageShown = viewModel::messageShown,
-        onEditBirthday = onEditBirthday,
+        onEditBirthday = { state.event?.birthdayOf?.let(onEditBirthday) },
     )
 }
 
