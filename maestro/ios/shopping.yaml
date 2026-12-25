@@ -1,0 +1,119 @@
+# T-163, Shopping on an iPhone: a list from another phone, a new one, add, check, delete with Undo, a receipt from
+# the photo library, spending, archive, a restart. Test server only.
+#   DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/shopping.yaml
+# The simulator's own sample photos stand in for a receipt; it has no camera.
+appId: com.github.ljarka.picfort
+name: Shopping on an iPhone (T-163)
+---
+- runScript:
+    file: ../scripts/test-data.js
+    env:
+      SHOPPING: "Zakupy T163"
+      SHOPPING_CLEAN: "Nowa T163"
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible: "Connect Picfort"
+    file: connect.yaml
+- extendedWaitUntil:
+    visible: "Shopping"
+    timeout: 15000
+- tapOn: "Shopping"
+- extendedWaitUntil:
+    visible: "Zakupy T163"
+    timeout: 15000
+
+# A new list opens ready for typing
+- tapOn: "^List$"
+- tapOn: "Title.*"
+- inputText: "Nowa T163"
+- tapOn: "Create"
+- extendedWaitUntil:
+    visible: "Add item"
+    timeout: 10000
+- assertNotVisible: "School"
+- inputText: "Ser"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Delete Ser"
+    timeout: 5000
+- tapOn: "Back"
+
+# Check, delete, Undo
+- tapOn: "Zakupy T163"
+- extendedWaitUntil:
+    visible: "Delete Mleko"
+    timeout: 10000
+- tapOn:
+    text: "Mleko"
+    index: 0
+- extendedWaitUntil:
+    visible: "1 checked item"
+    timeout: 5000
+- tapOn: "Delete Chleb"
+- assertNotVisible: "Delete Chleb"
+- tapOn: "Undo"
+- extendedWaitUntil:
+    visible: "Delete Chleb"
+    timeout: 5000
+
+# A receipt, typed by hand
+- tapOn: "Add receipt"
+- tapOn: "Choose photo"
+- extendedWaitUntil:
+    visible: "Photo, .*"
+    timeout: 15000
+- tapOn:
+    text: "Photo, .*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Type the total and save to confirm."
+    timeout: 20000
+- assertNotVisible: "Read again"
+- tapOn: "Shop"
+- inputText: "Sklep T163"
+- tapOn: "Total.*"
+- inputText: "12.50"
+- scrollUntilVisible:
+    element: "^Save$"
+- tapOn: "^Save$"
+- extendedWaitUntil:
+    visible: "Sklep T163"
+    timeout: 10000
+
+# Back with a swipe, then spending
+- swipe:
+    start: 0%, 50%
+    end: 80%, 50%
+- extendedWaitUntil:
+    visible: "School"
+    timeout: 5000
+- tapOn: "Spending"
+- extendedWaitUntil:
+    visible: "By shop"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Sklep T163"
+- tapOn: "Back"
+
+# Archive the new list
+- tapOn: "Nowa T163"
+- tapOn: "More"
+- tapOn: "Archive"
+- tapOn: "Back"
+- extendedWaitUntil:
+    notVisible: "Nowa T163"
+    timeout: 5000
+- tapOn: "More"
+- tapOn: "Archived lists"
+- extendedWaitUntil:
+    visible: "Nowa T163"
+    timeout: 10000
+
+# The app opens on the last tab
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Zakupy T163"
+    timeout: 15000

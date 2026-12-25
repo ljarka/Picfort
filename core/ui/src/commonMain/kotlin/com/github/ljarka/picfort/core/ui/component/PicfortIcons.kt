@@ -12,6 +12,7 @@ object PicfortIcons {
     val Repeat: ImageVector by lazy { icon("Repeat", REPEAT) }
     val Event: ImageVector by lazy { icon("Event", EVENT) }
     val School: ImageVector by lazy { icon("School", SCHOOL) }
+    val ShoppingCart: ImageVector by lazy { icon("ShoppingCart", CART) }
     val PhotoCamera: ImageVector by lazy { icon("PhotoCamera", LENS, CAMERA) }
     val BarChart: ImageVector by lazy { icon("BarChart", BARS) }
 
@@ -50,3 +51,10 @@ private const val CAMERA =
         "-3.17L15,2H9zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5z"
 
 private const val BARS = "M4,19h4V9H4V19zM10,19h4V4h-4V19zM16,19h4v-7h-4V19z"
+
+private const val CART =
+    "M7,18c-1.1,0 -1.99,0.9 -1.99,2S5.9,22 7,22s2,-0.9 2,-2 -0.9,-2 -2,-2zM1,2v2h2l3.6,7.59 -" +
+        "1.35,2.45c-0.16,0.28 -0.25,0.61 -0.25,0.96 0,1.1 0.9,2 2,2h12v-2H7.42c-0.14,0 -0.25,-0.1" +
+        "1 -0.25,-0.25l0.03,-0.12 0.9,-1.63h7.45c0.75,0 1.41,-0.41 1.75,-1.03l3.58,-6.49c0.08,-0." +
+        "14 0.12,-0.31 0.12,-0.48 0,-0.55 -0.45,-1 -1,-1H5.21l-0.94,-2H1zM17,18c-1.1,0 -1.99,0.9 " +
+        "-1.99,2s0.89,2 1.99,2 2,-0.9 2,-2 -0.9,-2 -2,-2z"
