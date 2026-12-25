@@ -49,8 +49,8 @@ import com.github.ljarka.picfort.ui.settings.servers.ServersUi
 import com.github.ljarka.picfort.ui.shell.Tab
 import com.github.ljarka.picfort.ui.shell.TabBar
 import com.github.ljarka.picfort.ui.shell.TabRoot
-import com.github.ljarka.picfort.ui.shopping.ShoppingListsContent
 import com.github.ljarka.picfort.ui.shopping.ShoppingListsUi
+import com.github.ljarka.picfort.ui.shopping.ShoppingTabContent
 import com.github.ljarka.picfort.ui.wall.FamilyWallContent
 import com.github.ljarka.picfort.ui.wall.FamilyWallUiState
 import com.github.ljarka.picfort.ui.wall.WallPost
@@ -336,7 +336,7 @@ class ScreenshotTest {
     @Test
     fun shopping_lists() = snap {
         WithTabBar(Tab.SHOPPING) {
-            ShoppingListsContent(ShoppingListsUi(lists = shoppingLists))
+            ShoppingTabContent(ShoppingListsUi(lists = shoppingLists))
         }
     }
 

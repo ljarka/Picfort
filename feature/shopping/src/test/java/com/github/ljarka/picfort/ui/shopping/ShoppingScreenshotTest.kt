@@ -14,6 +14,7 @@ import com.github.ljarka.picfort.core.model.WishlistItem
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.ui.shopping.reminders.ReminderSheetContent
+import com.github.ljarka.picfort.ui.shopping.reminders.ReminderSlots
 import java.time.LocalDateTime
 import kotlinx.datetime.LocalDate
 import org.junit.Rule
@@ -31,6 +32,19 @@ class ShoppingScreenshotTest {
                 content()
             }
         }
+    }
+
+    /** Thursday 26 Nov 2026, 14:00: every preset is still ahead. */
+    private val reminderNow = LocalDateTime.of(2026, 11, 26, 14, 0)
+
+    /** One list as `ShoppingListScreen` shows it. */
+    @Composable
+    private fun ListWithReminder(
+        state: ShoppingListUi,
+        reminderAt: LocalDateTime? = null,
+        checkedOpen: Boolean = false,
+    ) = ReminderSlots(state.list, reminderAt, now = { reminderNow }) { bell, row ->
+        ShoppingListContent(state, checkedOpen = checkedOpen, reminderBell = bell, reminderRow = row)
     }
 
     private val members = listOf(
@@ -98,17 +112,17 @@ class ShoppingScreenshotTest {
 
     @Test
     fun shopping_lists() = snap {
-        ShoppingListsContent(ShoppingListsUi(lists = shoppingLists))
+        ShoppingTabContent(ShoppingListsUi(lists = shoppingLists))
     }
 
     @Test
     fun shopping_lists_empty() = snap {
-        ShoppingListsContent(ShoppingListsUi())
+        ShoppingTabContent(ShoppingListsUi())
     }
 
     @Test
     fun shopping_lists_archived() = snap {
-        ShoppingListsContent(
+        ShoppingTabContent(
             ShoppingListsUi(lists = shoppingLists.take(2).map { it.copy(archived = true) }),
             archived = true,
         )
@@ -116,29 +130,25 @@ class ShoppingScreenshotTest {
 
     @Test
     fun shopping_lists_offline_dark() = snap(dark = true) {
-        ShoppingListsContent(
+        ShoppingTabContent(
             ShoppingListsUi(lists = shoppingLists, offlineSince = "14:32"),
         )
     }
 
     @Test
     fun shopping_list() = snap {
-        ShoppingListContent(ShoppingListUi(list = groceries, members = members, myId = "mama"))
+        ListWithReminder(ShoppingListUi(list = groceries, members = members, myId = "mama"))
     }
-
-    /** Thursday 26 Nov 2026, 14:00: every preset is still ahead. */
-    private val reminderNow = LocalDateTime.of(2026, 11, 26, 14, 0)
 
     @Test
     fun shopping_list_reminder() = snap {
-        ShoppingListContent(
+        ListWithReminder(
             ShoppingListUi(
                 list = groceries,
                 members = members,
                 myId = "mama",
-                reminderAt = LocalDateTime.of(2026, 11, 27, 17, 0),
             ),
-            now = { reminderNow },
+            reminderAt = LocalDateTime.of(2026, 11, 27, 17, 0),
         )
     }
 
@@ -154,7 +164,7 @@ class ShoppingScreenshotTest {
 
     @Test
     fun shopping_list_checked_open() = snap {
-        ShoppingListContent(
+        ListWithReminder(
             ShoppingListUi(list = groceries, members = members, myId = "mama"),
             checkedOpen = true,
         )
@@ -162,7 +172,7 @@ class ShoppingScreenshotTest {
 
     @Test
     fun shopping_list_offline() = snap {
-        ShoppingListContent(
+        ListWithReminder(
             ShoppingListUi(list = groceries, members = members, myId = "mama", offlineSince = "14:32"),
             checkedOpen = true,
         )
@@ -195,7 +205,7 @@ class ShoppingScreenshotTest {
 
     @Test
     fun shopping_list_with_receipts() = snap {
-        ShoppingListContent(
+        ListWithReminder(
             ShoppingListUi(
                 list = groceries,
                 receipts = sampleReceipts,
@@ -251,10 +261,10 @@ class ShoppingScreenshotTest {
 
     @Test
     fun wishlist_carousel() = snap {
-        ShoppingListsContent(
-            state = ShoppingListsUi(
-                lists = shoppingLists,
-                wishlist = sampleWishlist,
+        ShoppingTabContent(
+            state = ShoppingListsUi(lists = shoppingLists),
+            wishlist = WishlistUi(
+                items = sampleWishlist,
                 upcomingEvents = sampleEvents,
                 members = members,
                 myId = "mama",
@@ -264,10 +274,10 @@ class ShoppingScreenshotTest {
 
     @Test
     fun wishlist_carousel_dark() = snap(dark = true) {
-        ShoppingListsContent(
-            state = ShoppingListsUi(
-                lists = shoppingLists,
-                wishlist = sampleWishlist,
+        ShoppingTabContent(
+            state = ShoppingListsUi(lists = shoppingLists),
+            wishlist = WishlistUi(
+                items = sampleWishlist,
                 upcomingEvents = sampleEvents,
                 members = members,
                 myId = "mama",

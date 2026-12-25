@@ -22,7 +22,7 @@ Design tokens, Theme, MemberAvatar, and reusable Compose components. Compiles fo
 - `R.drawable.ic_photo_frame`: photo frame on a stand, the "Show on frame" action (T-118).
 - `R.drawable.ic_location`: map pin for the location line under Videos feed cards (T-124).
 - `is24HourClock()` (iOS only): the iPhone's 12/24-hour setting.
-- `PicfortIcons` (`Cake`, `Repeat`, `Event`, `School`): `ImageVector`s for shared code, which can't read Android's drawables (T-160).
+- `PicfortIcons` (`Cake`, `Repeat`, `Event`, `School`, `PhotoCamera`, `BarChart`): `ImageVector`s for shared code, which can't read Android's drawables (T-160).
 - UI guidelines: Never hardcode hex color literals in feature screens; consume from `MaterialTheme.colorScheme`.
 
 ## Verification

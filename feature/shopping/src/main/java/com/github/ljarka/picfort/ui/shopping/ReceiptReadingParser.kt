@@ -4,8 +4,6 @@ import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-data class ReceiptReading(val shop: String? = null, val date: String? = null, val totalMinor: Long? = null)
-
 @Serializable
 private data class RawReceiptReading(val shop: String? = null, val date: String? = null, val total: String? = null)
 

@@ -16,6 +16,7 @@ android {
 }
 
 dependencies {
+    api(project(":shared:shopping"))
     implementation(project(":core:model"))
     implementation(project(":core:ui"))
     implementation(project(":core:network"))

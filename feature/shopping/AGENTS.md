@@ -1,29 +1,24 @@
 # feature:shopping — AGENTS.md
 
 Shopping list vertical slice: collaborative checklists, offline caching, receipts, spending summary, and wishlist carousel (T-042).
+Lists, receipts and spending are in [`:shared:shopping`](../../shared/shopping/AGENTS.md), shared with iOS (T-162); here is what only Android has.
 
 ## Scope & Files
 
 | File | Purpose |
 |---|---|
-| `ui/shopping/ShoppingScreens.kt`, `ShoppingListDetailContent.kt` | UI: `ShoppingListsContent` (cards grid + wishlist carousel) and `ShoppingListContent` (checklist + receipts, split out in T-110) |
+| `ui/shopping/ShoppingScreens.kt` | `ShoppingListsScreen`, `ShoppingListScreen`, `SpendingScreen`: lifecycle, camera and photo picker, permission |
+| `ui/shopping/ShoppingHiltViewModels.kt` | The shared view models plus the wishlist (`ShoppingListsHiltViewModel`) and the reminder (`ShoppingListHiltViewModel`) |
+| `ui/shopping/ShoppingModule.kt` | Hilt: creates the shared classes; `FileOfflineCopy` (`shopping_lists.json`) |
+| `ui/shopping/ShoppingTabContent.kt` | `ShoppingTabContent`: the shared lists with the wishlist above them; `WishlistUi` |
 | `ui/shopping/WishlistUi.kt` | Wishlist horizontal carousel, product cards, add/edit bottom sheet with link preview, Take / Choose photo (T-083) |
 | `ui/shopping/WishlistWebViewSheet.kt` | In-app WebView bottom sheet fallback when server preview cannot fetch an image |
 | `ui/shopping/WishlistApi.kt` | Server HTTP client: `/wishlist`, `/wishlist/preview`, `PUT /wishlist/{id}/photo`; resolves `/wishlist/photo/…` |
 | `ui/shopping/WishlistRepository.kt` | Shared wishlist state & `WishlistProvider` implementation |
-| `ui/shopping/ReceiptSheet.kt` | Receipt modal bottom sheet, date picker, member/list dropdowns, full-screen zoom viewer |
-| `ui/shopping/ReceiptReader.kt` | `ReceiptReader` & `GeminiNanoReceiptReader` (on-device ML Kit GenAI Prompt / AICore) |
+| `ui/shopping/GeminiNanoReceiptReader.kt` | `ReceiptReader` on the phone (ML Kit GenAI Prompt / AICore) |
 | `ui/shopping/ReceiptReadingParser.kt` | JSON parsing and validation for on-device receipt reading output |
-| `ui/shopping/ReceiptMoney.kt` | `BigDecimal` receipt total parsing and locale-aware currency formatting |
-| `ui/shopping/SpendingScreen.kt` | Monthly spending summary screen, 6-month bar chart, by-shop/by-person, receipts |
-| `ui/shopping/SpendingViewModel.kt` | ViewModel for `SpendingScreen` (month navigation, `/spending` + `/receipts`) |
-| `ui/shopping/SpendingModels.kt` | Spending domain/UI models and aggregation helpers (`topShopsWithOther`, etc.) |
-| `ui/shopping/ShoppingViewModels.kt` | ViewModels: `ShoppingListsViewModel`, `ShoppingListViewModel`, `ShoppingListsScreen`, `ShoppingListScreen` |
-| `ui/shopping/ShoppingRepository.kt` | Repository: polling, sync, optimistic updates, offline cache file, receipts CRUD |
 | `ui/shopping/ShoppingAssistantImpl.kt` | `ShoppingAssistantProvider` for Gemini AppFunctions (T-074) |
-| `ui/shopping/ShoppingApi.kt` | Server HTTP client: `/lists` and `/receipts` endpoints |
-| `ui/shopping/ShoppingModels.kt` | UI state: `ShoppingListsUi`, `ShoppingListUi` |
-| `ui/shopping/reminders/*` | List reminders (T-040): `ShoppingReminderTimes` (pure: presets, labels, text, gone/finished lists), `ShoppingReminders` (store, alarms, notification), `ShoppingReminderReceiver` (+ rearm receiver, `ShoppingReminderSync`), `ShoppingReminderUi` (bell, status row, sheet) |
+| `ui/shopping/reminders/*` | List reminders (T-040): `ShoppingReminderTimes` (pure: presets, labels, text, gone/finished lists), `ShoppingReminders` (store, alarms, notification), `ShoppingReminderReceiver` (+ rearm receiver, `ShoppingReminderSync`), `ShoppingReminderUi` (`ReminderSlots`: bell, status row, sheet) |
 | `ui/shopping/ShoppingScreenshotTest.kt` | Paparazzi snapshots: cards, empty state, offline banner, list items, receipts & sheet, reminders |
 
 ## Reminders (T-040, like ADR 0015)
@@ -45,6 +40,7 @@ Shopping list vertical slice: collaborative checklists, offline caching, receipt
 
 ## Dependencies & Boundaries
 
+- Exposes `:shared:shopping` with `api`. No file here may share its name with one there.
 - Depends on `:core:model` (`ShoppingList`, `ShoppingItem`, `FamilyMember`, `FamilyMemberProvider`).
 - Depends on `:core:ui` (`PicfortTheme`, `MemberAvatar`, `SettingsAction`, `ServerRequiredContent`).
 - Depends on `:core:network` (`PicfortServerClient`, `PicfortServerException`, `FrameSettingsStore`, `AccessTokenStore`, `AppScope`).
@@ -54,7 +50,7 @@ Shopping list vertical slice: collaborative checklists, offline caching, receipt
 ## Verification
 
 ```bash
-./gradlew :feature:shopping:testDebugUnitTest
+./gradlew :feature:shopping:testDebugUnitTest :shared:shopping:testDebugUnitTest
 ./gradlew :feature:shopping:verifyPaparazziDebug
 ./gradlew :feature:shopping:recordPaparazziDebug # on intentional UI changes
 ./scripts/maestro-smoke.sh maestro/shopping-reminders.yaml # T-040 on a device, test server only (~8 min)

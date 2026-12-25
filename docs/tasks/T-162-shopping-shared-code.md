@@ -1,6 +1,6 @@
 # T-162 — Shopping in shared code
 
-**Status:** in-progress
+**Status:** in-progress (the code is ready; left: the emulator)
 **Component:** Android (new `:shared:shopping`, `:feature:shopping`, `:core:model`, `:core:ui`, `:core:server`, `:core:network`)
 **Depends on:** T-160 (the same move for Events)
 **Decisions:** [ADR 0028](../decisions/0028-iphone-shared-kotlin.md)
@@ -34,11 +34,11 @@ In two pull requests, because of the change-scope limit: the server contract, th
 
 ## Done when
 
-- [ ] Shopping's and spending's screenshots, and Shopping in `:app`'s, pass without re-recording.
-- [ ] `ShoppingRepositoryTest`, `ShoppingReceiptTest`, `SpendingTest`, `WishlistRepositoryTest` and
+- [x] Shopping's and spending's screenshots, and Shopping in `:app`'s, pass without re-recording.
+- [x] `ShoppingRepositoryTest`, `ShoppingReceiptTest`, `SpendingTest`, `WishlistRepositoryTest` and
   `ShoppingReminderTimesTest` pass with only imports, dates and constructors changed.
 - [ ] New in `commonTest`: method, path and body of every `ShoppingApi` call; money and dates in English and Polish.
   Green on both systems.
 - [ ] Installed over the previous version, the app keeps the offline copy and a list's reminder.
 - [ ] Maestro on the test server: `shopping-reminders.yaml`.
-- [ ] `AGENTS.md` of the touched modules and the root module map updated; the Definition of Done is met.
+- [x] `AGENTS.md` of the touched modules and the root module map updated; the Definition of Done is met.
