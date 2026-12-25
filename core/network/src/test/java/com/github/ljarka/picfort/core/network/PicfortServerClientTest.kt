@@ -1,6 +1,7 @@
 package com.github.ljarka.picfort.core.network
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.github.ljarka.picfort.core.server.PhotoForm
 import com.github.ljarka.picfort.core.server.ServerMethod
 import com.github.ljarka.picfort.core.server.ServerReply
 import com.github.ljarka.picfort.core.server.ServerRequest
@@ -92,6 +93,30 @@ class PicfortServerClientTest {
 
         assertEquals(ServerMethod.entries.map { it.name }, sent.map { it.method })
         assertEquals(listOf(null, 0L, 0L, 0L, 0L), sent.map { it.body?.contentLength() })
+    }
+
+    @Test
+    fun `a photo goes as a form with its fields`() = runTest {
+        val form = PhotoForm(mapOf("date" to "2026-12-25", "list_id" to "7"), "JPEG".encodeToByteArray())
+        client(
+            "http://192.168.0.10:5050",
+        ).call(ServerRequest(ServerMethod.POST, listOf("receipts"), form = form), ::gone)
+
+        val body = sent.single().body
+        assertTrue(body?.contentType().toString().startsWith("multipart/form-data; boundary="))
+        val text = Buffer().also { body?.writeTo(it) }.readUtf8()
+        val parts =
+            listOf("name=\"date\"", "2026-12-25", "name=\"list_id\"", "filename=\"photo.jpg\"", "image/jpeg", "JPEG")
+        parts.forEach { assertTrue(it, it in text) }
+    }
+
+    @Test
+    fun `asking again names what is already known`() = runTest {
+        val client = client("http://192.168.0.10:5050", code = 304)
+        val reply = client.call(ServerRequest(ServerMethod.GET, listOf("lists", "7"), ifNoneMatch = "\"7-3\""), ::gone)
+
+        assertEquals(304, reply.code)
+        assertEquals("\"7-3\"", sent.single().header("If-None-Match"))
     }
 
     @Test

@@ -4,7 +4,8 @@ The Picfort server as code shared with iOS sees it: a contract, and the client b
 
 ## Scope
 - `PicfortServer` (`com.github.ljarka.picfort.core.server`): `isConfigured`, `resolve(path)` (a photo's full address),
-  `call(ServerRequest) { what a 404 means }` → `ServerReply`.
+  `call(ServerRequest) { what a 404 means }` → `ServerReply`. A request carries JSON or a `PhotoForm` (multipart), and
+  `ifNoneMatch` for a 304 when nothing changed.
 - `PicfortServerException`: why a call failed, as the UI tells it. It moved here from `:core:network` and
   keeps its old package (`…core.network`), so its users didn't change.
 - Implementations: `PicfortServerClient` in `:core:network` (Android, OkHttp) and `KtorPicfortServer` in `iosMain` (Ktor).

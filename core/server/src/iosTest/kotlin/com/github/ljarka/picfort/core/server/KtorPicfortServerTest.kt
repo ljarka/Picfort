@@ -68,6 +68,29 @@ class KtorPicfortServerTest {
     }
 
     @Test
+    fun `a photo goes as a form with its fields`() = runTest {
+        val form = PhotoForm(mapOf("date" to "2026-12-25", "list_id" to "7"), "JPEG".encodeToByteArray())
+        val request = ServerRequest(ServerMethod.POST, listOf("receipts"), form = form)
+        server("http://192.168.0.10:5050").call(request, ::gone)
+
+        val body = sent.single().body
+        assertTrue(body.contentType.toString().startsWith("multipart/form-data; boundary="))
+        val text = body.toByteArray().decodeToString()
+        // Python's Flask reads a part as a file only when its Content-Disposition has a file name.
+        assertTrue(Regex("form-data; name=\"?photo\"?; filename=\"?photo.jpg").containsMatchIn(text), text)
+        listOf("2026-12-25", "list_id", "image/jpeg", "JPEG").forEach { assertTrue(it in text, it) }
+    }
+
+    @Test
+    fun `asking again names what is already known`() = runTest {
+        val request = ServerRequest(ServerMethod.GET, listOf("lists", "7"), ifNoneMatch = "\"7-3\"")
+        val reply = server("http://192.168.0.10:5050", code = 304, body = "").call(request, ::gone)
+
+        assertEquals(304, reply.code)
+        assertEquals("\"7-3\"", sent.single().headers[HttpHeaders.IfNoneMatch])
+    }
+
+    @Test
     fun `every answer means the same as on Android`() = runTest {
         val home = "http://192.168.0.10:5050"
         assertEquals(304, server(home, code = 304, body = "").call(school, ::gone).code)
