@@ -3,22 +3,20 @@ package com.github.ljarka.picfort.ui.shopping
 import com.github.ljarka.picfort.core.model.Receipt
 import com.github.ljarka.picfort.core.model.ShoppingItem
 import com.github.ljarka.picfort.core.model.ShoppingList
-import com.github.ljarka.picfort.core.network.PicfortServerClient
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import javax.inject.Inject
-import javax.inject.Singleton
+import com.github.ljarka.picfort.core.server.PhotoForm
+import com.github.ljarka.picfort.core.server.PicfortServer
+import com.github.ljarka.picfort.core.server.ServerMethod.DELETE
+import com.github.ljarka.picfort.core.server.ServerMethod.GET
+import com.github.ljarka.picfort.core.server.ServerMethod.PATCH
+import com.github.ljarka.picfort.core.server.ServerMethod.POST
+import com.github.ljarka.picfort.core.server.ServerRequest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable
 data class ShoppingItemDto(
@@ -76,10 +74,10 @@ data class ReceiptDto(
     val created: String = "",
     val updated: String = "",
 ) {
-    fun toReceipt(base: HttpUrl) = Receipt(
+    fun toReceipt(resolve: (String) -> String?) = Receipt(
         id = id,
         listId = listId,
-        photoUrl = photoUrl?.let { base.resolve(it)?.toString() },
+        photoUrl = photoUrl?.let(resolve),
         shop = shop,
         date = date,
         totalMinor = totalMinor,
@@ -161,20 +159,17 @@ interface ShoppingBackend {
         clearList: Boolean = false,
     ): Receipt
     suspend fun deleteReceipt(id: Long)
-    suspend fun downloadReceiptPhoto(photoUrl: String): ByteArray
     suspend fun spending(fromMonth: String, toMonth: String): SpendingSummary
     fun decodeLists(raw: String): List<ShoppingList>
     fun encodeLists(lists: List<ShoppingList>): String
 }
 
-/** Shopping lists on the Picfort server (T-018). */
-@Singleton
-class ShoppingApi @Inject constructor(private val server: PicfortServerClient, private val json: Json) :
-    ShoppingBackend {
+/** Shopping lists (T-018), receipts and spending (T-020) on the Picfort server. */
+class ShoppingApi(private val server: PicfortServer, private val json: Json) : ShoppingBackend {
 
     override suspend fun lists(archived: Boolean): Pair<List<ShoppingList>, String> {
-        val url = lists().apply { if (archived) addQueryParameter("archived", "1") }.build()
-        val raw = call(Request.Builder().url(url).build())
+        val query = if (archived) mapOf("archived" to "1") else emptyMap()
+        val raw = call(ServerRequest(GET, LISTS, query))
         return decodeLists(raw) to raw
     }
 
@@ -184,45 +179,38 @@ class ShoppingApi @Inject constructor(private val server: PicfortServerClient, p
     override fun encodeLists(lists: List<ShoppingList>): String = json.encodeToString(lists.map { it.toDto() })
 
     override suspend fun list(id: Long, knownRevision: Long?): ListFetch {
-        val request = Request.Builder().url(list(id).build())
-            .apply { knownRevision?.let { header("If-None-Match", "\"$id-$it\"") } }
-            .build()
-        val reply = server.execute(request, notFound(id))
+        val known = knownRevision?.let { "\"$id-$it\"" }
+        val reply = server.call(ServerRequest(GET, list(id), ifNoneMatch = known), notFound(id))
         return ListFetch(if (reply.code == 304) null else json.decodeFromString<ShoppingListDto>(reply.body).toList())
     }
 
     override suspend fun create(title: String) =
-        listCall(Request.Builder().url(lists().build()).post(body(buildJsonObject { put("title", title) })).build())
+        listCall(ServerRequest(POST, LISTS, json = "${buildJsonObject { put("title", title) }}"))
 
-    override suspend fun update(id: Long, title: String?, archived: Boolean?) = listCall(
-        Request.Builder().url(list(id).build()).patch(
-            body(
-                buildJsonObject {
-                    title?.let { put("title", it) }
-                    archived?.let { put("archived", it) }
-                },
-            ),
-        ).build(),
-        id,
-    )
+    override suspend fun update(id: Long, title: String?, archived: Boolean?): ShoppingList {
+        val body = buildJsonObject {
+            title?.let { put("title", it) }
+            archived?.let { put("archived", it) }
+        }
+        return listCall(ServerRequest(PATCH, list(id), json = "$body"), id)
+    }
 
     override suspend fun delete(id: Long) {
-        call(Request.Builder().url(list(id).build()).delete().build(), id)
+        call(ServerRequest(DELETE, list(id)), id)
     }
 
     override suspend fun uncheckAll(id: Long) =
-        listCall(Request.Builder().url(list(id).addPathSegment("uncheck-all").build()).post(empty()).build(), id)
+        listCall(ServerRequest(POST, list(id) + "uncheck-all", json = NOTHING), id)
 
     override suspend fun deleteChecked(id: Long) =
-        listCall(Request.Builder().url(list(id).addPathSegment("delete-checked").build()).post(empty()).build(), id)
+        listCall(ServerRequest(POST, list(id) + "delete-checked", json = NOTHING), id)
 
     override suspend fun addItem(listId: Long, text: String, position: Double?): ShoppingItem {
         val body = buildJsonObject {
             put("text", text)
             position?.let { put("position", it) }
         }
-        val url = list(listId).addPathSegment("items").build()
-        return itemCall(Request.Builder().url(url).post(body(body)).build(), listId)
+        return itemCall(ServerRequest(POST, list(listId) + "items", json = "$body"), listId)
     }
 
     override suspend fun updateItem(listId: Long, itemId: Long, text: String?, checked: Boolean?): ShoppingItem {
@@ -230,40 +218,29 @@ class ShoppingApi @Inject constructor(private val server: PicfortServerClient, p
             text?.let { put("text", it) }
             checked?.let { put("checked", it) }
         }
-        return itemCall(Request.Builder().url(item(listId, itemId)).patch(body(body)).build(), listId)
+        return itemCall(ServerRequest(PATCH, item(listId, itemId), json = "$body"), listId)
     }
 
     override suspend fun deleteItem(listId: Long, itemId: Long) {
-        call(Request.Builder().url(item(listId, itemId)).delete().build(), listId)
+        call(ServerRequest(DELETE, item(listId, itemId)), listId)
     }
 
     override suspend fun receipts(listId: Long?, month: String?): List<Receipt> {
-        val base = server.base()
-        val url = base.newBuilder().addPathSegment("receipts").apply {
-            listId?.let { addQueryParameter("list_id", "$it") }
-            month?.let { addQueryParameter("month", it) }
-        }.build()
-        val raw = server.execute(Request.Builder().url(url).build()) {
-            PicfortServerException.Outdated("receipts")
-        }.body
-        return json.decodeFromString<List<ReceiptDto>>(raw).map { it.toReceipt(base) }
+        val query = buildMap {
+            listId?.let { put("list_id", "$it") }
+            month?.let { put("month", it) }
+        }
+        val raw = server.call(ServerRequest(GET, RECEIPTS, query), ::noReceipts).body
+        return json.decodeFromString<List<ReceiptDto>>(raw).map { it.toReceipt(server::resolve) }
     }
 
     override suspend fun uploadReceipt(photo: ByteArray, date: String, listId: Long?, payerId: String?): Receipt {
-        val base = server.base()
-        val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("date", date)
-            .apply {
-                listId?.let { addFormDataPart("list_id", "$it") }
-                payerId?.let { addFormDataPart("payer_id", it) }
-            }
-            .addFormDataPart("photo", "receipt.jpg", photo.toRequestBody(JPEG))
-            .build()
-        val url = base.newBuilder().addPathSegment("receipts").build()
-        val raw = server.execute(Request.Builder().url(url).post(multipart).build()) {
-            PicfortServerException.Outdated("receipts")
-        }.body
-        return json.decodeFromString<ReceiptDto>(raw).toReceipt(base)
+        val fields = buildMap {
+            put("date", date)
+            listId?.let { put("list_id", "$it") }
+            payerId?.let { put("payer_id", it) }
+        }
+        return receiptCall(ServerRequest(POST, RECEIPTS, form = PhotoForm(fields, photo)), ::noReceipts)
     }
 
     override suspend fun updateReceipt(
@@ -276,7 +253,6 @@ class ShoppingApi @Inject constructor(private val server: PicfortServerClient, p
         clearShop: Boolean,
         clearList: Boolean,
     ): Receipt {
-        val base = server.base()
         val body = buildJsonObject {
             when {
                 clearShop -> put("shop", JsonNull)
@@ -290,43 +266,24 @@ class ShoppingApi @Inject constructor(private val server: PicfortServerClient, p
                 listId != null -> put("list_id", listId)
             }
         }
-        val url = receipt(id)
-        val raw = server.execute(Request.Builder().url(url).patch(body(body)).build()) {
-            PicfortServerException.Gone("This receipt no longer exists")
-        }.body
-        return json.decodeFromString<ReceiptDto>(raw).toReceipt(base)
+        return receiptCall(ServerRequest(PATCH, RECEIPTS + "$id", json = "$body"), ::receiptGone)
     }
 
     override suspend fun deleteReceipt(id: Long) {
-        server.execute(Request.Builder().url(receipt(id)).delete().build()) {
-            PicfortServerException.Gone("This receipt no longer exists")
-        }
-    }
-
-    override suspend fun downloadReceiptPhoto(photoUrl: String): ByteArray {
-        val url = server.base().resolve(photoUrl) ?: throw PicfortServerException.Other("Invalid photo URL")
-        return server.executeBytes(Request.Builder().url(url).build()) {
-            PicfortServerException.Gone("Photo not found")
-        }
+        server.call(ServerRequest(DELETE, RECEIPTS + "$id"), ::receiptGone)
     }
 
     override suspend fun spending(fromMonth: String, toMonth: String): SpendingSummary {
-        val url = server.base().newBuilder()
-            .addPathSegment("spending")
-            .addQueryParameter("from", fromMonth)
-            .addQueryParameter("to", toMonth)
-            .build()
-        val raw = server.execute(Request.Builder().url(url).build()) {
-            PicfortServerException.Outdated("spending")
-        }.body
+        val request = ServerRequest(GET, listOf("spending"), mapOf("from" to fromMonth, "to" to toMonth))
+        val raw = server.call(request) { PicfortServerException.Outdated("spending") }.body
         return json.decodeFromString<SpendingDto>(raw).toDomain()
     }
 
-    private fun lists(): HttpUrl.Builder = server.base().newBuilder().addPathSegment("lists")
-    private fun list(id: Long) = lists().addPathSegment("$id")
-    private fun item(listId: Long, itemId: Long) =
-        list(listId).addPathSegment("items").addPathSegment("$itemId").build()
-    private fun receipt(id: Long) = server.base().newBuilder().addPathSegment("receipts").addPathSegment("$id").build()
+    private fun list(id: Long) = LISTS + "$id"
+    private fun item(listId: Long, itemId: Long) = list(listId) + "items" + "$itemId"
+
+    private fun noReceipts() = PicfortServerException.Outdated("receipts")
+    private fun receiptGone() = PicfortServerException.Gone("This receipt no longer exists")
 
     private fun notFound(listId: Long?) = {
         if (listId == null) {
@@ -336,19 +293,20 @@ class ShoppingApi @Inject constructor(private val server: PicfortServerClient, p
         }
     }
 
-    private suspend fun call(request: Request, listId: Long? = null) = server.execute(request, notFound(listId)).body
+    private suspend fun call(request: ServerRequest, listId: Long? = null) = server.call(request, notFound(listId)).body
 
-    private suspend fun listCall(request: Request, listId: Long? = null) =
+    private suspend fun listCall(request: ServerRequest, listId: Long? = null) =
         json.decodeFromString<ShoppingListDto>(call(request, listId)).toList()
 
-    private suspend fun itemCall(request: Request, listId: Long) =
+    private suspend fun itemCall(request: ServerRequest, listId: Long) =
         json.decodeFromString<ShoppingItemDto>(call(request, listId)).toItem()
 
-    private fun body(obj: JsonObject) = obj.toString().toRequestBody(JSON)
-    private fun empty() = JsonObject(emptyMap()).toString().toRequestBody(JSON)
+    private suspend fun receiptCall(request: ServerRequest, notFound: () -> PicfortServerException) =
+        json.decodeFromString<ReceiptDto>(server.call(request, notFound).body).toReceipt(server::resolve)
 
     private companion object {
-        val JSON = "application/json".toMediaType()
-        val JPEG = "image/jpeg".toMediaType()
+        val LISTS = listOf("lists")
+        val RECEIPTS = listOf("receipts")
+        const val NOTHING = "{}"
     }
 }

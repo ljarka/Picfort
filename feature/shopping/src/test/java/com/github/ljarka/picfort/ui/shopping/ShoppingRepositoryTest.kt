@@ -175,8 +175,6 @@ private class FakeBackend : ShoppingBackend {
         receipts.remove(id)
     }
 
-    override suspend fun downloadReceiptPhoto(photoUrl: String): ByteArray = ByteArray(0)
-
     override suspend fun spending(fromMonth: String, toMonth: String): SpendingSummary = SpendingSummary()
 }
 
@@ -356,10 +354,5 @@ class ShoppingRepositoryTest {
         repo.archive(1, true).join()
         assertTrue(repo.active().isEmpty())
         assertEquals(listOf(1L), repo.archived().map { it.id })
-    }
-
-    @Test
-    fun `offline time is formatted`() {
-        assertTrue(0L.asTime(java.time.ZoneOffset.UTC).isNotEmpty())
     }
 }

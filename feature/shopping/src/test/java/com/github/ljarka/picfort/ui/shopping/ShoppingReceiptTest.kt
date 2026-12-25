@@ -1,7 +1,7 @@
 package com.github.ljarka.picfort.ui.shopping
 
+import androidx.compose.ui.text.intl.Locale
 import java.time.LocalDate
-import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -31,7 +31,7 @@ class ShoppingReceiptTest {
 
     @Test
     fun formatTotalMinorUsesCurrency() {
-        val formatted = formatTotalMinor(8410L, "PLN", Locale.US)
+        val formatted = formatTotalMinor(8410L, "PLN", Locale("en-US"))
         assertEquals(true, formatted.contains("84.10"))
     }
 

@@ -1,9 +1,5 @@
 package com.github.ljarka.picfort.ui.shopping
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,60 +52,16 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.ljarka.picfort.core.model.Receipt
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
-import java.io.File
-import java.time.YearMonth
-import java.util.UUID
-
-@Composable
-fun SpendingScreen(onBack: () -> Unit) {
-    val viewModel = hiltViewModel<SpendingViewModel>()
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var pendingCamera by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.addReceipt(uri)
-    }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        if (taken) pendingCamera?.let(viewModel::addReceipt)
-    }
-    SpendingContent(
-        state = state,
-        onBack = onBack,
-        onPreviousMonth = viewModel::previousMonth,
-        onNextMonth = viewModel::nextMonth,
-        onSelectMonth = viewModel::selectMonth,
-        onRefresh = viewModel::refresh,
-        onTakeReceiptPhoto = {
-            val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
-            val file = File(dir, "${UUID.randomUUID()}.jpg")
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-            pendingCamera = uri
-            camera.launch(uri)
-        },
-        onChooseReceiptPhoto = {
-            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        },
-        onRetryReceiptUpload = viewModel::retryReceiptUpload,
-        onMessageShown = viewModel::messageShown,
-        onOpenReceipt = viewModel::openReceipt,
-        onCloseReceipt = viewModel::closeReceipt,
-        onSaveReceipt = viewModel::saveReceipt,
-        onDeleteReceipt = viewModel::deleteReceipt,
-        onReadReceiptAgain = viewModel::readReceiptAgain,
-    )
-}
+import kotlinx.datetime.YearMonth
+import kotlinx.datetime.minusMonth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -293,7 +244,7 @@ private fun SpendingBody(
                 }
                 if (pct != null) {
                     val sign = if (pct > 0) "+" else ""
-                    val prevName = formatMonthYear(state.selectedMonth.minusMonths(1)).substringBefore(' ')
+                    val prevName = formatMonthYear(state.selectedMonth.minusMonth()).substringBefore(' ')
                     Text(
                         text = "$sign$pct% vs $prevName",
                         style = MaterialTheme.typography.bodyMedium,

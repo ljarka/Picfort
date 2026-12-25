@@ -1,19 +1,11 @@
 package com.github.ljarka.picfort.ui.shopping
 
-import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.model.Receipt
 import com.github.ljarka.picfort.core.model.ShoppingList
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import com.github.ljarka.picfort.core.network.compressImageUri
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.time.LocalDate
-import java.time.YearMonth
-import javax.inject.Inject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,13 +14,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.YearMonth
+import kotlinx.datetime.minus
+import kotlinx.datetime.minusMonth
+import kotlinx.datetime.plusMonth
+import kotlinx.datetime.yearMonth
 
-@HiltViewModel
-class SpendingViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+/** Android extends it for Hilt. Without a [receiptReader] shop, date and total are typed. */
+open class SpendingViewModel(
     private val repository: ShoppingRepository,
     private val family: FamilyMemberProvider,
-    private val receiptReader: ReceiptReader,
+    private val receiptReader: ReceiptReader? = null,
 ) : ViewModel() {
     private val extra = MutableStateFlow(SpendingUi(myId = family.myId))
     private val _state = MutableStateFlow(SpendingUi(myId = family.myId))
@@ -39,7 +36,7 @@ class SpendingViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val supported = receiptReader.isSupported()
+            val supported = receiptReader?.isSupported() == true
             extra.update { it.copy(aiSupported = supported) }
         }
         viewModelScope.launch {
@@ -59,26 +56,26 @@ class SpendingViewModel @Inject constructor(
 
     fun refresh() = load(extra.value.selectedMonth)
 
-    fun previousMonth() = selectMonth(extra.value.selectedMonth.minusMonths(1))
+    fun previousMonth() = selectMonth(extra.value.selectedMonth.minusMonth())
 
     fun nextMonth() {
-        val next = extra.value.selectedMonth.plusMonths(1)
-        if (!next.isAfter(YearMonth.now())) selectMonth(next)
+        val next = extra.value.selectedMonth.plusMonth()
+        if (next <= today().yearMonth) selectMonth(next)
     }
 
     fun selectMonth(month: YearMonth) {
-        val now = YearMonth.now()
-        val clamped = if (month.isAfter(now)) now else month
+        val now = today().yearMonth
+        val clamped = minOf(month, now)
         if (clamped == extra.value.selectedMonth && extra.value.summary != null) return
         load(clamped)
     }
 
     private fun load(month: YearMonth) {
-        val now = YearMonth.now()
+        val now = today().yearMonth
         extra.update {
             it.copy(
                 selectedMonth = month,
-                canGoNext = month.isBefore(now),
+                canGoNext = month < now,
                 isLoading = true,
                 loadError = null,
             )
@@ -86,7 +83,8 @@ class SpendingViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val (summary, receipts) = coroutineScope {
-                    val s = async { repository.spending(month.minusMonths(5).toString(), month.toString()) }
+                    val s =
+                        async { repository.spending(month.minus(5, DateTimeUnit.MONTH).toString(), month.toString()) }
                     val r = async { repository.receiptsForMonth(month.toString()) }
                     s.await() to r.await()
                 }
@@ -108,11 +106,12 @@ class SpendingViewModel @Inject constructor(
         }
     }
 
-    fun addReceipt(uri: Uri) {
+    /** [photo] makes the JPEG to send; what it throws is shown like a failed upload. */
+    fun addReceipt(photo: suspend () -> ByteArray) {
         viewModelScope.launch {
             extra.update { it.copy(uploadingReceipt = true, canRetryReceiptUpload = false) }
             try {
-                val bytes = compressImageUri(context, uri, maxEdge = 2400, jpegQuality = 90)
+                val bytes = photo()
                 pendingReceiptBytes = bytes
                 uploadBytes(bytes)
             } catch (e: PicfortServerException) {
@@ -146,7 +145,7 @@ class SpendingViewModel @Inject constructor(
     }
 
     private suspend fun uploadBytes(bytes: ByteArray) {
-        val today = LocalDate.now().toString()
+        val today = today().toString()
         val created = repository.uploadReceipt(bytes, date = today, listId = null)
         pendingReceiptBytes = null
         receiptBytesCache[created.id] = bytes
@@ -178,7 +177,7 @@ class SpendingViewModel @Inject constructor(
         viewModelScope.launch {
             extra.update { it.copy(readingReceipt = true, receiptReadHint = null) }
             val bytes = receiptBytesCache[receipt.id] ?: runCatching {
-                receipt.photoUrl?.let { repository.downloadReceiptPhoto(it) }
+                receipt.photoUrl?.let { receiptReader?.storedPhoto(it) }
             }.getOrNull()?.also { receiptBytesCache[receipt.id] = it }
             if (bytes == null) {
                 extra.update {
@@ -192,7 +191,7 @@ class SpendingViewModel @Inject constructor(
 
     private suspend fun readReceiptOnDevice(receipt: Receipt, bytes: ByteArray) {
         extra.update { it.copy(readingReceipt = true, receiptReadHint = null) }
-        val reading = receiptReader.read(bytes)
+        val reading = receiptReader?.read(bytes)
         extra.update { ui ->
             val current = ui.openReceipt
             if (current?.id != receipt.id) return@update ui.copy(readingReceipt = false)

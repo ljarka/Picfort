@@ -1,26 +1,10 @@
 package com.github.ljarka.picfort.ui.shopping
 
-import android.content.Context
 import com.github.ljarka.picfort.core.model.Receipt
-import com.github.ljarka.picfort.core.model.ReceiptAiStatusProvider
-import com.github.ljarka.picfort.core.model.ShoppingAssistantProvider
 import com.github.ljarka.picfort.core.model.ShoppingItem
 import com.github.ljarka.picfort.core.model.ShoppingList
-import com.github.ljarka.picfort.core.model.WishlistProvider
-import com.github.ljarka.picfort.core.network.AccessTokenStore
-import com.github.ljarka.picfort.core.network.AppScope
-import com.github.ljarka.picfort.core.network.FrameSettingsStore
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import dagger.Binds
-import dagger.Module
-import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dagger.hilt.components.SingletonComponent
-import java.io.File
-import java.time.Instant
-import java.util.concurrent.ConcurrentHashMap
-import javax.inject.Inject
-import javax.inject.Singleton
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -30,11 +14,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.yield
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 /** The active lists as last seen online, kept on the phone for the shop (T-019). */
 interface OfflineCopy {
@@ -44,70 +27,15 @@ interface OfflineCopy {
     fun load(): Pair<Long, String>?
 }
 
-@Serializable
-private data class SavedLists(val savedAt: Long, val server: String, val user: String, val raw: String)
-
-/** A JSON file, not Room: no schema to wipe. Ignored (and deleted) for another server or user. */
-@Singleton
-class FileOfflineCopy @Inject constructor(
-    @ApplicationContext context: Context,
-    private val settings: FrameSettingsStore,
-    private val tokens: AccessTokenStore,
-    private val json: Json,
-) : OfflineCopy {
-    private val file = File(context.filesDir, "shopping_lists.json")
-
-    override fun save(raw: String) {
-        val saved = SavedLists(System.currentTimeMillis(), settings.frameUrl, tokens.userId, raw)
-        runCatching { file.writeText(json.encodeToString(SavedLists.serializer(), saved)) }
-    }
-
-    override fun load(): Pair<Long, String>? {
-        val saved =
-            runCatching { json.decodeFromString(SavedLists.serializer(), file.readText()) }.getOrNull() ?: return null
-        if (saved.server != settings.frameUrl || saved.user != tokens.userId) {
-            file.delete()
-            return null
-        }
-        return saved.savedAt to saved.raw
-    }
-}
-
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class ShoppingModule {
-    @Binds
-    abstract fun backend(api: ShoppingApi): ShoppingBackend
-
-    @Binds
-    abstract fun offlineCopy(file: FileOfflineCopy): OfflineCopy
-
-    @Binds
-    abstract fun receiptReader(reader: GeminiNanoReceiptReader): ReceiptReader
-
-    @Binds
-    abstract fun receiptAiStatus(reader: GeminiNanoReceiptReader): ReceiptAiStatusProvider
-
-    @Binds
-    abstract fun assistant(impl: ShoppingAssistantImpl): ShoppingAssistantProvider
-
-    @Binds
-    abstract fun wishlistBackend(api: WishlistApi): WishlistBackend
-
-    @Binds
-    abstract fun wishlistProvider(repo: WishlistRepository): WishlistProvider
-}
-
 /**
  * The family's shopping lists (T-019). Every change is shown at once and then sent; requests
  * for one list go out one at a time, in order. A failed change is undone by loading the list
  * again (or, offline, by restoring it) and reported on [messages].
  */
-@Singleton
-class ShoppingRepository @Inject constructor(
+class ShoppingRepository(
     private val backend: ShoppingBackend,
     private val offline: OfflineCopy,
-    @AppScope private val scope: CoroutineScope,
+    private val scope: CoroutineScope,
 ) {
     private val all = MutableStateFlow<Map<Long, ShoppingList>>(emptyMap())
     val lists: StateFlow<Map<Long, ShoppingList>> = all.asStateFlow()
@@ -123,11 +51,13 @@ class ShoppingRepository @Inject constructor(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages
 
-    private val locks = ConcurrentHashMap<Long, Mutex>()
-    private val inFlight = ConcurrentHashMap<Long, Int>()
+    private val locks = MutableStateFlow<Map<Long, Mutex>>(emptyMap())
+
+    /** How many changes of a list are on their way. */
+    private val inFlight = MutableStateFlow<Map<Long, Int>>(emptyMap())
 
     /** Temporary (negative) item id -> the server's id, once the item is saved. */
-    private val savedIds = ConcurrentHashMap<Long, Long>()
+    private val savedIds = MutableStateFlow<Map<Long, Long>>(emptyMap())
     private var nextTempId = -1L
 
     fun active(): List<ShoppingList> = all.value.values.filter { !it.archived }.newestFirst()
@@ -137,8 +67,8 @@ class ShoppingRepository @Inject constructor(
     suspend fun refresh(archived: Boolean = false): PicfortServerException? = try {
         val (fresh, raw) = backend.lists(archived)
         all.update { current ->
-            current.filterValues { it.archived != archived || inFlight.containsKey(it.id) } +
-                fresh.filter { !inFlight.containsKey(it.id) }.associateBy { it.id }
+            current.filterValues { it.archived != archived || isBusy(it.id) } +
+                fresh.filter { !isBusy(it.id) }.associateBy { it.id }
         }
         _offlineSince.value = null
         if (!archived) offline.save(raw)
@@ -150,12 +80,12 @@ class ShoppingRepository @Inject constructor(
 
     /** Polls one open list: nothing happens when it's unchanged or while changes are being sent. */
     suspend fun refreshList(id: Long): PicfortServerException? {
-        if (inFlight.containsKey(id)) return null
+        if (isBusy(id)) return null
         val known = all.value[id]?.revision
         return try {
             val fetched = backend.list(id, known).list
             _offlineSince.value = null
-            if (fetched != null && !inFlight.containsKey(id)) {
+            if (fetched != null && !isBusy(id)) {
                 all.update { it + (id to fetched) }
                 keepOfflineCopy()
             }
@@ -189,7 +119,7 @@ class ShoppingRepository @Inject constructor(
         )
         return change(listId, { it.copy(items = it.items + temp) }) {
             val saved = backend.addItem(listId, text, temp.position)
-            savedIds[temp.id] = saved.id
+            savedIds.update { it + (temp.id to saved.id) }
             replaceItem(listId, temp.id, saved)
         }
     }
@@ -203,7 +133,7 @@ class ShoppingRepository @Inject constructor(
                     checkedBy = me.takeIf {
                         checked
                     },
-                    checkedAt = Instant.now().toString().takeIf { checked },
+                    checkedAt = Clock.System.now().toString().takeIf { checked },
                 )
             }
         }) {
@@ -246,6 +176,11 @@ class ShoppingRepository @Inject constructor(
 
     // Helpers
 
+    private fun isBusy(listId: Long) = listId in inFlight.value
+
+    private fun lockOf(listId: Long): Mutex =
+        locks.updateAndGet { if (listId in it) it else it + (listId to Mutex()) }.getValue(listId)
+
     /**
      * Saves what the phone knows now, so a later offline start shows the open list as it was
      * last seen, not as the lists grid last loaded it. Items not yet saved are left out.
@@ -267,7 +202,7 @@ class ShoppingRepository @Inject constructor(
     private fun listChange(listId: Long, local: (ShoppingList) -> ShoppingList, remote: suspend () -> ShoppingList) =
         change(listId, local) {
             val fresh = remote()
-            if (inFlight[listId] == 1) all.update { it + (listId to fresh) }
+            if (inFlight.value[listId] == 1) all.update { it + (listId to fresh) }
         }
 
     /** [local] null removes the list. */
@@ -277,13 +212,13 @@ class ShoppingRepository @Inject constructor(
             val after = local(before)
             if (after == null) lists - listId else lists + (listId to after)
         }
-        inFlight.merge(listId, 1, Int::plus)
+        inFlight.update { it + (listId to (it[listId] ?: 0) + 1) }
         // Undispatched: the lock is queued for here and now, so changes to a list reach the server
         // in the order they were made (a toggle of a new item after its add). The work itself
         // continues on the scope's dispatcher after yield().
         return scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val lock = locks.getOrPut(listId) { Mutex() }
+                val lock = lockOf(listId)
                 lock.lock()
                 try {
                     yield()
@@ -295,7 +230,10 @@ class ShoppingRepository @Inject constructor(
             } catch (e: PicfortServerException) {
                 undo(listId, before, e)
             } finally {
-                inFlight.computeIfPresent(listId) { _, n -> if (n > 1) n - 1 else null }
+                inFlight.update {
+                    val left = (it[listId] ?: 0) - 1
+                    if (left > 0) it + (listId to left) else it - listId
+                }
             }
         }
     }
@@ -317,7 +255,7 @@ class ShoppingRepository @Inject constructor(
         _messages.tryEmit("Couldn't save the change: ${error.message}")
     }
 
-    private fun idOf(id: Long): Long = if (id < 0) savedIds[id] ?: id else id
+    private fun idOf(id: Long): Long = if (id < 0) savedIds.value[id] ?: id else id
 
     private fun replaceItem(listId: Long, oldId: Long, saved: ShoppingItem) {
         all.update { lists ->
@@ -378,8 +316,6 @@ class ShoppingRepository @Inject constructor(
         backend.deleteReceipt(id)
         _receipts.update { it - id }
     }
-
-    suspend fun downloadReceiptPhoto(photoUrl: String): ByteArray = backend.downloadReceiptPhoto(photoUrl)
 
     suspend fun spending(fromMonth: String, toMonth: String): SpendingSummary = backend.spending(fromMonth, toMonth)
 

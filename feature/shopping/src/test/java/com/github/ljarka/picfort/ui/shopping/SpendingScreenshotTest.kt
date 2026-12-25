@@ -7,7 +7,7 @@ import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.Receipt
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
-import java.time.YearMonth
+import kotlinx.datetime.YearMonth
 import org.junit.Rule
 import org.junit.Test
 
@@ -60,7 +60,7 @@ class SpendingScreenshotTest {
     fun spending_with_data() = snap {
         SpendingContent(
             SpendingUi(
-                selectedMonth = YearMonth.of(2026, 11),
+                selectedMonth = YearMonth(2026, 11),
                 canGoNext = false,
                 summary = SpendingSummary("PLN", sampleMonths),
                 receipts = sampleReceipts,
@@ -74,7 +74,7 @@ class SpendingScreenshotTest {
     fun spending_empty_month() = snap {
         SpendingContent(
             SpendingUi(
-                selectedMonth = YearMonth.of(2026, 11),
+                selectedMonth = YearMonth(2026, 11),
                 canGoNext = false,
                 summary = SpendingSummary(
                     "PLN",
@@ -91,7 +91,7 @@ class SpendingScreenshotTest {
     fun spending_notes_dark() = snap(dark = true) {
         SpendingContent(
             SpendingUi(
-                selectedMonth = YearMonth.of(2026, 11),
+                selectedMonth = YearMonth(2026, 11),
                 canGoNext = false,
                 summary = SpendingSummary("PLN", sampleMonths),
                 receipts = sampleReceipts,

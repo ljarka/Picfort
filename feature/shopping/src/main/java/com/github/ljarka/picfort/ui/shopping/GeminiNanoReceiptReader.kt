@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import com.github.ljarka.picfort.core.model.ReceiptAiStatus
 import com.github.ljarka.picfort.core.model.ReceiptAiStatusProvider
+import com.github.ljarka.picfort.core.network.PicfortServerClient
+import com.github.ljarka.picfort.core.network.PicfortServerException
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.ImagePart
@@ -15,15 +17,11 @@ import javax.inject.Singleton
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 
-/** Reads shop, date and total from a receipt photo. Faked in unit tests. */
-interface ReceiptReader {
-    suspend fun isSupported(): Boolean
-    suspend fun read(photoBytes: ByteArray): ReceiptReading?
-}
-
+/** Gemini Nano on the phone (AICore, ADR 0009). */
 @Singleton
-class GeminiNanoReceiptReader @Inject constructor() :
+class GeminiNanoReceiptReader @Inject constructor(private val server: PicfortServerClient) :
     ReceiptReader,
     ReceiptAiStatusProvider {
     override suspend fun status(): ReceiptAiStatus = withContext(Dispatchers.IO) {
@@ -59,6 +57,13 @@ class GeminiNanoReceiptReader @Inject constructor() :
                 bitmap.recycle()
             }
         }.getOrNull()
+    }
+
+    override suspend fun storedPhoto(photoUrl: String): ByteArray {
+        val url = server.base().resolve(photoUrl) ?: throw PicfortServerException.Other("Invalid photo URL")
+        return server.executeBytes(Request.Builder().url(url).build()) {
+            PicfortServerException.Gone("Photo not found")
+        }
     }
 
     private fun decodeDownscaled(bytes: ByteArray, maxEdge: Int): Bitmap? {

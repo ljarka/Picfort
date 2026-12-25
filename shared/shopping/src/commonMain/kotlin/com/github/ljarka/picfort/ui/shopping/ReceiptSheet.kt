@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -72,13 +73,10 @@ import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.Receipt
 import com.github.ljarka.picfort.core.model.ShoppingList
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Currency
-import java.util.Locale
+import kotlinx.datetime.LocalDate
+
+/** The date picker works in UTC midnights. */
+private const val MILLIS_IN_DAY = 24 * 60 * 60 * 1000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -165,14 +163,11 @@ fun ReceiptSheetContent(
 
     val parsedTotal = parseTotalMinor(totalText)
     val totalError = totalText.isNotBlank() && parsedTotal == null
-    val currencySymbol = remember(receipt.currency) {
-        runCatching { Currency.getInstance(receipt.currency).getSymbol(Locale.getDefault()) }
-            .getOrElse { receipt.currency }
-    }
+    val symbol = remember(receipt.currency) { currencySymbol(receipt.currency, Locale.current) }
 
     if (showDatePicker) {
         val initialMillis = runCatching {
-            LocalDate.parse(date).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            LocalDate.parse(date).toEpochDays() * MILLIS_IN_DAY
         }.getOrNull()
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
         DatePickerDialog(
@@ -181,7 +176,7 @@ fun ReceiptSheetContent(
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { millis ->
                         touchedDate = true
-                        date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                        date = LocalDate.fromEpochDays(millis.floorDiv(MILLIS_IN_DAY)).toString()
                     }
                     showDatePicker = false
                 }) { Text("OK") }
@@ -315,7 +310,7 @@ fun ReceiptSheetContent(
                 },
                 label = { Text("Total") },
                 placeholder = { Text("0.00") },
-                suffix = { Text(currencySymbol) },
+                suffix = { Text(symbol) },
                 singleLine = true,
                 isError = totalError,
                 supportingText = if (totalError) {
@@ -495,6 +490,5 @@ private fun ReceiptPhotoViewer(url: String, onDismiss: () -> Unit) {
     }
 }
 
-fun formatReceiptDate(isoDate: String, locale: Locale = Locale.getDefault()): String = runCatching {
-    LocalDate.parse(isoDate).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
-}.getOrElse { isoDate }
+fun formatReceiptDate(isoDate: String, locale: Locale = Locale.current): String =
+    runCatching { mediumDate(LocalDate.parse(isoDate), locale) }.getOrElse { isoDate }

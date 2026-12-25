@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
+import com.github.ljarka.picfort.core.model.ShoppingList
 import com.github.ljarka.picfort.feature.shopping.R
 import java.time.Instant
 import java.time.LocalDate
@@ -49,6 +50,46 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+
+/**
+ * What the shared list has a place for (T-162): the bell for its top bar and the row under it, with the sheet
+ * both open. A reminder is this phone's, so it can be set from the offline copy too. [now] is the clock the
+ * presets count from; fixed in screenshots.
+ */
+@Composable
+fun ReminderSlots(
+    list: ShoppingList?,
+    reminderAt: LocalDateTime?,
+    onSet: (LocalDateTime) -> Unit = {},
+    onRemove: () -> Unit = {},
+    now: () -> LocalDateTime = LocalDateTime::now,
+    content: @Composable (bell: @Composable () -> Unit, row: @Composable () -> Unit) -> Unit,
+) {
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing && list != null) {
+        ReminderSheet(
+            current = reminderAt,
+            now = remember { now() },
+            onPick = {
+                choosing = false
+                onSet(it)
+            },
+            onRemove = {
+                choosing = false
+                onRemove()
+            },
+            onDismiss = { choosing = false },
+        )
+    }
+    content(
+        { ReminderBell(active = reminderAt != null) { choosing = true } },
+        {
+            if (reminderAt != null) {
+                ReminderStatus(reminderAt, today = remember { now() }.toLocalDate()) { choosing = true }
+            }
+        },
+    )
+}
 
 /** The top bar's bell: highlighted while the list has a reminder on this phone. */
 @Composable

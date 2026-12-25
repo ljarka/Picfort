@@ -1,12 +1,14 @@
 package com.github.ljarka.picfort.ui.shopping
 
+import androidx.compose.ui.text.capitalize
+import androidx.compose.ui.text.intl.Locale
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.Receipt
 import com.github.ljarka.picfort.core.model.ShoppingList
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.datetime.YearMonth
+import kotlinx.datetime.minusMonth
+import kotlinx.datetime.yearMonth
 
 data class ShopSpending(val shop: String?, val totalMinor: Long)
 
@@ -25,7 +27,7 @@ data class SpendingMonth(
 data class SpendingSummary(val currency: String = "PLN", val months: List<SpendingMonth> = emptyList())
 
 data class SpendingUi(
-    val selectedMonth: YearMonth = YearMonth.now(),
+    val selectedMonth: YearMonth = today().yearMonth,
     val canGoNext: Boolean = false,
     val summary: SpendingSummary? = null,
     val receipts: List<Receipt> = emptyList(),
@@ -47,7 +49,7 @@ data class SpendingUi(
         get() = summary?.months?.lastOrNull { it.month == selectedMonth.toString() }
 
     val previousSummary: SpendingMonth?
-        get() = summary?.months?.lastOrNull { it.month == selectedMonth.minusMonths(1).toString() }
+        get() = summary?.months?.lastOrNull { it.month == selectedMonth.minusMonth().toString() }
 
     val currency: String get() = summary?.currency ?: "PLN"
 
@@ -76,13 +78,11 @@ fun receiptsSortedForSpending(receipts: List<Receipt>): List<Receipt> = receipts
         .thenByDescending { it.id },
 )
 
-fun formatMonthYear(month: YearMonth, locale: Locale = Locale.getDefault()): String =
-    month.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
-        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+fun formatMonthYear(month: YearMonth, locale: Locale = Locale.current): String =
+    formatDate(month.firstDay, "LLLL yyyy", locale).capitalize(locale)
 
-fun formatShortMonth(isoMonth: String, locale: Locale = Locale.getDefault()): String = runCatching {
-    YearMonth.parse(isoMonth).format(DateTimeFormatter.ofPattern("MMM", locale))
-}.getOrElse { isoMonth }
+fun formatShortMonth(isoMonth: String, locale: Locale = Locale.current): String =
+    runCatching { formatDate(YearMonth.parse(isoMonth).firstDay, "MMM", locale) }.getOrElse { isoMonth }
 
-fun formatFullMonthYear(isoMonth: String, locale: Locale = Locale.getDefault()): String =
+fun formatFullMonthYear(isoMonth: String, locale: Locale = Locale.current): String =
     runCatching { formatMonthYear(YearMonth.parse(isoMonth), locale) }.getOrElse { isoMonth }

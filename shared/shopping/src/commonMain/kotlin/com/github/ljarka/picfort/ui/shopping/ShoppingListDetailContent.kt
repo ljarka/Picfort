@@ -1,9 +1,5 @@
 package com.github.ljarka.picfort.ui.shopping
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.view.WindowManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -55,7 +50,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,9 +62,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -84,12 +75,8 @@ import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.Receipt
 import com.github.ljarka.picfort.core.model.ShoppingItem
 import com.github.ljarka.picfort.core.model.ShoppingList
-import com.github.ljarka.picfort.core.ui.R as CoreUiR
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
-import com.github.ljarka.picfort.ui.shopping.reminders.ReminderBell
-import com.github.ljarka.picfort.ui.shopping.reminders.ReminderSheet
-import com.github.ljarka.picfort.ui.shopping.reminders.ReminderStatus
-import java.time.LocalDateTime
+import com.github.ljarka.picfort.core.ui.component.PicfortIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,12 +109,10 @@ fun ShoppingListContent(
     focusAdd: Boolean = false,
     /** Start with the checked section open (screenshots). */
     checkedOpen: Boolean = false,
-    onSetReminder: (LocalDateTime) -> Unit = {},
-    onRemoveReminder: () -> Unit = {},
-    /** The clock the reminder presets count from; fixed in screenshots. */
-    now: () -> LocalDateTime = LocalDateTime::now,
+    /** In the top bar, and under the banner: Android's reminder (T-040). */
+    reminderBell: @Composable () -> Unit = {},
+    reminderRow: @Composable () -> Unit = {},
 ) {
-    ResizeForKeyboard()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message, state.canRetryReceiptUpload) {
         state.message?.let {
@@ -145,22 +130,6 @@ fun ShoppingListContent(
     }
     val list = state.list
     var dialog by remember { mutableStateOf<ListDialog?>(null) }
-    var remindering by remember { mutableStateOf(false) }
-    if (remindering && list != null) {
-        ReminderSheet(
-            current = state.reminderAt,
-            now = remember { now() },
-            onPick = {
-                remindering = false
-                onSetReminder(it)
-            },
-            onRemove = {
-                remindering = false
-                onRemoveReminder()
-            },
-            onDismiss = { remindering = false },
-        )
-    }
     if (list != null) {
         when (dialog) {
             ListDialog.Rename -> RenameDialog(list.title, onDismiss = { dialog = null }) {
@@ -199,14 +168,14 @@ fun ShoppingListContent(
                 actions = {
                     // A reminder is this phone's, so it can be set from the offline copy too.
                     if (list != null && !list.archived) {
-                        ReminderBell(active = state.reminderAt != null) { remindering = true }
+                        reminderBell()
                     }
                     if (list != null && state.editable) {
                         var receiptMenu by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { receiptMenu = true }) {
                                 Icon(
-                                    ImageVector.vectorResource(CoreUiR.drawable.ic_photo_camera),
+                                    PicfortIcons.PhotoCamera,
                                     contentDescription = "Add receipt",
                                 )
                             }
@@ -279,9 +248,7 @@ fun ShoppingListContent(
 
                 else -> {
                     state.offlineSince?.let { OfflineBanner(it) }
-                    state.reminderAt?.let { at ->
-                        ReminderStatus(at, today = remember { now() }.toLocalDate()) { remindering = true }
-                    }
+                    reminderRow()
                     PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
                         ItemList(
                             state = state,
@@ -320,30 +287,6 @@ fun ShoppingListContent(
 }
 
 private enum class ListDialog { Rename, DeleteChecked, DeleteList }
-
-/**
- * The window pans by default, which pushed the top bar off screen while typing items. While
- * this screen is shown the window resizes instead, and the list makes room with imePadding.
- */
-@Composable
-private fun ResizeForKeyboard() {
-    val window = LocalContext.current.findActivity()?.window ?: return
-    DisposableEffect(window) {
-        val before = window.attributes.softInputMode
-        @Suppress("DEPRECATION")
-        window.setSoftInputMode(
-            (before and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE) or
-                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
-        )
-        onDispose { window.setSoftInputMode(before) }
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
 
 @Composable
 private fun ItemList(

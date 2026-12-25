@@ -12,14 +12,16 @@ object PicfortIcons {
     val Repeat: ImageVector by lazy { icon("Repeat", REPEAT) }
     val Event: ImageVector by lazy { icon("Event", EVENT) }
     val School: ImageVector by lazy { icon("School", SCHOOL) }
+    val PhotoCamera: ImageVector by lazy { icon("PhotoCamera", LENS, CAMERA) }
+    val BarChart: ImageVector by lazy { icon("BarChart", BARS) }
 
-    private fun icon(name: String, path: String) = ImageVector.Builder(
+    private fun icon(name: String, vararg paths: String) = ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f,
-    ).addPath(addPathNodes(path), fill = SolidColor(Color.Black)).build()
+    ).apply { paths.forEach { addPath(addPathNodes(it), fill = SolidColor(Color.Black)) } }.build()
 }
 
 private const val CAKE =
@@ -40,3 +42,11 @@ private const val EVENT =
 
 private const val SCHOOL =
     "M5,13.18v4L12,21l7,-3.82v-4L12,17l-7,-3.82zM12,3L1,9l11,6 9,-4.91V17h2V9L12,3z"
+
+private const val LENS = "M12,12m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0"
+
+private const val CAMERA =
+    "M9,2L7.17,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h" +
+        "-3.17L15,2H9zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5z"
+
+private const val BARS = "M4,19h4V9H4V19zM10,19h4V4h-4V19zM16,19h4v-7h-4V19z"
