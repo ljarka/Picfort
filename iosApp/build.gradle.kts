@@ -15,6 +15,7 @@ kotlin {
             implementation(project(":shared:family"))
             implementation(project(":shared:school"))
             implementation(project(":shared:shopping"))
+            implementation(project(":shared:wall"))
             implementation(libs.compose.mp.runtime)
             implementation(libs.compose.mp.foundation)
             implementation(libs.compose.mp.ui)

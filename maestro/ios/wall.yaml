@@ -1,0 +1,99 @@
+# T-168, the Wall on an iPhone: a post with a photo from the library, a reaction, a comment, delete,
+# and the tab after a restart. Test server only.
+#   DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/wall.yaml
+# The simulator's own sample photos stand in for the family's; it has no camera and no GIF.
+appId: com.github.ljarka.picfort
+name: Wall on an iPhone (T-168)
+---
+- runScript:
+    file: ../scripts/test-data.js
+    env:
+      WALL_CLEAN: "Post T168"
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible: "Connect Picfort"
+    file: connect.yaml
+- extendedWaitUntil:
+    visible: "Wall"
+    timeout: 15000
+- tapOn: "^Wall$"
+- extendedWaitUntil:
+    visible: "Family Wall"
+    timeout: 15000
+
+# A post with a photo; a post can't get a place here
+- tapOn: "New post"
+- tapOn: "Write something to the family…"
+- inputText: "Post T168"
+- assertNotVisible: "Add place"
+- tapOn: "Choose a photo"
+- extendedWaitUntil:
+    visible: "Photo, .*"
+    timeout: 15000
+- tapOn:
+    text: "Photo, .*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Attached photo"
+    timeout: 20000
+- tapOn: "^Post$"
+- extendedWaitUntil:
+    visible: "Post options"
+    timeout: 30000
+- assertVisible: "Post T168"
+
+# React and take it back
+- tapOn: "React"
+- tapOn: "React ❤️"
+- extendedWaitUntil:
+    visible: ".*❤️ 1.*"
+    timeout: 10000
+- tapOn: ".*❤️ 1.*"
+- tapOn: "❤️, 1"
+- extendedWaitUntil:
+    notVisible: ".*❤️ 1.*"
+    timeout: 10000
+
+# Comment, see it on the card, delete it
+- tapOn: "Comment"
+- extendedWaitUntil:
+    visible: "No comments yet. Be the first!"
+    timeout: 10000
+- tapOn: "Write a comment…"
+- inputText: "Komentarz T168"
+- tapOn: "Send comment"
+- extendedWaitUntil:
+    visible: ".*Komentarz T168.*"
+    timeout: 10000
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "1 comment"
+    timeout: 10000
+- tapOn: "1 comment"
+- longPressOn: ".*Komentarz T168.*"
+- tapOn: "Delete comment"
+- extendedWaitUntil:
+    visible: "No comments yet. Be the first!"
+    timeout: 10000
+- tapOn: "Back"
+
+# The app opens on the last tab
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Post options"
+    timeout: 20000
+- assertVisible: "Post T168"
+
+# Delete the post
+- tapOn: "Post options"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    visible: "Delete this post.*"
+    timeout: 5000
+- tapOn: "^Delete$"
+- extendedWaitUntil:
+    notVisible: "Post T168"
+    timeout: 10000

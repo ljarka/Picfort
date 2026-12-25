@@ -62,7 +62,7 @@ The prototype left open: a real iPhone, the server connection, sign-in.
 | Haze (glass) | Works, refraction included. **Not over native views** (a map, a video): only the outline is left |
 | OkHttp, Hilt | Android only, see 3 and 4 |
 | `java.time` | `kotlinx-datetime`; day and month names come from each system |
-| Coil GIF | No iOS version: animated memes on the Wall need our own decoder |
+| Coil GIF | No iOS version: animated memes on the Wall need our own decoder (`GifDecoder` in `:iosApp`, T-168) |
 | WorkManager, AlarmManager | Local reminders work; "ask every 15 minutes" doesn't, iOS picks the time |
 | ML Kit receipts, AppFunctions, Google code scanner | Android only; hidden on iOS at first |
 

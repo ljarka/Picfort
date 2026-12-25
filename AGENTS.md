@@ -50,7 +50,7 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 | `:feature:timeline` | Photo timeline, justified layout, full-screen viewer, albums, search, sync | done |
 | `:feature:school-journal` | School-server grades & messages, "new" dot on Wall/School, notifications; removable (ADR 0017) | done |
 | `:feature:map` | Family map: everyone's last position, notes (Wall posts with a place), my best photos, sending this phone's, Settings → "Location" | in progress |
-| `:iosApp` | The iPhone app ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md)): sign-in, Shopping, Events, School and Family so far; Gradle module and Xcode project in one | in progress |
+| `:iosApp` | The iPhone app ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md)): sign-in, Wall, Shopping, Events, School and Family so far; Gradle module and Xcode project in one | in progress |
 | `:app` | Thin shell: `MainActivity`, root navigation graph, `AppShell`, Hilt assembly | done |
 
 ## Architecture rules

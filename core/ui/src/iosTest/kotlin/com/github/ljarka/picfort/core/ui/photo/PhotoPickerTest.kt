@@ -1,4 +1,4 @@
-package com.github.ljarka.picfort.ui.shopping
+package com.github.ljarka.picfort.core.ui.photo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,9 +16,9 @@ import platform.UIKit.UIGraphicsImageRendererFormat
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageOrientation
 
-/** A receipt's photo on its way to the server. */
+/** A photo on its way to the server. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-class ReceiptPhotosTest {
+class PhotoPickerTest {
 
     private fun photo(width: Double, height: Double): UIImage {
         val format = UIGraphicsImageRendererFormat().apply { scale = 1.0 }
@@ -27,7 +27,7 @@ class ReceiptPhotosTest {
 
     /** Width and height of the JPEG, and whether it still has to be turned. */
     private fun sent(image: UIImage): Triple<Double, Double, UIImageOrientation> {
-        val bytes = assertNotNull(uprightJpeg(image))
+        val bytes = assertNotNull(uprightJpeg(image, maxEdge = 2400.0, quality = 0.9))
         val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
         val jpeg = UIImage(data = data)
         return jpeg.size.useContents { Triple(width, height, jpeg.imageOrientation) }

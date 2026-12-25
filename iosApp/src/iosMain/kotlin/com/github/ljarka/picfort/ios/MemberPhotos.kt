@@ -15,7 +15,7 @@ import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 
-/** The photos of family members: loaded with the login of whoever is signed in ([connection]), kept on disk. */
+/** The photos of family members and of the Wall: loaded with the login of whoever is signed in ([connection]), kept on disk. */
 internal class MemberPhotos(
     private val directory: Path = cachesDirectory() / "member_photos",
     private val engine: HttpClientEngine = darwinEngine(),
@@ -31,7 +31,10 @@ internal class MemberPhotos(
         ImageLoader.Builder(PlatformContext.INSTANCE)
             // Coil would add a client of its own, which knows nothing about our servers.
             .serviceLoaderEnabled(false)
-            .components { add(KtorNetworkFetcherFactory(httpClient = http)) }
+            .components {
+                add(KtorNetworkFetcherFactory(httpClient = http))
+                add(GifDecoder.Factory())
+            }
             .diskCache { DiskCache.Builder().directory(directory).maxSizeBytes(MAX_BYTES).build() }
             .build()
     }
@@ -43,7 +46,7 @@ internal class MemberPhotos(
     }
 
     private companion object {
-        const val MAX_BYTES = 50L * 1024 * 1024
+        const val MAX_BYTES = 200L * 1024 * 1024
     }
 }
 
