@@ -41,7 +41,8 @@ iPhone.
 - `mergeFamilyUsers` is in `:core:ui`, next to the colors; `ImmichUser` and `FamilyProfile` are in `:core:model`.
 - The token and key rule for photos is `photosHttpClient` in `:core:server`: same scheme, host, port and path.
 - "Edit in Family settings" on a birthday says to do it on Android, like School's "+".
-- Written without a Mac: the iOS code compiles on Linux, its tests run only in `iphone.yml`.
+- Written without a Mac: the iOS tests and the Xcode build passed in `iphone.yml`, nothing has run on a simulator yet.
+- In three pull requests, because of the change-scope limit: #65, #66, #64.
 
 ## Owner steps
 
