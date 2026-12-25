@@ -25,9 +25,6 @@ abstract class SchoolModule {
     abstract fun selectedChild(preferences: SavedSelectedChild): SelectedChild
 
     @Binds
-    abstract fun membership(impl: SchoolMembershipImpl): SchoolMembership
-
-    @Binds
     abstract fun assistant(impl: SchoolAssistantImpl): SchoolAssistantProvider
 
     companion object {
@@ -35,6 +32,10 @@ abstract class SchoolModule {
         @Singleton
         fun repository(server: PicfortServerClient, json: Json, offline: SchoolOfflineCopy): SchoolRepository =
             SchoolRepository(SchoolApi(server, json), offline)
+
+        @Provides
+        @Singleton
+        fun membership(repository: SchoolRepository): SchoolMembership = SchoolMembershipImpl(repository)
     }
 }
 

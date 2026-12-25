@@ -1,0 +1,271 @@
+package com.github.ljarka.picfort.ui.family
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.github.ljarka.picfort.core.model.BirthDate
+import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
+import com.github.ljarka.picfort.core.ui.family.FamilyUserUi
+
+data class AddPersonUi(
+    val name: String = "",
+    val birthDate: BirthDate? = null,
+    val previewAvatarUrl: String? = null,
+    /** Immich person whose face becomes the photo (T-034 follow-up: manual members too). */
+    val pickedPersonId: String? = null,
+    val saving: Boolean = false,
+)
+
+data class FamilySettingsUi(
+    val users: List<FamilyUserUi> = emptyList(),
+    val isLoading: Boolean = false,
+    val canAddMembers: Boolean = true,
+    val editing: FamilyMemberEditUi? = null,
+    val addingPerson: AddPersonUi? = null,
+    val peoplePicker: PeoplePickerUi? = null,
+    val message: String? = null,
+    /** Members on the School tab (T-068). */
+    val schoolIds: Set<String> = emptySet(),
+) {
+    /** Visible members first, then hidden accounts last. */
+    val orderedUsers: List<FamilyUserUi>
+        get() = users.sortedWith(
+            compareBy<FamilyUserUi> { it.hidden }
+                .thenBy { if (it.isMe) 0 else 1 }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+        )
+}
+
+/** The screen with its sheets. Each system gives it the view model and keeps that fresh while it is visible. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FamilySettings(state: FamilySettingsUi, viewModel: FamilySettingsViewModel, onBack: () -> Unit) {
+    state.editing?.let { edit ->
+        ModalBottomSheet(
+            onDismissRequest = viewModel::dismissMember,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            FamilyMemberSheetContent(
+                state = edit,
+                onNameChange = viewModel::updateName,
+                onChooseFromPeople = viewModel::openPeoplePicker,
+                onClearPhoto = viewModel::clearPhoto,
+                onShowInFamilyChange = viewModel::updateShowInFamily,
+                onGoesToSchoolChange = viewModel::updateGoesToSchool,
+                onBirthDateChange = viewModel::updateMemberBirthDate,
+                onAskDelete = viewModel::askDeleteMember,
+                onCancelDelete = viewModel::cancelDeleteMember,
+                onConfirmDelete = viewModel::confirmDeleteMember,
+                onCancel = viewModel::dismissMember,
+                onSave = viewModel::saveMember,
+            )
+        }
+    }
+
+    state.addingPerson?.let { adding ->
+        ModalBottomSheet(
+            onDismissRequest = viewModel::dismissAddPerson,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            AddPersonSheetContent(
+                state = adding,
+                onNameChange = viewModel::updateAddPersonName,
+                onBirthDateChange = viewModel::updateAddPersonBirthDate,
+                onChooseFromPeople = viewModel::openPeoplePicker,
+                onRemovePhoto = viewModel::removeAddPersonPhoto,
+                onCancel = viewModel::dismissAddPerson,
+                onSave = viewModel::saveAddPerson,
+            )
+        }
+    }
+
+    state.peoplePicker?.let { picker ->
+        PeoplePickerSheet(
+            state = picker,
+            onDismiss = viewModel::dismissPeoplePicker,
+            onQueryChange = viewModel::updatePeopleQuery,
+            onSelect = viewModel::selectPerson,
+            onSelectProfilePicture = viewModel::useImmichPhoto,
+        )
+    }
+
+    FamilySettingsContent(
+        state = state,
+        onBack = onBack,
+        onSelectUser = viewModel::openMember,
+        onAddPerson = viewModel::openAddPerson,
+        onMessageShown = viewModel::messageShown,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FamilySettingsContent(
+    state: FamilySettingsUi,
+    onBack: () -> Unit = {},
+    onSelectUser: (FamilyUserUi) -> Unit = {},
+    onAddPerson: () -> Unit = {},
+    onMessageShown: () -> Unit = {},
+) {
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it)
+            onMessageShown()
+        }
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Family") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (state.canAddMembers) {
+                        IconButton(onClick = onAddPerson) {
+                            Icon(Icons.Default.Add, contentDescription = "Add person")
+                        }
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        if (state.isLoading && state.users.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyColumn(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                items(state.orderedUsers, key = { it.id }) { user ->
+                    FamilyUserRow(user = user, onClick = { onSelectUser(user) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FamilyUserRow(user: FamilyUserUi, onClick: () -> Unit) {
+    ListItem(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .then(if (user.hidden) Modifier.alpha(0.55f) else Modifier),
+        leadingContent = {
+            MemberAvatar(member = user.toMember(), size = 44.dp)
+        },
+        headlineContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    user.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (user.isImmichUser) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            "Immich",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                if (user.isImmichUser && user.name != user.immichName && user.immichName.isNotEmpty()) {
+                    Text(
+                        " · ${user.immichName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        supportingContent = user.birthDate?.let { bday ->
+            {
+                Text(
+                    "🎂 " + bday.formatDisplay(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        trailingContent = when {
+            user.hidden -> (
+                {
+                    Text(
+                        "Hidden",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                )
+
+            user.isMe -> (
+                {
+                    Text(
+                        "You",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                )
+
+            else -> null
+        },
+    )
+}

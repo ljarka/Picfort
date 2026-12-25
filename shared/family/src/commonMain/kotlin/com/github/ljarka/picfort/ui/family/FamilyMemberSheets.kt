@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
@@ -28,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,12 +43,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.github.ljarka.picfort.core.model.BirthDate
 import com.github.ljarka.picfort.core.model.FamilyMember
-import com.github.ljarka.picfort.core.model.formatDisplay
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
 import com.github.ljarka.picfort.core.ui.family.FamilyUserUi
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
+
+/** The date picker counts in UTC, so a day is always this long. */
+private const val MILLIS_IN_DAY = 24 * 60 * 60 * 1000L
 
 /** State of the member-edit bottom sheet (T-032, T-034). */
 data class FamilyMemberEditUi(
@@ -124,9 +125,10 @@ fun FamilyMemberSheetContent(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
             .navigationBarsPadding()
             .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
             .padding(top = 8.dp, bottom = 16.dp),
     ) {
         Text(titleText, style = MaterialTheme.typography.titleLarge)
@@ -280,9 +282,10 @@ fun AddPersonSheetContent(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
             .navigationBarsPadding()
             .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
             .padding(top = 8.dp, bottom = 16.dp),
     ) {
         Text("Add family member", style = MaterialTheme.typography.titleLarge)
@@ -400,9 +403,9 @@ fun BirthdaySection(birthDate: BirthDate?, onBirthDateChange: (BirthDate?) -> Un
         val initialYear = birthDate?.year ?: 2000
         val initialMonth = birthDate?.month ?: 1
         val initialDay = birthDate?.day ?: 1
-        val initialDate = LocalDate.of(initialYear, initialMonth, initialDay)
+        val initialDate = LocalDate(initialYear, initialMonth, initialDay)
         val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            initialSelectedDateMillis = initialDate.toEpochDays() * MILLIS_IN_DAY,
         )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
@@ -410,11 +413,11 @@ fun BirthdaySection(birthDate: BirthDate?, onBirthDateChange: (BirthDate?) -> Un
                 TextButton(
                     onClick = {
                         pickerState.selectedDateMillis?.let { millis ->
-                            val date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                            val date = LocalDate.fromEpochDays(millis.floorDiv(MILLIS_IN_DAY))
                             onBirthDateChange(
                                 BirthDate(
-                                    month = date.monthValue,
-                                    day = date.dayOfMonth,
+                                    month = date.month.number,
+                                    day = date.day,
                                     year = date.year,
                                 ),
                             )

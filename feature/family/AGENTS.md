@@ -2,18 +2,17 @@
 
 Family management vertical slice: member profiles, Immich users syncing, custom photos, birth dates, and manual members.
 
+The screens, the view model, the repository and the server calls are in [`:shared:family`](../../shared/family/AGENTS.md),
+shared with the iPhone (T-165).
+
 ## Scope & Files
 
 | File | Purpose |
 |---|---|
-| `ui/family/FamilySettingsScreen.kt` | UI: `FamilySettingsContent` and member list sections |
-| `ui/family/FamilyMemberSheets.kt` | UI sheets: `AddPersonSheetContent`, `FamilyMemberSheetContent`, `BirthdaySection`, `FamilyMemberEditUi` |
-| `ui/family/FamilySettingsViewModel.kt` | ViewModel: `FamilySettingsViewModel` (member edit, save, delete) |
-| `ui/family/FamilyRepository.kt` | Repository: merges Immich users (`UsersDao`) with Picfort server profiles (`/family`) by `mergeFamilyUsers` (`:core:ui`, shared with iOS), implements `FamilyMemberProvider` |
-| `ui/family/FamilyModule.kt` | Dagger/Hilt module: binds `FamilyBackend`, `FamilyOfflineCopy`, `PeopleSource`, `FamilyMemberProvider` |
-| `ui/family/FamilyApi.kt` | Server HTTP client: `/family` endpoints |
+| `ui/family/FamilySettingsScreen.kt` | The screen's wiring and `FamilySettingsHiltViewModel` |
+| `ui/family/FamilyModule.kt` | Hilt: creates the shared `FamilyApi` and `FamilyRepository`; `FileFamilyOfflineCopy`, Immich users from `UsersDao` |
 | `ui/family/PeopleApi.kt` | Immich API client: reads recognized people and face thumbnails |
-| `ui/family/PeoplePickerSheet.kt` | UI: `PeoplePickerSheetContent` for linking Immich people |
+| `ui/family/FamilyRepositoryTest.kt` | The repository's tests |
 | `ui/family/FamilyScreenshotTest.kt` | Paparazzi snapshots: settings, dark mode, edit sheets (Immich and manual), add member sheet, people picker |
 
 ## Photos
@@ -43,6 +42,7 @@ Family management vertical slice: member profiles, Immich users syncing, custom 
 
 ## Dependencies & Boundaries
 
+- Depends on `:shared:family` (`api`: `:app` sees `FamilyRepository`).
 - Depends on `:core:model` (`FamilyMember`, `BirthDate`, `FamilyMemberProvider`, `ImmichUsersSync`, `SchoolMembership`).
 - Member sheet "Goes to school" (T-068): saved with Save via `SchoolMembership` (`:feature:school`); off warns the timetable goes.
 - Depends on `:core:ui` (`PicfortTheme`, `MemberAvatar`).

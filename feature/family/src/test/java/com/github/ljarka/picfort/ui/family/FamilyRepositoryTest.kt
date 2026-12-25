@@ -1,20 +1,18 @@
 package com.github.ljarka.picfort.ui.family
 
+import androidx.compose.ui.text.intl.Locale
 import com.github.ljarka.picfort.core.database.UserEntity
 import com.github.ljarka.picfort.core.database.UsersDao
 import com.github.ljarka.picfort.core.model.BirthDate
 import com.github.ljarka.picfort.core.model.FamilyProfile
-import com.github.ljarka.picfort.core.model.formatDisplay
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
-import java.time.Instant
-import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,7 +57,6 @@ private class FakeFamilyBackend(
     val map: MutableMap<String, FamilyProfile> = mutableMapOf(),
 ) : FamilyBackend {
     private val json = Json { ignoreUnknownKeys = true }
-    private val base = "http://192.168.0.105:5000".toHttpUrl()
     var failWith: PicfortServerException? = null
     val uploadedPhotos = mutableMapOf<String, ByteArray>()
     val deletedPhotos = mutableListOf<String>()
@@ -93,7 +90,7 @@ private class FakeFamilyBackend(
     }
 
     override fun decodeProfiles(raw: String): List<FamilyProfile> =
-        json.decodeFromString<FamilyProfilesResponseDto>(raw).profiles.map { it.toProfile(base) }
+        json.decodeFromString<FamilyProfilesResponseDto>(raw).profiles.map { it.toProfile { photo -> photo } }
 
     override suspend fun update(
         userId: String,
@@ -191,7 +188,7 @@ class FamilyRepositoryTest {
             FakeFamilyBackend(),
             FakePeopleSource(),
             FakeOfflineCopy(),
-            dao,
+            dao.immichUsers(),
             { "https://photos.example.com" },
             { "mama" },
             syncImmichUsers = {
@@ -214,7 +211,8 @@ class FamilyRepositoryTest {
         val offline = FakeOfflineCopy()
         val people = FakePeopleSource()
         val dao = FakeUsersDao(immichUsers)
-        val repo = FamilyRepository(backend, people, offline, dao, { "https://photos.example.com" }, { "mama" })
+        val repo =
+            FamilyRepository(backend, people, offline, dao.immichUsers(), { "https://photos.example.com" }, { "mama" })
         val tataUser = repo.users.first().first { it.id == "tata" }
 
         // Pick a face from Immich people, rename Tata, and save.
@@ -237,7 +235,9 @@ class FamilyRepositoryTest {
             failWith = PicfortServerException.Unreachable("192.168.0.105")
         }
         val coldRepo =
-            FamilyRepository(offlineBackend, people, offline, dao, { "https://photos.example.com" }, { "mama" })
+            FamilyRepository(offlineBackend, people, offline, dao.immichUsers(), {
+                "https://photos.example.com"
+            }, { "mama" })
         coldRepo.refresh()
         val coldMembers = coldRepo.members.first().associateBy { it.id }
         assertEquals("Tata Piotr", coldMembers.getValue("tata").name)
@@ -266,7 +266,7 @@ class FamilyRepositoryTest {
             backend,
             FakePeopleSource(),
             FakeOfflineCopy(),
-            FakeUsersDao(immichUsers),
+            FakeUsersDao(immichUsers).immichUsers(),
             { "https://photos.example.com" },
             { "mama" },
         )
@@ -312,7 +312,7 @@ class FamilyRepositoryTest {
             backend = backend,
             people = FakePeopleSource(),
             offline = offline,
-            usersDao = FakeUsersDao(immichUsers),
+            immichUsers = FakeUsersDao(immichUsers).immichUsers(),
             immichServerUrl = { "https://photos.example.com" },
             currentUserId = { "mama" },
         )
@@ -333,35 +333,30 @@ class FamilyRepositoryTest {
                 {"id": "4", "name": "Hidden Person", "isHidden": true}
             ]
         }"""
-        val parsed = PeopleApi.parseNamedPeople(raw, "https://photos.example.com/", Json { ignoreUnknownKeys = true })
+        val parsed = parseNamedPeople(raw, "https://photos.example.com/", Json { ignoreUnknownKeys = true })
         assertEquals(listOf("Ola", "Staś"), parsed.map { it.name })
         assertEquals("https://photos.example.com/api/people/3/thumbnail", parsed.first().thumbnailUrl)
     }
 
     @Test
     fun `birth date formatting with and without year`() {
-        val today = java.time.LocalDate.of(2026, 11, 11)
+        val today = LocalDate(2026, 11, 11)
+        val english = Locale("en")
         val withYearPast = BirthDate(5, 17, 1985)
-        val oldLocale = Locale.getDefault()
-        Locale.setDefault(Locale.ENGLISH)
-        try {
-            assertEquals("17 May · 41", withYearPast.formatDisplay(today))
+        assertEquals("17 May · 41", withYearPast.formatDisplay(today, english))
 
-            val withYearFutureThisYear = BirthDate(12, 25, 2015)
-            assertEquals("25 Dec · 10", withYearFutureThisYear.formatDisplay(today))
+        val withYearFutureThisYear = BirthDate(12, 25, 2015)
+        assertEquals("25 Dec · 10", withYearFutureThisYear.formatDisplay(today, english))
 
-            val withoutYear = BirthDate(12, 5, null)
-            assertEquals("5 Dec", withoutYear.formatDisplay(today))
+        val withoutYear = BirthDate(12, 5, null)
+        assertEquals("5 Dec", withoutYear.formatDisplay(today, english))
 
-            assertEquals("1985-05-17", withYearPast.toIsoString())
-            assertEquals("--12-05", withoutYear.toIsoString())
-            assertEquals(withYearPast, BirthDate.parse("1985-05-17"))
-            assertEquals(withoutYear, BirthDate.parse("--12-05"))
-            assertNull(BirthDate.parse(null))
-            assertNull(BirthDate.parse(""))
-        } finally {
-            Locale.setDefault(oldLocale)
-        }
+        assertEquals("1985-05-17", withYearPast.toIsoString())
+        assertEquals("--12-05", withoutYear.toIsoString())
+        assertEquals(withYearPast, BirthDate.parse("1985-05-17"))
+        assertEquals(withoutYear, BirthDate.parse("--12-05"))
+        assertNull(BirthDate.parse(null))
+        assertNull(BirthDate.parse(""))
     }
 
     @Test
@@ -372,7 +367,7 @@ class FamilyRepositoryTest {
             backend = backend,
             people = FakePeopleSource(),
             offline = FakeOfflineCopy(),
-            usersDao = FakeUsersDao(
+            immichUsers = FakeUsersDao(
                 listOf(
                     UserEntity(
                         "mama",
@@ -383,7 +378,7 @@ class FamilyRepositoryTest {
                         profileChangedAt = null,
                     ),
                 ),
-            ),
+            ).immichUsers(),
             immichServerUrl = { "http://immich" },
             currentUserId = { "mama" },
         )
@@ -403,7 +398,7 @@ class FamilyRepositoryTest {
             backend = backend,
             people = FakePeopleSource(),
             offline = FakeOfflineCopy(),
-            usersDao = FakeUsersDao(emptyList()),
+            immichUsers = FakeUsersDao(emptyList()).immichUsers(),
             immichServerUrl = { "http://immich" },
             currentUserId = { "mama" },
         )
@@ -427,7 +422,7 @@ class FamilyRepositoryTest {
             backend = backend,
             people = people,
             offline = FakeOfflineCopy(),
-            usersDao = FakeUsersDao(emptyList()),
+            immichUsers = FakeUsersDao(emptyList()).immichUsers(),
             immichServerUrl = { "http://immich" },
             currentUserId = { "mama" },
         )
@@ -457,7 +452,7 @@ class FamilyRepositoryTest {
                 backend,
                 people,
                 FakeOfflineCopy(),
-                FakeUsersDao(immichUsers),
+                FakeUsersDao(immichUsers).immichUsers(),
                 { "https://photos.example.com" },
                 { id },
             )
@@ -492,7 +487,7 @@ class FamilyRepositoryTest {
             backend = backend,
             people = FakePeopleSource(),
             offline = FakeOfflineCopy(),
-            usersDao = FakeUsersDao(emptyList()),
+            immichUsers = FakeUsersDao(emptyList()).immichUsers(),
             immichServerUrl = { "http://immich" },
             currentUserId = { "mama" },
         )
@@ -511,7 +506,7 @@ class FamilyRepositoryTest {
             backend = backend,
             people = FakePeopleSource(),
             offline = FakeOfflineCopy(),
-            usersDao = FakeUsersDao(emptyList()),
+            immichUsers = FakeUsersDao(emptyList()).immichUsers(),
             immichServerUrl = { "http://immich" },
             currentUserId = { "mama" },
         )

@@ -11,28 +11,10 @@ import javax.inject.Singleton
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-
-@Serializable
-data class ImmichPersonDto(val id: String, val name: String = "", val isHidden: Boolean = false)
-
-@Serializable
-data class ImmichPeopleResponseDto(val people: List<ImmichPersonDto> = emptyList())
-
-interface PeopleSource {
-    /** Named, non-hidden people from the caller's Immich library, sorted by name. */
-    suspend fun namedPeople(): List<ImmichPersonItem>
-
-    /** Downloads a person's face thumbnail from Immich, crops square, and resizes to 256x256 JPEG. */
-    suspend fun faceThumbnailJpeg(personId: String): ByteArray
-}
 
 /**
  * Reads recognised people and face thumbnails from the caller's Immich library (shared by T-032
@@ -91,31 +73,10 @@ class PeopleApi @Inject constructor(
         }
     }
 
-    companion object {
-        const val AVATAR_PX = 256
-        private const val JPEG_QUALITY = 90
+    private companion object {
+        const val JPEG_QUALITY = 90
 
-        internal fun parseNamedPeople(raw: String, immichBaseUrl: String, json: Json): List<ImmichPersonItem> {
-            val base = immichBaseUrl.trimEnd('/')
-            val element = json.parseToJsonElement(raw)
-            val dtos: List<ImmichPersonDto> = when (element) {
-                is JsonObject -> json.decodeFromJsonElement<ImmichPeopleResponseDto>(element).people
-                is JsonArray -> json.decodeFromJsonElement<List<ImmichPersonDto>>(element)
-                else -> emptyList()
-            }
-            return dtos
-                .filter { !it.isHidden && it.name.isNotBlank() }
-                .map { dto ->
-                    ImmichPersonItem(
-                        id = dto.id,
-                        name = dto.name.trim(),
-                        thumbnailUrl = "$base/api/people/${dto.id}/thumbnail",
-                    )
-                }
-                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-        }
-
-        internal fun cropSquareAndResize(bitmap: Bitmap, sizePx: Int): Bitmap {
+        fun cropSquareAndResize(bitmap: Bitmap, sizePx: Int): Bitmap {
             val side = min(bitmap.width, bitmap.height)
             val x = (bitmap.width - side) / 2
             val y = (bitmap.height - side) / 2

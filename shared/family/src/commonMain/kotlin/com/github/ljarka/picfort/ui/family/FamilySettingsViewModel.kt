@@ -1,14 +1,11 @@
 package com.github.ljarka.picfort.ui.family
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.core.model.BirthDate
 import com.github.ljarka.picfort.core.model.SchoolMembership
 import com.github.ljarka.picfort.core.model.pollEvery
 import com.github.ljarka.picfort.core.ui.family.FamilyUserUi
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,14 +15,15 @@ import kotlinx.coroutines.launch
 
 private const val POLL_MILLIS = 60_000L
 
-@HiltViewModel
-class FamilySettingsViewModel @Inject constructor(
+/** Open for Android's `FamilySettingsHiltViewModel`, which only passes the parameters in. */
+open class FamilySettingsViewModel(
     private val repository: FamilyRepository,
     private val school: SchoolMembership,
-    savedState: SavedStateHandle,
+    /** Whose sheet opens at once, when Family is opened to edit one member. */
+    editUserId: String? = null,
 ) : ViewModel() {
 
-    private var initialEditUserId: String? = savedState.get<String>("editUserId")
+    private var initialEditUserId: String? = editUserId
 
     private val _state = MutableStateFlow(FamilySettingsUi(isLoading = true))
     val state: StateFlow<FamilySettingsUi> = _state.asStateFlow()

@@ -1,14 +1,11 @@
 package com.github.ljarka.picfort.ui.school
 
 import com.github.ljarka.picfort.core.model.SchoolMembership
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /** "Goes to school" in Family settings (T-068): a child row per family member on the server. */
-@Singleton
-class SchoolMembershipImpl @Inject constructor(private val repository: SchoolRepository) : SchoolMembership {
+class SchoolMembershipImpl(private val repository: SchoolRepository) : SchoolMembership {
 
     override val memberIds: Flow<Set<String>> =
         repository.children.map { children -> children.mapNotNullTo(HashSet()) { it.memberId } }

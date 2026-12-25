@@ -1,28 +1,17 @@
 package com.github.ljarka.picfort.ui.family
 
-import android.content.Context
-import com.github.ljarka.picfort.core.database.UserEntity
-import com.github.ljarka.picfort.core.database.UsersDao
 import com.github.ljarka.picfort.core.model.BirthDate
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.model.FamilyProfile
 import com.github.ljarka.picfort.core.model.ImmichUser
-import com.github.ljarka.picfort.core.model.ImmichUsersSync
-import com.github.ljarka.picfort.core.network.AccessTokenStore
-import com.github.ljarka.picfort.core.network.FrameSettingsStore
 import com.github.ljarka.picfort.core.network.PicfortServerException
-import com.github.ljarka.picfort.core.network.ServerUrlStore
 import com.github.ljarka.picfort.core.ui.family.FamilyUserUi
 import com.github.ljarka.picfort.core.ui.family.hiddenIds
 import com.github.ljarka.picfort.core.ui.family.immichMembers
 import com.github.ljarka.picfort.core.ui.family.mergeFamilyUsers
 import com.github.ljarka.picfort.core.ui.family.visibleMembers
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
-import javax.inject.Inject
-import javax.inject.Provider
-import javax.inject.Singleton
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,85 +19,35 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.todayIn
 
 /** Last `GET /family` response saved on disk so custom names and photos survive a cold start offline (T-032). */
 interface FamilyOfflineCopy {
     fun save(raw: String)
     fun load(): String?
     fun clear()
+
+    /** Who the members are in my Immich photos. Only the iPhone keeps it: Android starts without. */
+    fun saveMyPeople(people: Map<String, String>) = Unit
+    fun loadMyPeople(): Map<String, String> = emptyMap()
 }
-
-@Serializable
-private data class SavedFamilyProfiles(val server: String, val user: String, val raw: String)
-
-@Singleton
-class FileFamilyOfflineCopy @Inject constructor(
-    @ApplicationContext context: Context,
-    private val settings: FrameSettingsStore,
-    private val tokens: AccessTokenStore,
-    private val json: Json,
-) : FamilyOfflineCopy {
-    private val file = File(context.filesDir, "family_profiles.json")
-
-    override fun save(raw: String) {
-        val saved = SavedFamilyProfiles(settings.frameUrl, tokens.userId, raw)
-        runCatching { file.writeText(json.encodeToString(SavedFamilyProfiles.serializer(), saved)) }
-    }
-
-    override fun load(): String? {
-        val saved = runCatching {
-            json.decodeFromString(SavedFamilyProfiles.serializer(), file.readText())
-        }.getOrNull() ?: return null
-        if (saved.server != settings.frameUrl || saved.user != tokens.userId) {
-            file.delete()
-            return null
-        }
-        return saved.raw
-    }
-
-    override fun clear() {
-        runCatching { file.delete() }
-    }
-}
-
-/** What the merge needs of a synced user. */
-internal fun UserEntity.toImmichUser() = ImmichUser(id, name, avatarColor, hasProfileImage, profileChangedAt)
 
 /**
  * Single source of family members across the app (T-032): Wall, Shopping, Events, Receipts, Settings.
  */
-@Singleton
 class FamilyRepository(
     private val backend: FamilyBackend,
     private val people: PeopleSource,
     private val offline: FamilyOfflineCopy,
-    private val usersDao: UsersDao,
+    /** The people of the Immich server as this phone knows them; null before it has heard of any. */
+    private val immichUsers: Flow<List<ImmichUser>?>,
     private val immichServerUrl: () -> String,
     private val currentUserId: () -> String,
-    /** Fills [UsersDao] (the timeline sync); run when it's empty, e.g. right after login. */
+    /** Fills [immichUsers] (the timeline sync); run when it's empty, e.g. right after login. */
     private val syncImmichUsers: suspend () -> Unit = {},
 ) : FamilyMemberProvider {
-    @Inject
-    constructor(
-        backend: FamilyBackend,
-        people: PeopleSource,
-        offline: FamilyOfflineCopy,
-        usersDao: UsersDao,
-        serverUrlStore: ServerUrlStore,
-        accessTokenStore: AccessTokenStore,
-        usersSync: ImmichUsersSync,
-    ) : this(
-        backend = backend,
-        people = people,
-        offline = offline,
-        usersDao = usersDao,
-        immichServerUrl = { serverUrlStore.serverUrl },
-        currentUserId = { accessTokenStore.userId },
-        syncImmichUsers = { usersSync.sync() },
-    )
-
     override val myId: String get() = currentUserId()
     val isConfigured: Boolean get() = backend.isConfigured
 
@@ -121,15 +60,19 @@ class FamilyRepository(
 
     private val _canAddMembers = MutableStateFlow(backend.isConfigured)
 
-    private val _myPersonIds = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _myPersonIds = MutableStateFlow(if (backend.isConfigured) offline.loadMyPeople() else emptyMap())
     override val myPersonIds: Flow<Map<String, String>> = _myPersonIds
     val canAddMembers: StateFlow<Boolean> = _canAddMembers.asStateFlow()
 
-    /** Every Immich user merged with their custom profile (visible and hidden alike). */
+    /**
+     * Every Immich user merged with their custom profile (visible and hidden alike). Nobody while the Immich
+     * users aren't known: the profiles alone would give people other colors.
+     */
     val users: Flow<List<FamilyUserUi>> =
-        combine(usersDao.all(), profiles, _myPersonIds) { immichUsers, profMap, faces ->
+        combine(immichUsers, profiles, _myPersonIds) { known, profMap, faces ->
+            if (known == null) return@combine emptyList()
             mergeFamilyUsers(
-                immichUsers = immichUsers.map { it.toImmichUser() },
+                immichUsers = known,
                 profiles = profMap,
                 myId = myId,
                 immichServerUrl = immichServerUrl(),
@@ -147,17 +90,17 @@ class FamilyRepository(
     override val hiddenIds: Flow<Set<String>> = users.map { it.hiddenIds() }
 
     /** Refreshes profiles from the Picfort server; keeps the offline copy on network errors. */
-    private val syncingUsers = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val syncingUsers = Mutex()
 
     override suspend fun refresh(): PicfortServerException? {
         // Immich users come only from the sync stream. Before the Photos tab has ever synced
         // (a fresh install) there are none, so the Wall and Shopping had no names or avatars.
         // One at a time: on a big library this is a full timeline sync, and screens refresh every minute.
-        if (usersDao.all().first().isEmpty() && syncingUsers.compareAndSet(false, true)) {
+        if (immichUsers.first().isNullOrEmpty() && syncingUsers.tryLock()) {
             try {
                 runCatching { syncImmichUsers() }
             } finally {
-                syncingUsers.set(false)
+                syncingUsers.unlock()
             }
         }
         if (!backend.isConfigured) {
@@ -175,7 +118,10 @@ class FamilyRepository(
             profiles.value = fresh.associateBy { it.userId }
             offline.save(raw)
             // Optional: a server before T-052 has no /family/people; keep what we had.
-            runCatching { backend.myPeople() }.onSuccess { _myPersonIds.value = it }
+            runCatching { backend.myPeople() }.onSuccess {
+                _myPersonIds.value = it
+                offline.saveMyPeople(it)
+            }
             _supported.value = true
             // Set at creation from isConfigured: false on a fresh install until setup saves the server.
             _canAddMembers.value = true
@@ -226,7 +172,7 @@ class FamilyRepository(
         val hiddenChanged = !user.isMe && (newHidden != user.hidden || profiles.value[user.id]?.hidden != null)
         val birthDateStr = if (clearBirthDate) null else birthDate?.toIsoString()
         val birthDateChanged = clearBirthDate || (birthDate != user.birthDate)
-        val today = java.time.LocalDate.now().toString()
+        val today = todayIso()
 
         backend.update(
             userId = user.id,
@@ -245,7 +191,7 @@ class FamilyRepository(
     }
 
     suspend fun addMember(displayName: String, birthDate: BirthDate? = null, pickedPersonId: String? = null) {
-        val today = java.time.LocalDate.now().toString()
+        val today = todayIso()
         val birthDateStr = birthDate?.toIsoString()
         try {
             // Fetch the face first: a failure then doesn't leave a member without the chosen photo.
@@ -275,3 +221,5 @@ class FamilyRepository(
         return runCatching { backend.decodeProfiles(raw).associateBy { it.userId } }.getOrDefault(emptyMap())
     }
 }
+
+private fun todayIso(): String = Clock.System.todayIn(TimeZoneContext.System.currentTimeZone()).toString()

@@ -13,6 +13,7 @@ Server API: T-028 (`picfort-server/school.py`, `/school`, `school.db`).
 | `SchoolModels.kt` | Domain (`Child`, `Period`, `SchoolEntry`) and pure logic: `schoolDay` + `summaryLines` (the card), `visibleDays`, `startDay`, `fillBells`, `firstFreePeriod`, `subjects`, `teacherOf`, `spokenEntry` (TalkBack) |
 | `SchoolApi.kt` | DTOs and `SchoolBackend` over `PicfortServer`; `EntryDraft.wire()` sends every field (`null` clears) |
 | `SchoolRepository.kt` | `children` StateFlow, offline copy (`SchoolOfflineCopy`), not optimistic |
+| `SchoolMembershipImpl.kt` | `SchoolMembership` for Family's "Goes to school" switch (T-068) |
 | `SchoolViewModel.kt` | `SchoolUi`; the chosen child (`SelectedChild`); minute clock (`tick`), 60 s poll (`keepFresh`) |
 | `SchoolContent.kt` | The screen without its wiring: child chips, summary card, day chips + `HorizontalPager`, rows, sheets |
 | `SchoolForms.kt` | `ChildForm` (bells, remove), `EntryForm` ("Save and add next"), `BellsForm` (Fill in, Copy from), `CopyDayDialog`, `TimeField` |

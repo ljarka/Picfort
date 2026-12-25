@@ -3,10 +3,10 @@
 Domain models shared across all features and core modules. Compiles for Android and iOS ([ADR 0028](../../docs/decisions/0028-iphone-shared-kotlin.md)).
 
 ## Source folders
-- `commonMain` (both systems), only what School, Events and Shopping need: `FamilyMember`, `ImmichUser` and `FamilyProfile` (what it is merged from), `BirthDate`, `FamilyMemberProvider`,
+- `commonMain` (both systems), only what School, Events, Shopping and Family need: `FamilyMember`, `ImmichUser` and `FamilyProfile` (what it is merged from), `BirthDate`, `FamilyMemberProvider`,
   `SchoolMembership`, `AssistantProviders`, `ShoppingList`, `Receipt`, `Polling`, `FamilyEvent`,
   `FamilyEventsProvider`, `EventAlbum` (with `EventAlbumsProvider`). Dates are `kotlinx-datetime` (`api`). No `java.*` or `android.*` here.
-- `androidMain`: everything else, plus `BirthDate.formatDisplay` (month names from `java.time`). Move a file to
+- `androidMain`: everything else. Move a file to
   `commonMain` when a shared feature needs it.
 - `androidHostTest`: unit tests.
 
