@@ -49,7 +49,8 @@ and the frame stay on Android.
 | Step | Goal | Done when… |
 |---|---|---|
 | **Events on iPhone** ([T-160](../docs/tasks/T-160-events-shared-code.md), [T-161](../docs/tasks/T-161-events-on-iphone.md)) | The second tab: a tab bar, and members with their names, colors and photos. | An event added on the iPhone shows on Android. The same trial covers what T-158 left: typing, the time picker, airplane mode, VoiceOver. |
-| **Shopping on iPhone** *(to write)* | Lists with the offline copy; receipts typed by hand. | The list opens in a shop without a connection. |
+| **Shopping on iPhone** ([T-162](../docs/tasks/T-162-shopping-shared-code.md), [T-163](../docs/tasks/T-163-shopping-on-iphone.md)) | Lists with the offline copy; receipts typed by hand. | The list opens in a shop without a connection. |
+| **Gift ideas on iPhone** ([T-164](../docs/tasks/T-164-gift-ideas-on-iphone.md), draft) | The wishlist above the lists and in an event. | A gift reserved on the iPhone shows as reserved on Android. |
 | **Family on iPhone** *(to write)* | Members, their settings, children in School. | A child added on the iPhone shows in School on Android. |
 | **Wall on iPhone** *(to write)* | Posts with photos and reactions; animated GIFs need a decoder of our own. | A post with a photo goes both ways. |
 | **Setup on iPhone** *(to write)* | The real setup page and the family's invite instead of the pilot's form. | Someone in the family signs in without help. |

@@ -3,6 +3,8 @@ package com.github.ljarka.picfort.core.server
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
@@ -15,6 +17,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.appendPathSegments
 import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
 import io.ktor.http.takeFrom
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
@@ -48,8 +51,10 @@ class KtorPicfortServer(private val client: HttpClient, private val access: () -
                 request.query.forEach { (name, value) -> url.parameters.append(name, value) }
                 bearerAuth(access.token)
                 if (access.key.isNotEmpty()) header(PICFORT_KEY, access.key)
+                request.ifNoneMatch?.let { header(HttpHeaders.IfNoneMatch, it) }
                 if (request.method != ServerMethod.GET) {
                     request.json?.let { setBody(TextContent(it, ContentType.Application.Json)) }
+                    request.form?.let { setBody(it.toKtor()) }
                 }
             }
             return response.toReply(notFound)
@@ -62,6 +67,17 @@ class KtorPicfortServer(private val client: HttpClient, private val access: () -
 
     private fun base(): Url? = access()?.let { serverUrl(it.address) }
 }
+
+private fun PhotoForm.toKtor() = MultiPartFormDataContent(
+    formData {
+        fields.forEach { (name, value) -> append(name, value) }
+        val photo = headersOf(
+            HttpHeaders.ContentType to listOf(ContentType.Image.JPEG.toString()),
+            HttpHeaders.ContentDisposition to listOf("filename=\"$PHOTO_FILE_NAME\""),
+        )
+        append("photo", jpeg, photo)
+    },
+)
 
 private suspend fun HttpResponse.toReply(notFound: () -> PicfortServerException): ServerReply {
     val body = bodyAsText()

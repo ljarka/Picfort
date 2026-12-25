@@ -331,6 +331,9 @@ yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What com
 | [T-159](tasks/T-159-iphone-code-on-main.md) | The pilot's branch on `main`; CI compiles and tests the iPhone app on a Mac | `done` |
 | [T-160](tasks/T-160-events-shared-code.md) | Events moves to `:shared:events`; Android looks and works the same | `done` |
 | [T-161](tasks/T-161-events-on-iphone.md) | Events on the iPhone: a tab bar, members with names, colors and photos | `in-progress` |
+| [T-162](tasks/T-162-shopping-shared-code.md) | Shopping moves to `:shared:shopping`; Android looks and works the same | `in-progress` |
+| [T-163](tasks/T-163-shopping-on-iphone.md) | Shopping on the iPhone: lists with the offline copy, receipts, spending | `in-progress` |
+| [T-164](tasks/T-164-gift-ideas-on-iphone.md) | Gift ideas on the iPhone, above the lists and in an event | `draft` |
 
 ---
 

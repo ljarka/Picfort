@@ -1,5 +1,7 @@
 package com.github.ljarka.picfort.core.network
 
+import com.github.ljarka.picfort.core.server.PHOTO_FILE_NAME
+import com.github.ljarka.picfort.core.server.PhotoForm
 import com.github.ljarka.picfort.core.server.PicfortServer
 import com.github.ljarka.picfort.core.server.ServerMethod
 import com.github.ljarka.picfort.core.server.ServerReply
@@ -14,6 +16,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -113,14 +116,23 @@ class PicfortServerClient @Inject constructor(
         }
 }
 
-/** The request for the server at [base]. A change without JSON sends an empty body, a GET sends none. */
+/** The request for the server at [base]. A change without a body sends an empty one, a GET sends none. */
 internal fun ServerRequest.toOkHttp(base: HttpUrl): Request {
     val url = base.newBuilder()
     path.forEach { url.addPathSegment(it) }
     query.forEach { (name, value) -> url.addQueryParameter(name, value) }
     val body = when {
         method == ServerMethod.GET -> null
-        else -> json?.toRequestBody("application/json".toMediaType()) ?: ByteArray(0).toRequestBody()
+
+        else -> form?.toOkHttp() ?: json?.toRequestBody("application/json".toMediaType())
+            ?: ByteArray(0).toRequestBody()
     }
-    return Request.Builder().url(url.build()).method(method.name, body).build()
+    return Request.Builder().url(url.build()).method(method.name, body)
+        .apply { ifNoneMatch?.let { header("If-None-Match", it) } }
+        .build()
 }
+
+private fun PhotoForm.toOkHttp(): MultipartBody = MultipartBody.Builder().setType(MultipartBody.FORM)
+    .apply { fields.forEach { (name, value) -> addFormDataPart(name, value) } }
+    .addFormDataPart("photo", PHOTO_FILE_NAME, jpeg.toRequestBody("image/jpeg".toMediaType()))
+    .build()
