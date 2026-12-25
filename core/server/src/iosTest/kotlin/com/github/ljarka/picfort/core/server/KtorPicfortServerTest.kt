@@ -82,6 +82,21 @@ class KtorPicfortServerTest {
     }
 
     @Test
+    fun `a GIF goes as it is and a form can go without a photo`() = runTest {
+        val server = server("http://192.168.0.10:5050")
+        suspend fun sent(photo: FormPhoto?): String {
+            val form = PhotoForm(mapOf("text" to "Hahaha"), photo)
+            server.call(ServerRequest(ServerMethod.POST, listOf("wall"), form = form), ::gone)
+            return sent.last().body.toByteArray().decodeToString()
+        }
+        val gif = sent(FormPhoto("GIF89a".encodeToByteArray(), gif = true))
+        assertTrue(Regex("form-data; name=\"?photo\"?; filename=\"?photo.gif").containsMatchIn(gif), gif)
+        listOf("image/gif", "GIF89a", "Hahaha").forEach { assertTrue(it in gif, it) }
+        val text = sent(photo = null)
+        assertTrue("Hahaha" in text && "filename" !in text, text)
+    }
+
+    @Test
     fun `asking again names what is already known`() = runTest {
         val request = ServerRequest(ServerMethod.GET, listOf("lists", "7"), ifNoneMatch = "\"7-3\"")
         val reply = server("http://192.168.0.10:5050", code = 304, body = "").call(request, ::gone)

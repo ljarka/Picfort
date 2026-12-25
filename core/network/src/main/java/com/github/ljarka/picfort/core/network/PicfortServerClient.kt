@@ -1,6 +1,5 @@
 package com.github.ljarka.picfort.core.network
 
-import com.github.ljarka.picfort.core.server.PHOTO_FILE_NAME
 import com.github.ljarka.picfort.core.server.PhotoForm
 import com.github.ljarka.picfort.core.server.PicfortServer
 import com.github.ljarka.picfort.core.server.ServerMethod
@@ -134,5 +133,7 @@ internal fun ServerRequest.toOkHttp(base: HttpUrl): Request {
 
 private fun PhotoForm.toOkHttp(): MultipartBody = MultipartBody.Builder().setType(MultipartBody.FORM)
     .apply { fields.forEach { (name, value) -> addFormDataPart(name, value) } }
-    .addFormDataPart("photo", PHOTO_FILE_NAME, jpeg.toRequestBody("image/jpeg".toMediaType()))
+    .apply {
+        photo?.let { addFormDataPart("photo", it.fileName, it.bytes.toRequestBody(it.contentType.toMediaType())) }
+    }
     .build()
