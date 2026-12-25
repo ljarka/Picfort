@@ -6,6 +6,7 @@ import com.github.ljarka.picfort.core.model.FrameSender
 import com.github.ljarka.picfort.core.model.localImageUri
 import com.github.ljarka.picfort.core.network.CleartextNotAllowedException
 import com.github.ljarka.picfort.core.network.FrameSettingsStore
+import com.github.ljarka.picfort.core.network.NEEDS_API_KEY
 import com.github.ljarka.picfort.core.network.isPicfortKeyRejected
 import com.github.ljarka.picfort.core.network.normalizeFrameUrl
 import com.github.ljarka.picfort.core.network.notPicfortMessage
@@ -123,7 +124,7 @@ class FrameRepository @Inject constructor(
         return withContext(Dispatchers.IO) {
             try {
                 client.newCall(request).execute().use { response ->
-                    if (response.isPicfortKeyRejected()) return@use StatusCheck.Failed(WRONG_API_KEY)
+                    if (response.isPicfortKeyRejected()) return@use StatusCheck.Failed(NEEDS_API_KEY)
                     val payload = response.readParsedBody<FrameResponse>(json)
                     val body = payload.value
                     if (response.code == 200 && body?.status == "ok") {
@@ -158,7 +159,7 @@ class FrameRepository @Inject constructor(
         try {
             client.newCall(request).execute().use { response ->
                 if (response.isPicfortKeyRejected()) {
-                    return@use FrameResult.Error(WRONG_API_KEY)
+                    return@use FrameResult.Error(NEEDS_API_KEY)
                 }
                 val payload = response.readParsedBody<FrameResponse>(json)
                 map(response.code, payload.value)
@@ -170,6 +171,3 @@ class FrameRepository @Inject constructor(
         }
     }
 }
-
-/** What the UI says when the Picfort server rejects (or wants) its API key. */
-const val WRONG_API_KEY = "The Picfort server needs an API key, or the key is wrong"

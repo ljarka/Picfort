@@ -5,7 +5,10 @@ const val WRONG_API_KEY = "Wrong API key for the Picfort server"
 /** Why a call to the Picfort server failed, as the UI tells it. */
 sealed class PicfortServerException(message: String) : Exception(message) {
     class NotConfigured : PicfortServerException("Connect your Picfort server first")
-    class Unreachable(host: String) : PicfortServerException("Can't reach the Picfort server at $host")
+
+    /** No answer from [host]; [hint] says what this phone can do about it. */
+    class Unreachable(host: String, hint: String? = null) :
+        PicfortServerException(listOfNotNull("Can't reach the Picfort server at $host", hint).joinToString(". "))
 
     /** 401: the server didn't accept our Immich login (e.g. it uses another Immich). */
     class NotAccepted : PicfortServerException("The Picfort server didn't accept your Immich login")

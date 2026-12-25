@@ -28,7 +28,7 @@ internal const val PICFORT_KEY = "X-Picfort-Key"
 
 /**
  * Where the Picfort server is and what it lets us in with: the Immich token and, when it has one, its key.
- * Not a data class, so that neither can end up in a log through `toString()`.
+ * The token is empty before signing in: `/join` needs none (ADR 0026). Not a data class, so that neither can end up in a log through `toString()`.
  */
 class ServerAccess(val address: String, val token: String, val key: String = "")
 
@@ -49,7 +49,7 @@ class KtorPicfortServer(private val client: HttpClient, private val access: () -
                 method = HttpMethod(request.method.name)
                 url.appendPathSegments(request.path, encodeSlash = true)
                 request.query.forEach { (name, value) -> url.parameters.append(name, value) }
-                bearerAuth(access.token)
+                if (access.token.isNotEmpty()) bearerAuth(access.token)
                 if (access.key.isNotEmpty()) header(PICFORT_KEY, access.key)
                 request.ifNoneMatch?.let { header(HttpHeaders.IfNoneMatch, it) }
                 if (request.method != ServerMethod.GET) {
@@ -84,9 +84,7 @@ private fun PhotoForm.toKtor() = MultiPartFormDataContent(
 private suspend fun HttpResponse.toReply(notFound: () -> PicfortServerException): ServerReply {
     val body = bodyAsText()
     val code = status.value
-    if (code == 401 && headers[HttpHeaders.WWWAuthenticate].orEmpty().startsWith("Picfort-Key")) {
-        throw PicfortServerException.WrongApiKey()
-    }
+    if (isPicfortKeyRejected()) throw PicfortServerException.WrongApiKey()
     when (code) {
         in 200..299, 304 -> return ServerReply(code, body, headers[HttpHeaders.ETag])
 
@@ -105,8 +103,13 @@ private suspend fun HttpResponse.toReply(notFound: () -> PicfortServerException)
     }
 }
 
+/** 401 from the server's own key check, not from Immich. */
+internal fun HttpResponse.isPicfortKeyRejected(): Boolean =
+    status.value == 401 && headers[HttpHeaders.WWWAuthenticate].orEmpty().startsWith("Picfort-Key")
+
+internal fun jsonObject(body: String): JsonObject? =
+    runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject
+
 /** The server's own words: `{"message": "…"}`. */
-private fun errorMessage(body: String): String? {
-    val json = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject
-    return (json?.get("message") as? JsonPrimitive)?.takeIf { it.isString }?.content
-}
+private fun errorMessage(body: String): String? =
+    (jsonObject(body)?.get("message") as? JsonPrimitive)?.takeIf { it.isString }?.content

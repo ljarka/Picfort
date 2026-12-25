@@ -12,6 +12,10 @@ The Picfort server as code shared with iOS sees it: a contract, and the client b
   They add the Immich token and the Picfort key; shared code never sees either.
 - `LocalNetwork.kt` (package `…core.network`, both systems): plain http only on the local network
   (`isLocalNetworkHost`, `cleartextNotAllowedMessage`), `defaultSchemeFor` an address typed without one.
+- `SetupHints.kt` (package `…core.network`, both systems): setup mistakes and their fixes (T-086) and `ServerCheck`, what checking a
+  Picfort server says: `picfortUnreachableMessage`, `notPicfortMessage` (AirPlay on :5000, Immich's port), `picfortImmichProblem`
+  (the server's `/status` "immich"), `picfortWallProblem`, `immichUnreachableMessage`, `notImmichMessage` (`Server: picfort`).
+- iOS (`CheckPicfortServer.kt`): `/status`, then the Wall with my login; Android's is `PicfortServerCheck` in `:feature:frame`.
 - iOS (`ServerHttp.kt`): `serverHttpClient()` (no redirects, no cookies, nothing cached on disk, 15 s, the plain http rule) and
   `serverUrl()`, a typed address checked.
 - iOS (`ServerPhotos.kt`): `photosHttpClient()` for photos: the token only to the Immich and the Picfort address, the key only to
@@ -25,6 +29,6 @@ The Picfort server as code shared with iOS sees it: a contract, and the client b
 
 ## Verification
 ```bash
-./gradlew :core:server:iosSimulatorArm64Test   # needs a Mac: KtorPicfortServerTest, ServerUrlTest, LocalNetworkTest
-./gradlew :core:server:testDebugUnitTest :core:network:testDebugUnitTest   # Android: LocalNetworkTest, PicfortServerClientTest
+./gradlew :core:server:iosSimulatorArm64Test   # needs a Mac: KtorPicfortServerTest, CheckPicfortServerTest, ServerUrlTest, LocalNetworkTest, SetupHintsTest
+./gradlew :core:server:testDebugUnitTest :core:network:testDebugUnitTest   # Android: LocalNetworkTest, SetupHintsTest, PicfortServerClientTest
 ```

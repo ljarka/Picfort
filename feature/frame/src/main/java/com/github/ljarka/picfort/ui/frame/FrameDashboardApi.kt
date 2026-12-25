@@ -2,6 +2,7 @@ package com.github.ljarka.picfort.ui.frame
 
 import com.github.ljarka.picfort.core.network.CleartextNotAllowedException
 import com.github.ljarka.picfort.core.network.FrameSettingsStore
+import com.github.ljarka.picfort.core.network.NEEDS_API_KEY
 import com.github.ljarka.picfort.core.network.isPicfortKeyRejected
 import com.github.ljarka.picfort.core.network.normalizeFrameUrl
 import com.github.ljarka.picfort.core.network.readParsedBody
@@ -115,7 +116,7 @@ class FrameDashboardApi @Inject constructor(
 
     private fun <T> execute(request: Request, map: (Response) -> T): T = try {
         client.newCall(request).execute().use { response ->
-            if (response.isPicfortKeyRejected()) throw FrameException(WRONG_API_KEY)
+            if (response.isPicfortKeyRejected()) throw FrameException(NEEDS_API_KEY)
             map(response)
         }
     } catch (e: CleartextNotAllowedException) {
