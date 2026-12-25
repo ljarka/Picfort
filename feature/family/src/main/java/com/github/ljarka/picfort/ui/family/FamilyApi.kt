@@ -1,5 +1,6 @@
 package com.github.ljarka.picfort.ui.family
 
+import com.github.ljarka.picfort.core.model.FamilyProfile
 import com.github.ljarka.picfort.core.network.PicfortServerClient
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import javax.inject.Inject
@@ -34,18 +35,6 @@ data class MyPeopleDto(val people: Map<String, String> = emptyMap())
 
 @Serializable
 data class FamilyProfilesResponseDto(val profiles: List<FamilyProfileDto> = emptyList())
-
-data class FamilyProfile(
-    val userId: String,
-    val displayName: String? = null,
-    /** Absolute URL on the Picfort server, or null. */
-    val photoUrl: String? = null,
-    val hidden: Boolean? = null,
-    val manual: Boolean = false,
-    val birthDate: String? = null,
-    /** Initials instead of the Immich account picture ("Clear"). */
-    val noPhoto: Boolean = false,
-)
 
 internal fun FamilyProfileDto.toProfile(base: HttpUrl) = FamilyProfile(
     userId = userId,

@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 object PicfortIcons {
     val Cake: ImageVector by lazy { icon("Cake", CAKE) }
     val Repeat: ImageVector by lazy { icon("Repeat", REPEAT) }
+    val Event: ImageVector by lazy { icon("Event", EVENT) }
+    val School: ImageVector by lazy { icon("School", SCHOOL) }
 
     private fun icon(name: String, path: String) = ImageVector.Builder(
         name = name,
@@ -31,3 +33,10 @@ private const val CAKE =
 
 private const val REPEAT =
     "M7,7h10v3l4,-4 -4,-4v3H5v6h2V7zM17,17H7v-3l-4,4 4,4v-3h12v-6h-2v4z"
+
+private const val EVENT =
+    "M17,12h-5v5h5v-5zM16,1v2H8V1H6v2H5c-1.11,0 -1.99,0.9 -1.99,2L3,19c0,1.1 0.89,2 2,2h14c1.1,0 2,-" +
+        "0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2h-1V1h-2zM19,19H5V8h14v11z"
+
+private const val SCHOOL =
+    "M5,13.18v4L12,21l7,-3.82v-4L12,17l-7,-3.82zM12,3L1,9l11,6 9,-4.91V17h2V9L12,3z"

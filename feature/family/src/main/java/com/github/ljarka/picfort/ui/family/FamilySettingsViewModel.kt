@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.core.model.BirthDate
 import com.github.ljarka.picfort.core.model.SchoolMembership
 import com.github.ljarka.picfort.core.model.pollEvery
+import com.github.ljarka.picfort.core.ui.family.FamilyUserUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException

@@ -6,15 +6,18 @@ import com.github.ljarka.picfort.core.database.UsersDao
 import com.github.ljarka.picfort.core.model.BirthDate
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
+import com.github.ljarka.picfort.core.model.FamilyProfile
+import com.github.ljarka.picfort.core.model.ImmichUser
 import com.github.ljarka.picfort.core.model.ImmichUsersSync
-import com.github.ljarka.picfort.core.model.isTestAccount
-import com.github.ljarka.picfort.core.model.meFirst
 import com.github.ljarka.picfort.core.network.AccessTokenStore
 import com.github.ljarka.picfort.core.network.FrameSettingsStore
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import com.github.ljarka.picfort.core.network.ServerUrlStore
-import com.github.ljarka.picfort.core.ui.avatar.avatarColor
-import com.github.ljarka.picfort.core.ui.avatar.isChosenAvatarColor
+import com.github.ljarka.picfort.core.ui.family.FamilyUserUi
+import com.github.ljarka.picfort.core.ui.family.hiddenIds
+import com.github.ljarka.picfort.core.ui.family.immichMembers
+import com.github.ljarka.picfort.core.ui.family.mergeFamilyUsers
+import com.github.ljarka.picfort.core.ui.family.visibleMembers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -70,80 +73,8 @@ class FileFamilyOfflineCopy @Inject constructor(
     }
 }
 
-/**
- * Pure merge of Immich users (`UsersDao`) and Picfort server profiles (`/family`) (T-032):
- * - name = `display_name` ?: Immich name
- * - avatar = the face from **my** Immich people ([myPersonIds], T-073) ?: shared profile photo ?:
- *   Immich profile picture (unless `no_photo`) ?: initials on the Immich avatar color.
- *   Person ids belong to one Immich library, so each viewer sees the member's face from their own photos;
- *   the shared photo is only a fallback for viewers who haven't linked the member.
- * - hidden = `hidden` ?: `isTestAccount(Immich name)`; the logged-in user ([myId]) is never hidden.
- */
-fun mergeFamilyUsers(
-    immichUsers: List<UserEntity>,
-    profiles: Map<String, FamilyProfile>,
-    myId: String,
-    immichServerUrl: String,
-    myPersonIds: Map<String, String> = emptyMap(),
-): List<FamilyUserUi> {
-    val base = immichServerUrl.trimEnd('/')
-    fun myFace(memberId: String): String? =
-        myPersonIds[memberId]?.takeIf { base.isNotEmpty() }?.let { "$base/api/people/$it/thumbnail" }
-    val immichIds = immichUsers.mapTo(HashSet()) { it.id }
-    val manualProfiles = profiles.values.filter { it.manual || !immichIds.contains(it.userId) }
-    // Members without a picked color get aperture colors in id order: distinct and the same on every phone.
-    val fallbackIndex = (
-        immichUsers.filterNot { isChosenAvatarColor(it.avatarColor) }.map { it.id } +
-            manualProfiles.map { it.userId }
-        ).sorted().withIndex().associate { (i, id) -> id to i }
-    val immichList = immichUsers.map { u ->
-        val profile = profiles[u.id]
-        val shownName = profile?.displayName?.trim()?.takeIf { it.isNotEmpty() } ?: u.name
-        val immichAvatar = if (u.hasProfileImage && base.isNotEmpty()) {
-            "$base/api/users/${u.id}/profile-image?v=${u.profileChangedAt ?: 0}"
-        } else {
-            null
-        }
-        val noPhoto = profile?.noPhoto == true
-        val myFace = myFace(u.id)
-        val avatarUrl = myFace ?: profile?.photoUrl ?: immichAvatar.takeUnless { noPhoto }
-        val isMe = u.id == myId
-        val hidden = if (isMe) false else (profile?.hidden ?: isTestAccount(u.name))
-        FamilyUserUi(
-            id = u.id,
-            name = shownName,
-            immichName = u.name,
-            avatarUrl = avatarUrl,
-            immichAvatarUrl = immichAvatar,
-            hasCustomPhoto = myFace != null || profile?.photoUrl != null,
-            noPhoto = noPhoto,
-            color = avatarColor(u.avatarColor, fallbackIndex[u.id] ?: 0),
-            hidden = hidden,
-            isMe = isMe,
-            isImmichUser = true,
-            birthDate = BirthDate.parse(profile?.birthDate),
-        )
-    }
-
-    val manualList = manualProfiles.map { p ->
-        val myFace = myFace(p.userId)
-        FamilyUserUi(
-            id = p.userId,
-            name = p.displayName ?: "Member",
-            immichName = "",
-            avatarUrl = myFace ?: p.photoUrl,
-            immichAvatarUrl = null,
-            hasCustomPhoto = myFace != null || p.photoUrl != null,
-            color = avatarColor(null, fallbackIndex[p.userId] ?: 0),
-            hidden = p.hidden ?: false,
-            isMe = false,
-            isImmichUser = false,
-            birthDate = BirthDate.parse(p.birthDate),
-        )
-    }
-
-    return immichList + manualList
-}
+/** What the merge needs of a synced user. */
+internal fun UserEntity.toImmichUser() = ImmichUser(id, name, avatarColor, hasProfileImage, profileChangedAt)
 
 /**
  * Single source of family members across the app (T-032): Wall, Shopping, Events, Receipts, Settings.
@@ -198,7 +129,7 @@ class FamilyRepository(
     val users: Flow<List<FamilyUserUi>> =
         combine(usersDao.all(), profiles, _myPersonIds) { immichUsers, profMap, faces ->
             mergeFamilyUsers(
-                immichUsers = immichUsers,
+                immichUsers = immichUsers.map { it.toImmichUser() },
                 profiles = profMap,
                 myId = myId,
                 immichServerUrl = immichServerUrl(),
@@ -207,25 +138,13 @@ class FamilyRepository(
         }
 
     /** Visible Immich members (people who can post or write). */
-    override val members: Flow<List<FamilyMember>> = users.map { list ->
-        list.filter { !it.hidden && it.isImmichUser }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-            .map { it.toMember() }
-            .meFirst(myId)
-    }
+    override val members: Flow<List<FamilyMember>> = users.map { it.immichMembers(myId) }
 
     /** All visible family members (Immich and manual): Wall avatar row, Shopping, Events, pickers. */
-    override val allMembers: Flow<List<FamilyMember>> = users.map { list ->
-        list.filter { !it.hidden }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-            .map { it.toMember() }
-            .meFirst(myId)
-    }
+    override val allMembers: Flow<List<FamilyMember>> = users.map { it.visibleMembers(myId) }
 
     /** Ids of hidden users (default test accounts + explicitly hidden), whose posts the wall hides. */
-    override val hiddenIds: Flow<Set<String>> = users.map { list ->
-        list.filter { it.hidden }.mapTo(HashSet()) { it.id }
-    }
+    override val hiddenIds: Flow<Set<String>> = users.map { it.hiddenIds() }
 
     /** Refreshes profiles from the Picfort server; keeps the offline copy on network errors. */
     private val syncingUsers = java.util.concurrent.atomic.AtomicBoolean(false)

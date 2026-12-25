@@ -45,6 +45,7 @@ import com.github.ljarka.picfort.core.model.BirthDate
 import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.formatDisplay
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
+import com.github.ljarka.picfort.core.ui.family.FamilyUserUi
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset

@@ -19,6 +19,7 @@ import app.cash.paparazzi.Paparazzi
 import com.android.resources.NightMode
 import com.github.ljarka.picfort.core.model.BirthDate
 import com.github.ljarka.picfort.core.ui.avatar.avatarColor
+import com.github.ljarka.picfort.core.ui.family.FamilyUserUi
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import java.util.Locale
 import org.junit.Rule
