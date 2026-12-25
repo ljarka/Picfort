@@ -13,6 +13,8 @@ The Picfort server as code shared with iOS sees it: a contract, and the client b
   (`isLocalNetworkHost`, `cleartextNotAllowedMessage`), `defaultSchemeFor` an address typed without one.
 - iOS (`ServerHttp.kt`): `serverHttpClient()` (no redirects, no cookies, nothing cached on disk, 15 s, the plain http rule) and
   `serverUrl()`, a typed address checked.
+- iOS (`ServerPhotos.kt`): `photosHttpClient()` for photos: the token only to the Immich and the Picfort address, the key only to
+  Picfort, nothing to any other host (T-161, `ServerPhotosTest`).
 
 ## Rules
 - No dependencies on other modules, no `java.*` or `android.*`.

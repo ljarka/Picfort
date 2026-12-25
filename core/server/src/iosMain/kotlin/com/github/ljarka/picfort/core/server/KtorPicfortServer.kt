@@ -21,7 +21,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-private const val PICFORT_KEY = "X-Picfort-Key"
+internal const val PICFORT_KEY = "X-Picfort-Key"
 
 /**
  * Where the Picfort server is and what it lets us in with: the Immich token and, when it has one, its key.
