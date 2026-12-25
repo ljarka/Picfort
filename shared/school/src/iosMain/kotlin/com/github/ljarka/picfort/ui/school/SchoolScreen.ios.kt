@@ -10,11 +10,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.server.PicfortServer
+import com.github.ljarka.picfort.core.ui.time.is24HourClock
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import platform.Foundation.NSDateFormatter
-import platform.Foundation.NSLocale
-import platform.Foundation.currentLocale
 
 /** [SchoolViewModel] with what Hilt gives it on Android. The offline copy belongs to [address] and [userId]. */
 fun schoolViewModel(
@@ -42,7 +40,7 @@ fun SchoolScreen(viewModel: SchoolViewModel, onSettingsClick: () -> Unit, onOpen
     SchoolContent(
         state = state,
         locale = Locale.current,
-        is24Hour = is24Hour(),
+        is24Hour = is24HourClock(),
         actions = SchoolActions(
             onSelectChild = viewModel::selectChild,
             onSelectDay = viewModel::selectDay,
@@ -61,7 +59,3 @@ fun SchoolScreen(viewModel: SchoolViewModel, onSettingsClick: () -> Unit, onOpen
         ),
     )
 }
-
-/** The iPhone's own setting: "j" becomes a pattern with "a" (AM/PM) when it shows 12 hours. */
-private fun is24Hour(): Boolean =
-    NSDateFormatter.dateFormatFromTemplate("j", options = 0u, locale = NSLocale.currentLocale)?.contains('a') != true

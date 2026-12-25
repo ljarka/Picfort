@@ -52,6 +52,8 @@ compose-mp-foundation = { group = "org.jetbrains.compose.foundation", name = "fo
 compose-mp-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
 compose-mp-ui-graphics = { group = "org.jetbrains.compose.ui", name = "ui-graphics", version.ref = "composeMultiplatform" }
 compose-mp-material3 = { group = "org.jetbrains.compose.material3", name = "material3", version.ref = "composeMultiplatform" }
+# Swiping back on an iPhone.
+compose-mp-ui-backhandler = { group = "org.jetbrains.compose.ui", name = "ui-backhandler", version.ref = "composeMultiplatform" }
 # JetBrains stopped at this version; the icons don't change.
 compose-mp-material-icons-core = { group = "org.jetbrains.compose.material", name = "material-icons-core", version = "1.7.3" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version = "1.11.0" }
@@ -77,6 +79,7 @@ datastore-preferences = { group = "androidx.datastore", name = "datastore-prefer
 logging-interceptor = { group = "com.squareup.okhttp3", name = "logging-interceptor", version = "5.5.1" }
 coil = { group = "io.coil-kt.coil3", name = "coil-compose", version = "3.7.0" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version = "3.7.0" }
+coil-network-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version = "3.7.0" }
 coil-video = { group = "io.coil-kt.coil3", name = "coil-video", version = "3.7.0" }
 # The OpenGL build: the plain android-sdk needs Vulkan, which older phones (minSdk 26) may lack.
 maplibre-android = { group = "org.maplibre.gl", name = "android-sdk-opengl", version = "13.8.1" }

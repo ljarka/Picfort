@@ -1,6 +1,7 @@
 // Puts the test server into a known state for the Events flows (T-054, T-055) and Search (T-057).
 // Runs on the computer, so it talks to the test server on localhost, never the family's server.
 // Inputs (runScript env): BIRTH_DATE for Ola ("YYYY-MM-DD"); EVENTS=1 to ensure the filter events;
+// EVENTS_CLEAN=<title>|<title>… to delete the events with exactly these titles, left by earlier runs (T-161);
 // SCHOOL=1 to remove everyone from School (test server only); SCHOOL=2 then adds family members Ola
 // and Kuba with known timetables (Ola: Maths Mon, Art Tue; Kuba: Chess club Mon); SCHOOL_ADD=<title>
 // adds a Monday lesson to Ola, as another phone would;
@@ -85,6 +86,15 @@ if (typeof EVENTS !== "undefined" && EVENTS === "1") {
   }
   ensure("Basen T054", [ola, kuba])
   ensure("Wspolne T054", [])
+}
+
+if (typeof EVENTS_CLEAN !== "undefined" && EVENTS_CLEAN) {
+  const titles = EVENTS_CLEAN.split("|")
+  const day = new Date().toISOString().substring(0, 10)
+  check(http.get(server + "/events?after=" + day, { headers: headers }), "GET /events")
+    .filter(function (e) { return titles.indexOf(e.title) >= 0 }).forEach(function (e) {
+      check(http.request(server + "/events/" + e.id, { method: "DELETE", headers: headers }), "DELETE old " + e.title)
+    })
 }
 
 if (typeof SCHOOL !== "undefined" && SCHOOL === "1") {
