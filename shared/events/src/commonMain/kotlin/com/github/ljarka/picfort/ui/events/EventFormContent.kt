@@ -88,6 +88,8 @@ fun EventFormContent(
     onSelectAlbum: (EventAlbum) -> Unit = {},
     onShareWithFamilyChange: (Boolean) -> Unit = {},
     onRetryAlbums: () -> Unit = {},
+    /** Where the system's own way back (a swipe on an iPhone) is caught: it closes the form like the X does. */
+    systemBack: @Composable (onBack: () -> Unit) -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -139,6 +141,7 @@ fun EventFormContent(
             onClose()
         }
     }
+    systemBack(handleClose)
 
     if (showDiscardDialog) {
         AlertDialog(

@@ -330,7 +330,7 @@ yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What com
 | [T-158](tasks/T-158-school-on-iphone.md) | School on a real iPhone against the test server, then the owner's decision | `done` |
 | [T-159](tasks/T-159-iphone-code-on-main.md) | The pilot's branch on `main`; CI compiles and tests the iPhone app on a Mac | `done` |
 | [T-160](tasks/T-160-events-shared-code.md) | Events moves to `:shared:events`; Android looks and works the same | `done` |
-| [T-161](tasks/T-161-events-on-iphone.md) | Events on the iPhone: a tab bar, members with names, colors and photos | `ready` |
+| [T-161](tasks/T-161-events-on-iphone.md) | Events on the iPhone: a tab bar, members with names, colors and photos | `in-progress` |
 
 ---
 

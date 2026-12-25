@@ -1,0 +1,92 @@
+# T-161, Events on an iPhone: the tab bar, filter by member, add with a repeat, edit, delete, the question before
+# dropping changes, the last tab after a restart. Test server only.
+#   DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/events.yaml
+appId: com.github.ljarka.picfort
+name: Events on an iPhone (T-161)
+---
+- runScript:
+    file: ../scripts/test-data.js
+    env:
+      EVENTS: "1"
+      EVENTS_CLEAN: "Wycieczka T161|Wycieczka T161 b"
+      BIRTH_DATE: "2017-11-12"
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible: "Connect Picfort"
+    file: connect.yaml
+- extendedWaitUntil:
+    visible: "Events"
+    timeout: 15000
+- tapOn: "Events"
+- extendedWaitUntil:
+    visible: "Basen T054.*"
+    timeout: 15000
+
+# Filter by member, as in events-member-filter.yaml on Android
+- tapOn: "Kuba"
+- assertVisible: "Basen T054.*"
+- assertNotVisible: "Wspolne T054.*"
+- tapOn: "Kuba"
+- extendedWaitUntil:
+    visible: "Wspolne T054.*"
+    timeout: 5000
+
+# Add an event that repeats
+- tapOn: "Add event"
+- tapOn: "Title.*"
+- inputText: "Wycieczka T161"
+- tapOn: "Ola"
+- scrollUntilVisible:
+    element: "Doesn't repeat"
+- tapOn: "Doesn't repeat"
+- tapOn: "Every week"
+- tapOn: "^Save$"
+- extendedWaitUntil:
+    visible: "Wycieczka T161,.*Every week.*Ola.*"
+    timeout: 10000
+
+# Changes are not dropped without asking, also when swiped back
+- tapOn: "Wycieczka T161,.*"
+- extendedWaitUntil:
+    visible: "Added by .*"
+    timeout: 10000
+- assertNotVisible: "School"
+- tapOn: "Edit"
+- tapOn: "Title.*"
+- inputText: " b"
+- swipe:
+    start: 0%, 50%
+    end: 80%, 50%
+- assertVisible: "Discard changes?"
+- tapOn: "Keep editing"
+- tapOn: "^Save$"
+- extendedWaitUntil:
+    visible: "Wycieczka T161 b"
+    timeout: 10000
+
+# Delete it
+- tapOn: "Delete"
+- tapOn:
+    text: "Delete"
+    below: "Delete event.*"
+- extendedWaitUntil:
+    visible: "Add event"
+    timeout: 10000
+- assertNotVisible: "Wycieczka T161.*"
+
+# The app opens on the last tab
+- tapOn: "School"
+- extendedWaitUntil:
+    visible: "Edit timetable|.*Goes to school.*|Family settings"
+    timeout: 10000
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    notVisible: "Add event"
+    timeout: 10000
+- tapOn: "Events"
+- extendedWaitUntil:
+    visible: "Basen T054.*"
+    timeout: 15000

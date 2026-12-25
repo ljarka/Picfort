@@ -19,7 +19,11 @@ internal class Connection(
     private val token: String,
     private val key: String,
 ) {
+    /** For the Picfort server. */
     fun access() = ServerAccess(picfort, token, key)
+
+    /** For Immich, which never gets the Picfort key. */
+    fun immichAccess() = ServerAccess(immich, token)
 
     /** False when the Keychain refused: the login would be gone at the next start. */
     fun save(): Boolean {

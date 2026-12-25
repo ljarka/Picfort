@@ -3,7 +3,7 @@
 Family events as code for Android and iOS (T-160, [ADR 0028](../../docs/decisions/0028-iphone-shared-kotlin.md)): upcoming
 and past events, the detail, the form, repeats, birthdays, who an event is for. Used only by
 [`:feature:events`](../../feature/events/AGENTS.md), which has the Android parts, the screenshots and the Maestro flows,
-and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md), from T-161 on.
+and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md), since T-161.
 
 ## Scope & Files (package `…picfort.ui.events`)
 
@@ -18,6 +18,7 @@ and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md), from T-161 on.
 | `EventFormContent.kt` | The form with its date, time and repeat pickers |
 | `EventMembers.kt` | "Who": `membersOf`, `MemberStack`, `WhoLine`, `WhoField`, `forMember` |
 | `EventAlbumUi.kt` | Album cover, detail card, album picker, who an album still has to be shared with (T-026) |
+| `EventsScreen.ios.kt` | iOS: `EventsTab` (what is open, kept while another tab shows), `EventsScreen` with its wiring, swipe back, Apple Maps |
 | `EventsTime.kt` | `formatDate`: `java.time` on Android, `NSDateFormatter` on iOS; `hhmm()` |
 
 ## Rules for this module
@@ -27,6 +28,8 @@ and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md), from T-161 on.
   compile to one class and the APK build fails.
 - Albums are optional: with `eventAlbums = null` the form has no album field and the detail no album card. The form still
   carries the event's `albumId`, so saving there doesn't clear it. A PATCH sends only the fields that changed.
+- `systemBack` in the form catches the system's way back, so that a swipe on an iPhone asks before dropping changes; Android has
+  its `BackHandler` in `:feature:events`.
 - `EventDto` must not declare a companion object (it would replace the kotlinx serializer's).
 - `formatDate` patterns are Unicode ones, read the same way by both systems.
 - Depends only on `:core:model`, `:core:ui` and `:core:server`; Coil for album covers.

@@ -18,6 +18,10 @@ name: School on an iPhone (T-158)
     when:
       visible: "Connect Picfort"
     file: connect.yaml
+- extendedWaitUntil:
+    visible: "School"
+    timeout: 15000
+- tapOn: "School"
 
 # Two children, different timetables
 - extendedWaitUntil:

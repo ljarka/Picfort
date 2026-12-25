@@ -30,6 +30,7 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.androidx.lifecycle.runtime.compose)
+            implementation(libs.compose.mp.ui.backhandler)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

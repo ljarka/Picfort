@@ -1,7 +1,7 @@
 # iosApp
 
-The iPhone app: the counterpart of `:app`, over the modules shared with Android. So far with School only
-(T-158, [ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
+The iPhone app: the counterpart of `:app`, over the modules shared with Android. So far with
+Events and School (T-158, T-161, [ADR 0028](../docs/decisions/0028-iphone-shared-kotlin.md)).
 
 One folder is two things: the Gradle module `:iosApp` (the Kotlin framework `PicfortKit`) and the Xcode
 project that builds, links and signs it.
@@ -11,9 +11,12 @@ project that builds, links and signs it.
 | File | Purpose |
 |---|---|
 | `Picfort/PicfortApp.swift` | All the Swift there is: shows `picfortViewController()` |
-| `src/iosMain/…/ios/PicfortApp.kt` | The connect form or School; what the gear and "+" say |
+| `src/iosMain/…/ios/PicfortApp.kt` | The connect form or the two tabs (`Session`: the objects of whoever is signed in); what the gear, "+" and a birthday say |
 | `…/ConnectScreen.kt`, `Connector.kt` | The pilot's plain form: signs in to Immich, then asks Picfort for `/school` with that login |
 | `…/Connection.kt`, `Keychain.kt` | Who is signed in: token and key in the Keychain, the rest in `NSUserDefaults` |
+| `…/IosFamily.kt`, `ImmichUsers.kt` | `FamilyMemberProvider`, read only: people from Immich, the rest from `GET /family` and `/family/people` |
+| `…/SavedFamily.kt` | The last family on disk (`family.json`) for a start without a connection, for this server and user |
+| `…/MemberPhotos.kt` | Coil with the login, its own folder in Caches |
 | `Config.xcconfig` | All build settings (iOS 18+, iPhone only). `project.pbxproj` only points to it |
 | `Picfort/Info.plist` | 120 Hz, the local network question, plain http |
 
@@ -21,6 +24,11 @@ project that builds, links and signs it.
 
 - Depends only on `:core:model`, `:core:ui`, `:core:server` and `:shared:*`; no `java.*`, no Hilt. Objects are made by hand.
 - The password is used once and never saved. Token and key never go to logs or `toString()`.
+- Photo addresses come from the servers' answers: only `photosHttpClient` (`:core:server`) may load them. It decides who gets
+  the token and the key.
+- Immich's people come from the sync stream, not `GET /api/users`: only the stream says that nobody picked a color, and
+  then both phones must hand out the same one (`mergeFamilyUsers`).
+- Signing out deletes the saved family and the photos.
 - **Plain http is allowed twice**: iOS reads `Info.plist`, our code asks `isLocalNetworkHost` (`:core:server`).
   Change both together. iOS can't write "172.16–31" or "any name without a dot" there; `NSAllowsLocalNetworking` covers them.
 - The Keychain outlives a deleted app: `Connection.load()` clears what an earlier install left.
@@ -50,10 +58,12 @@ xcrun devicectl device process launch --device <iPhone id> --terminate-existing 
 Needs a Mac with Xcode. GitHub's `iphone.yml` runs the first two commands; Maestro only runs here. Test server only.
 
 ```bash
-./gradlew :iosApp:iosSimulatorArm64Test :core:server:iosSimulatorArm64Test :shared:school:iosSimulatorArm64Test
+./gradlew :iosApp:iosSimulatorArm64Test :core:server:iosSimulatorArm64Test :shared:school:iosSimulatorArm64Test \
+  :shared:events:iosSimulatorArm64Test :core:ui:iosSimulatorArm64Test
 xcodebuild -project iosApp/Picfort.xcodeproj -scheme Picfort -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath iosApp/build/xcode build
 xcrun simctl install booted iosApp/build/xcode/Build/Products/Debug-iphonesimulator/Picfort.app
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school.yaml          # signs in when needed
+DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/events.yaml
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school-offline.yaml  # test server stopped, see the file
 ```
