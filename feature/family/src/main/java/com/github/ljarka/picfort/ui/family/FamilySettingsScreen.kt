@@ -57,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -66,39 +65,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.github.ljarka.picfort.core.model.BirthDate
-import com.github.ljarka.picfort.core.model.FamilyMember
 import com.github.ljarka.picfort.core.model.formatDisplay
 import com.github.ljarka.picfort.core.ui.avatar.MemberAvatar
+import com.github.ljarka.picfort.core.ui.family.FamilyUserUi
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-
-/** One family member in Settings -> Family (T-032, T-034). */
-data class FamilyUserUi(
-    val id: String,
-    /** Shown name (`display_name` ?: [immichName]). */
-    val name: String,
-    val immichName: String = "",
-    val avatarUrl: String?,
-    val immichAvatarUrl: String? = null,
-    val hasCustomPhoto: Boolean = false,
-    /** "Clear" was used: initials even though Immich has a picture. */
-    val noPhoto: Boolean = false,
-    val color: Color,
-    val hidden: Boolean = false,
-    val isMe: Boolean = false,
-    val isImmichUser: Boolean = true,
-    val birthDate: BirthDate? = null,
-) {
-    fun toMember() = FamilyMember(
-        id = id,
-        name = name,
-        avatarUrl = avatarUrl,
-        color = color,
-        isImmichUser = isImmichUser,
-        birthDate = birthDate,
-    )
-}
 
 data class AddPersonUi(
     val name: String = "",
