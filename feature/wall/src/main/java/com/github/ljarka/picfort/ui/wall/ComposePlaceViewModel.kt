@@ -1,6 +1,5 @@
 package com.github.ljarka.picfort.ui.wall
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -12,15 +11,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/** The compose sheet's place and, for a note on the map, its sending. */
-data class ComposeState(
-    val place: PlaceState = PlaceState.None,
-    val sending: Boolean = false,
-    val error: String? = null,
-    /** The id of the note just posted. */
-    val postedId: Int? = null,
-)
 
 /** Behind the compose sheet (T-154), on the Wall and on the map. A new sheet always starts without a place. */
 @HiltViewModel
@@ -56,7 +46,7 @@ class ComposePlaceViewModel @Inject constructor(
     }
 
     /** Posts a note from the map; never without a place. */
-    fun sendNote(text: String, photo: Uri?) {
+    fun sendNote(text: String, photo: String?) {
         val place = (_state.value.place as? PlaceState.Found)?.place ?: return
         if (_state.value.sending) return
         _state.update { it.copy(sending = true, error = null) }

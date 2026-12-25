@@ -1,6 +1,7 @@
 package com.github.ljarka.picfort.core.ui.component
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -15,14 +16,21 @@ object PicfortIcons {
     val ShoppingCart: ImageVector by lazy { icon("ShoppingCart", CART) }
     val PhotoCamera: ImageVector by lazy { icon("PhotoCamera", LENS, CAMERA) }
     val BarChart: ImageVector by lazy { icon("BarChart", BARS) }
+    val Image: ImageVector by lazy { icon("Image", IMAGE) }
+    val Location: ImageVector by lazy { icon("Location", LOCATION) }
+    val PushPin: ImageVector by lazy { icon("PushPin", PUSH_PIN) }
+    val PhotoFrame: ImageVector by lazy { icon("PhotoFrame", PHOTO_FRAME, fillType = PathFillType.EvenOdd) }
+    val Favorite: ImageVector by lazy { icon("Favorite", FAVORITE) }
+    val ChatBubble: ImageVector by lazy { icon("ChatBubble", CHAT_BUBBLE) }
 
-    private fun icon(name: String, vararg paths: String) = ImageVector.Builder(
-        name = name,
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply { paths.forEach { addPath(addPathNodes(it), fill = SolidColor(Color.Black)) } }.build()
+    private fun icon(name: String, vararg paths: String, fillType: PathFillType = PathFillType.NonZero) =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply { paths.forEach { addPath(addPathNodes(it), fillType, fill = SolidColor(Color.Black)) } }.build()
 }
 
 private const val CAKE =
@@ -58,3 +66,28 @@ private const val CART =
         "1 -0.25,-0.25l0.03,-0.12 0.9,-1.63h7.45c0.75,0 1.41,-0.41 1.75,-1.03l3.58,-6.49c0.08,-0." +
         "14 0.12,-0.31 0.12,-0.48 0,-0.55 -0.45,-1 -1,-1H5.21l-0.94,-2H1zM17,18c-1.1,0 -1.99,0.9 " +
         "-1.99,2s0.89,2 1.99,2 2,-0.9 2,-2 -0.9,-2 -2,-2z"
+
+private const val IMAGE =
+    "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5," +
+        "13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z"
+
+private const val LOCATION =
+    "M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -" +
+        "2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z"
+
+private const val PUSH_PIN =
+    "M16,9V4l1,0c0.55,0 1,-0.45 1,-1v0c0,-0.55 -0.45,-1 -1,-1H7C6.45,2 6,2.45 6,3v0c0,0.55 0.45,1 1,1" +
+        "l1,0v5c0,1.66 -1.34,3 -3,3h0v2h5.97v7l1,1l1,-1v-7H19v-2h0C17.34,12 16,10.66 16,9z"
+
+private const val PHOTO_FRAME =
+    "M4,2h16a2,2 0,0 1,2 2v11a2,2 0,0 1,-2 2H4a2,2 0,0 1,-2 -2V4a2,2 0,0 1,2 -2zM4.5,4.5v10h15v-10zM6" +
+        ".5,12.5l3,-4 2.25,3 1.75,-2.25 3.5,3.25zM15,6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM11,1" +
+        "7h2v2h4v2H7v-2h4z"
+
+private const val FAVORITE =
+    "M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.0" +
+        "9,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z"
+
+private const val CHAT_BUBBLE =
+    "M20,2L4,2c-1.1,0 -2,0.9 -2,2v18l4,-4h14c1.1,0 2,-0.9 2,-2L22,4c0,-1.1 -0.9,-2 -2,-2zM20,16L6,16l" +
+        "-2,2L4,4h16v12z"

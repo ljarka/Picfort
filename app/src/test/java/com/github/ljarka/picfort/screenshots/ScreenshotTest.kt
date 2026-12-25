@@ -54,8 +54,8 @@ import com.github.ljarka.picfort.ui.shopping.ShoppingTabContent
 import com.github.ljarka.picfort.ui.wall.FamilyWallContent
 import com.github.ljarka.picfort.ui.wall.FamilyWallUiState
 import com.github.ljarka.picfort.ui.wall.WallPost
-import java.time.Instant
 import java.util.Locale
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.junit.Rule
@@ -113,7 +113,7 @@ class ScreenshotTest {
         photoWidth = photo?.first,
         photoHeight = photo?.second,
         pinned = pinned,
-        created = Instant.ofEpochMilli(NOW - minutesAgo * 60_000),
+        created = Instant.fromEpochMilliseconds(NOW - minutesAgo * 60_000),
     )
 
     private val wallPosts = listOf(

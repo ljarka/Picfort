@@ -69,7 +69,7 @@ feature/wall/            Family Wall feed, reactions, frame photo card + today p
 feature/shopping/        Shared shopping lists + offline copy, receipts, spending, wishlist
 feature/events/          Family events (upcoming/past, detail, form, reminders)
 feature/school/          School timetables per child
-shared/{school,events,shopping,family}/  Screens and logic of the feature modules of the same name, for Android and iOS
+shared/{school,events,shopping,family,wall}/  Screens and logic of the feature modules of the same name, for Android and iOS
 iosApp/                  iPhone app, so far with Shopping, Events, School and Family (ADR 0028)
 feature/school-journal/  Optional school e-journal grades & messages (ADR 0017)
 feature/family/          Family member profiles, avatars, birth dates

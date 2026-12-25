@@ -46,6 +46,7 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 | `:shared:shopping` | Lists, receipts, spending, logic and server calls of `:feature:shopping`; Android + iOS | done |
 | `:shared:family` | Members and their settings, logic and server calls of `:feature:family`; Android + iOS | done |
 | `:shared:school` | Screens, logic and server calls of `:feature:school`; Android + iOS | done |
+| `:shared:wall` | Feed, posts, comments, reactions, logic and server calls of `:feature:wall`; Android + iOS | done |
 | `:feature:timeline` | Photo timeline, justified layout, full-screen viewer, albums, search, sync | done |
 | `:feature:school-journal` | School-server grades & messages, "new" dot on Wall/School, notifications; removable (ADR 0017) | done |
 | `:feature:map` | Family map: everyone's last position, notes (Wall posts with a place), my best photos, sending this phone's, Settings → "Location" | in progress |
