@@ -104,7 +104,12 @@ name: School on an iPhone (T-158)
     timeout: 5000
 - tapOn: "Done editing"
 
-# "+": children come from Android for now
+# "+" opens Family, where "Goes to school" is; back returns to School
 - tapOn: "Family settings"
-- assertVisible: "Add children on Android"
-- tapOn: "Close"
+- extendedWaitUntil:
+    visible: "Add person"
+    timeout: 10000
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Edit timetable"
+    timeout: 5000

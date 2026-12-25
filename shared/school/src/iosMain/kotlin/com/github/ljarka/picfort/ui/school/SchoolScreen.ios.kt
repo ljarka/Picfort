@@ -8,27 +8,34 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
+import com.github.ljarka.picfort.core.model.SchoolMembership
 import com.github.ljarka.picfort.core.server.PicfortServer
 import com.github.ljarka.picfort.core.ui.time.is24HourClock
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-/** [SchoolViewModel] with what Hilt gives it on Android. The offline copy belongs to [address] and [userId]. */
-fun schoolViewModel(
-    server: PicfortServer,
-    address: String,
-    userId: String,
-    familyMembers: FamilyMemberProvider,
-): SchoolViewModel {
-    val api = SchoolApi(server, Json { ignoreUnknownKeys = true })
-    val repository = SchoolRepository(api, FileSchoolOfflineCopy(address, userId))
-    return SchoolViewModel(repository, server, familyMembers, SavedSelectedChild())
+/**
+ * The School tab of someone signed in, with what Hilt makes on Android. The offline copy belongs to [address] and
+ * [userId].
+ */
+class SchoolTab(server: PicfortServer, address: String, userId: String, familyMembers: FamilyMemberProvider) {
+    private val repository =
+        SchoolRepository(SchoolApi(server, Json { ignoreUnknownKeys = true }), FileSchoolOfflineCopy(address, userId))
+    internal val viewModel = SchoolViewModel(repository, server, familyMembers, SavedSelectedChild())
+
+    /** Family's "Goes to school": over the same children, so a change shows here at once. */
+    val membership: SchoolMembership = SchoolMembershipImpl(repository)
+
+    fun close() = viewModel.viewModelScope.cancel()
 }
 
 /** The School tab on an iPhone: what `SchoolScreen` in `:feature:school` is on Android. */
 @Composable
-fun SchoolScreen(viewModel: SchoolViewModel, onSettingsClick: () -> Unit, onOpenFamily: () -> Unit) {
+fun SchoolScreen(tab: SchoolTab, onSettingsClick: () -> Unit, onOpenFamily: () -> Unit) {
+    val viewModel = tab.viewModel
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, lifecycle) {

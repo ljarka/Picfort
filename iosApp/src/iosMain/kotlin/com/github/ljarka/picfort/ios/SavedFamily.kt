@@ -1,5 +1,7 @@
 package com.github.ljarka.picfort.ios
 
+import com.github.ljarka.picfort.core.model.ImmichUser
+import com.github.ljarka.picfort.ui.family.FamilyOfflineCopy
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.serialization.Serializable
@@ -15,8 +17,27 @@ import platform.Foundation.create
 import platform.Foundation.stringWithContentsOfURL
 import platform.Foundation.writeToURL
 
+/** What both servers last said about the family. */
 @Serializable
-private data class SavedFamilyFile(val server: String, val user: String, val family: FamilyAnswers)
+private data class SavedFamilyFile(
+    val server: String,
+    val user: String,
+    /** Null until Immich has answered once. */
+    val users: List<SavedUser>? = null,
+    /** The answer to `GET /family` as it came. */
+    val profiles: String? = null,
+    /** Member id → who they are in my Immich photos. */
+    val faces: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+private data class SavedUser(
+    val id: String,
+    val name: String,
+    val avatarColor: String? = null,
+    val hasProfileImage: Boolean = false,
+    val profileChangedAt: Long? = null,
+)
 
 /**
  * The last known family in a JSON file, for a start without a connection. Ignored (and deleted) when someone
@@ -27,24 +48,47 @@ internal class SavedFamily(
     private val server: String,
     private val user: String,
     private val file: NSURL? = familyFile(),
-) {
+) : FamilyOfflineCopy {
+    private var saved = read() ?: SavedFamilyFile(server, user)
 
-    fun save(family: FamilyAnswers) {
+    val users: List<ImmichUser>?
+        get() = saved.users?.map { ImmichUser(it.id, it.name, it.avatarColor, it.hasProfileImage, it.profileChangedAt) }
+
+    fun saveUsers(users: List<ImmichUser>) = write(
+        saved.copy(
+            users = users.map { SavedUser(it.id, it.name, it.avatarColor, it.hasProfileImage, it.profileChangedAt) },
+        ),
+    )
+
+    override fun save(raw: String) = write(saved.copy(profiles = raw))
+
+    override fun load(): String? = saved.profiles
+
+    /** Only the profiles: the server doesn't have them any more. */
+    override fun clear() = write(saved.copy(profiles = null))
+
+    override fun saveMyPeople(people: Map<String, String>) = write(saved.copy(faces = people))
+
+    override fun loadMyPeople(): Map<String, String> = saved.faces
+
+    /** Every minute brings the same family again: only a change is written. */
+    private fun write(family: SavedFamilyFile) {
+        if (family == saved) return
+        saved = family
         val target = file ?: return
-        val text = Json.encodeToString(SavedFamilyFile.serializer(), SavedFamilyFile(server, user, family))
-        val written = NSString.create(string = text)
+        val written = NSString.create(string = Json.encodeToString(SavedFamilyFile.serializer(), family))
             .writeToURL(target, atomically = true, encoding = NSUTF8StringEncoding, error = null)
         if (written) target.setResourceValue(true, forKey = NSURLIsExcludedFromBackupKey, error = null)
     }
 
-    fun load(): FamilyAnswers? {
+    private fun read(): SavedFamilyFile? {
         val text = file?.let { NSString.stringWithContentsOfURL(it, NSUTF8StringEncoding, null) } ?: return null
-        val saved = runCatching { Json.decodeFromString(SavedFamilyFile.serializer(), text) }.getOrNull()
-        if (saved == null || saved.server != server || saved.user != user) {
+        val found = runCatching { Json.decodeFromString(SavedFamilyFile.serializer(), text) }.getOrNull()
+        if (found == null || found.server != server || found.user != user) {
             delete()
             return null
         }
-        return saved.family
+        return found
     }
 
     fun delete() {

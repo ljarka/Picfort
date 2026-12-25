@@ -16,6 +16,7 @@
 // ALBUM_CLEAN=<name> (with PHOTO) to check the photo is in Immich and not trashed, then delete
 // album <name> (viewer trash + restore test, T-118).
 // REMINDER=<title> to put event <title> today, REMINDER_IN minutes from now (default 3, local time; T-039).
+// FAMILY_CLEAN=<name>|<name>… to delete the members added by hand with exactly these names, left by earlier runs (T-166).
 // SHOPPING_CLEAN=<title> to delete the lists with exactly this title, archived ones too (T-163).
 // SHOPPING=<title> to put a fresh list <title> with "Mleko", "Chleb", "Jajka" (T-040); sets
 // output.reminderHour12 / reminderAmPm / reminderMinute (the time picker's 12-hour dial) and reminderLabel
@@ -53,6 +54,17 @@ function memberId(name) {
   const p = profiles.find(function (p) { return p.display_name === name })
   if (!p) throw new Error("Test member " + name + " is missing on the test server")
   return p.user_id
+}
+if (typeof FAMILY_CLEAN !== "undefined" && FAMILY_CLEAN) {
+  const names = FAMILY_CLEAN.split("|")
+  const school = check(http.get(server + "/school", { headers: headers }), "GET /school").children
+  check(http.get(server + "/family", { headers: headers }), "GET /family").profiles
+    .filter(function (p) { return p.manual && names.indexOf(p.display_name) >= 0 }).forEach(function (p) {
+      school.filter(function (c) { return c.immich_user_id === p.user_id }).forEach(function (c) {
+        check(http.request(server + "/school/children/" + c.id, { method: "DELETE", headers: headers }), "DELETE child")
+      })
+      check(http.request(server + "/family/" + p.user_id, { method: "DELETE", headers: headers }), "DELETE " + p.display_name)
+    })
 }
 if (typeof BIRTH_DATE !== "undefined" && BIRTH_DATE) {
   const ola = memberId("Ola")

@@ -15,6 +15,7 @@ screenshots, and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md).
 | `FamilySettingsContent.kt` | `FamilySettings` (the screen with its sheets), the list of members, the screen's state |
 | `FamilyMemberSheets.kt` | The forms: a member, a new person, the birthday |
 | `PeoplePickerSheet.kt` | Choosing a face |
+| `iosMain/…/FamilyScreen.ios.kt` | iPhone (T-166): the screen's wiring, swipe back |
 | `BirthDateFormat.kt` | "17 May · 36"; the month's name comes from the system |
 
 ## Rules for this module

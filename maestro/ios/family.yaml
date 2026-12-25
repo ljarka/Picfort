@@ -1,0 +1,102 @@
+# T-166, Family on an iPhone: a child added here with a face and a birthday shows in School, a new name shows there
+# too, a birthday opens its member, delete. Test server only.
+#   DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/family.yaml
+appId: com.github.ljarka.picfort
+name: Family on an iPhone (T-166)
+---
+- runScript:
+    file: ../scripts/test-data.js
+    env:
+      PEOPLE: "1"
+      BIRTH_DATE: "2017-11-12"
+      FAMILY_CLEAN: "Zosia T166|Zosia T166 b"
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible: "Connect Picfort"
+    file: connect.yaml
+- extendedWaitUntil:
+    visible: "School"
+    timeout: 15000
+- tapOn: "School"
+
+# Add a child with a face from Immich
+- tapOn: "Family settings"
+- extendedWaitUntil:
+    visible: "Add person"
+    timeout: 15000
+- tapOn: "Add person"
+- tapOn: "Name.*"
+- inputText: "Zosia T166"
+- tapOn: "Choose from Immich"
+- extendedWaitUntil:
+    visible: "Osoba 01"
+    timeout: 15000
+- tapOn:
+    text: "Osoba 01"
+    index: 0
+- extendedWaitUntil:
+    visible: "Add family member"
+    timeout: 5000
+- tapOn: "^Add person$"
+- extendedWaitUntil:
+    notVisible: "Add family member"
+    timeout: 15000
+
+# She goes to school, and gets another name
+- scrollUntilVisible:
+    element: "Zosia T166"
+- tapOn: "Zosia T166"
+- tapOn: "Name"
+- inputText: " b"
+- scrollUntilVisible:
+    element: "Goes to school"
+- tapOn: "Goes to school"
+- scrollUntilVisible:
+    element: "^Save$"
+- tapOn: "^Save$"
+- extendedWaitUntil:
+    notVisible: "Goes to school"
+    timeout: 15000
+- swipe:
+    start: 0%, 50%
+    end: 80%, 50%
+- extendedWaitUntil:
+    visible: "Zosia T166 b"
+    timeout: 10000
+
+# The gear opens Family as well; delete her
+- tapOn: "Settings"
+- tapOn: "Family settings"
+- extendedWaitUntil:
+    visible: "Add person"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Zosia T166 b"
+- tapOn: "Zosia T166 b"
+- scrollUntilVisible:
+    element: "Delete member"
+- tapOn: "Delete member"
+- tapOn: "^Delete$"
+- extendedWaitUntil:
+    notVisible: "Zosia T166 b"
+    timeout: 15000
+- tapOn: "Back"
+
+# A birthday opens the member it belongs to
+- tapOn: "Events"
+- scrollUntilVisible:
+    element: "Ola's birthday.*"
+- tapOn: "Ola's birthday.*"
+- scrollUntilVisible:
+    element: "Edit in Family settings"
+- tapOn: "Edit in Family settings"
+- extendedWaitUntil:
+    visible: "Goes to school"
+    timeout: 10000
+- tapOn: "Cancel"
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Edit in Family settings"
+    timeout: 10000

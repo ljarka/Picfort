@@ -3,6 +3,7 @@ package com.github.ljarka.picfort.ios
 import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -12,12 +13,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
-import androidx.lifecycle.viewModelScope
 import coil3.compose.setSingletonImageLoaderFactory
 import com.github.ljarka.picfort.core.server.KtorPicfortServer
 import com.github.ljarka.picfort.core.server.serverHttpClient
@@ -29,12 +30,12 @@ import com.github.ljarka.picfort.core.ui.theme.BrandAccent
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.ui.events.EventsScreen
 import com.github.ljarka.picfort.ui.events.EventsTab
+import com.github.ljarka.picfort.ui.family.FamilyScreen
 import com.github.ljarka.picfort.ui.school.SchoolScreen
-import com.github.ljarka.picfort.ui.school.schoolViewModel
+import com.github.ljarka.picfort.ui.school.SchoolTab
 import com.github.ljarka.picfort.ui.shopping.ShoppingScreen
 import com.github.ljarka.picfort.ui.shopping.ShoppingTab
 import io.ktor.client.HttpClient
-import kotlinx.coroutines.cancel
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIViewController
 
@@ -70,7 +71,7 @@ private fun PicfortApp() {
         else -> {
             val session = remember(current) { Session(current, http) }
             DisposableEffect(session) { onDispose { session.close() } }
-            Tabs(
+            SignedIn(
                 session = session,
                 onSignOut = {
                     Connection.clear()
@@ -87,21 +88,22 @@ private fun PicfortApp() {
 private class Session(val connection: Connection, http: HttpClient) {
     private val server = KtorPicfortServer(http) { connection.access() }
     private val savedFamily = SavedFamily("${connection.immich} ${connection.picfort}", connection.userId)
-    private val family = IosFamily(
+    val family = IosFamily(
         server = server,
         immichUsers = ImmichUsers(http) { connection.immichAccess() }::all,
+        people = ImmichPeople(http) { connection.immichAccess() },
         saved = savedFamily,
         immich = connection.immich,
         myId = connection.userId,
     )
     val shopping = ShoppingTab(server, family, connection.picfort, connection.userId)
     val events = EventsTab(server, family)
-    val school = schoolViewModel(server, connection.picfort, connection.userId, family)
+    val school = SchoolTab(server, connection.picfort, connection.userId, family)
 
     fun close() {
         shopping.close()
         events.close()
-        school.viewModelScope.cancel()
+        school.close()
     }
 
     /** Signing out: stops first, so that no answer still on its way is saved again. */
@@ -130,33 +132,64 @@ private enum class Tab(val item: TabBarItem, val accent: BrandAccent) {
     }
 }
 
-private enum class Info { Account, AddChildren, EditBirthday }
+/** Family over the tabs; [editUserId]'s sheet opens at once. */
+private class FamilyPage(val editUserId: String? = null)
 
 @Composable
-private fun Tabs(session: Session, onSignOut: () -> Unit) {
-    var tab by remember { mutableStateOf(Tab.last()) }
-    var info by remember { mutableStateOf<Info?>(null) }
+private fun SignedIn(session: Session, onSignOut: () -> Unit) {
+    var account by remember { mutableStateOf(false) }
+    var family by remember { mutableStateOf<FamilyPage?>(null) }
     // Keeps each tab's scroll position; the rest lives in the session.
     val tabs = rememberSaveableStateHolder()
+    when (val page = family) {
+        null -> Tabs(
+            session = session,
+            saved = tabs,
+            onSettingsClick = { account = true },
+            onOpenFamily = { family = FamilyPage(editUserId = it) },
+        )
+
+        else -> FamilyScreen(
+            repository = session.family.repository,
+            school = session.school.membership,
+            onBack = { family = null },
+            editUserId = page.editUserId,
+        )
+    }
+    if (account) {
+        AccountDialog(
+            connection = session.connection,
+            onClose = { account = false },
+            onOpenFamily = {
+                account = false
+                family = FamilyPage()
+            },
+            onSignOut = onSignOut,
+        )
+    }
+}
+
+/** [onOpenFamily] gets the member to edit, or null for the whole family. */
+@Composable
+private fun Tabs(
+    session: Session,
+    saved: SaveableStateHolder,
+    onSettingsClick: () -> Unit,
+    onOpenFamily: (String?) -> Unit,
+) {
+    var tab by remember { mutableStateOf(Tab.last()) }
     AccentTheme(tab.accent) {
         Box(Modifier.fillMaxSize()) {
-            tabs.SaveableStateProvider(tab.name) {
+            saved.SaveableStateProvider(tab.name) {
                 when (tab) {
-                    Tab.Shopping -> ShoppingScreen(
-                        tab = session.shopping,
-                        onSettingsClick = { info = Info.Account },
-                    )
+                    Tab.Shopping -> ShoppingScreen(session.shopping, onSettingsClick)
 
-                    Tab.Events -> EventsScreen(
-                        tab = session.events,
-                        onSettingsClick = { info = Info.Account },
-                        onEditBirthday = { info = Info.EditBirthday },
-                    )
+                    Tab.Events -> EventsScreen(session.events, onSettingsClick, onEditBirthday = onOpenFamily)
 
                     Tab.School -> SchoolScreen(
-                        viewModel = session.school,
-                        onSettingsClick = { info = Info.Account },
-                        onOpenFamily = { info = Info.AddChildren },
+                        tab = session.school,
+                        onSettingsClick = onSettingsClick,
+                        onOpenFamily = { onOpenFamily(null) },
                     )
                 }
             }
@@ -174,39 +207,27 @@ private fun Tabs(session: Session, onSignOut: () -> Unit) {
                 )
             }
         }
-        info?.let { InfoDialog(it, session.connection, onClose = { info = null }, onSignOut) }
     }
 }
 
+/** Behind the gear, until the iPhone has Settings. */
 @Composable
-private fun InfoDialog(info: Info, connection: Connection, onClose: () -> Unit, onSignOut: () -> Unit) = when (info) {
-    Info.Account -> InfoDialog(
-        title = "Signed in as ${connection.email}",
-        text = "Immich: ${connection.immich}\nPicfort: ${connection.picfort}",
-        onClose = onClose,
-        action = { TextButton(onClick = onSignOut) { Text("Sign out") } },
-    )
-
-    Info.AddChildren -> InfoDialog(
-        title = "Add children on Android",
-        text = "In Picfort on Android, open Family settings, tap the child and switch on \"Goes to school\".",
-        onClose = onClose,
-    )
-
-    Info.EditBirthday -> InfoDialog(
-        title = "Edit birthdays on Android",
-        text = "In Picfort on Android, open Family settings and tap the person.",
-        onClose = onClose,
-    )
-}
-
-@Composable
-private fun InfoDialog(title: String, text: String, onClose: () -> Unit, action: @Composable () -> Unit = {}) {
+private fun AccountDialog(
+    connection: Connection,
+    onClose: () -> Unit,
+    onOpenFamily: () -> Unit,
+    onSignOut: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(title) },
-        text = { Text(text) },
+        title = { Text("Signed in as ${connection.email}") },
+        text = {
+            Column {
+                Text("Immich: ${connection.immich}\nPicfort: ${connection.picfort}")
+                TextButton(onClick = onOpenFamily) { Text("Family settings") }
+            }
+        },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-        dismissButton = action,
+        dismissButton = { TextButton(onClick = onSignOut) { Text("Sign out") } },
     )
 }
