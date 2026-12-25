@@ -18,6 +18,9 @@ tests, and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md).
 | `ReceiptReading.kt` | `ReceiptReader`: reading a photo on the phone, only on some Android phones |
 | `ReceiptMoney.kt` | Totals typed and shown, always in minor units (`Long`) |
 | `ShoppingFormats.kt` | Currency, dates and times: `java.text`/`java.time` on Android, Foundation on iOS |
+| `iosMain/…/ShoppingScreen.ios.kt` | iPhone (T-163): `ShoppingTab` (what is open, kept while another tab shows) and the screens' wiring |
+| `iosMain/…/FileShoppingOfflineCopy.ios.kt` | iPhone: the active lists as `shopping_lists.json`, for one server and user, not in backups |
+| `iosMain/…/ReceiptPhotos.ios.kt` | iPhone: iOS's camera and photo picker, and the upright JPEG |
 
 ## Rules for this module
 

@@ -31,6 +31,8 @@ import com.github.ljarka.picfort.ui.events.EventsScreen
 import com.github.ljarka.picfort.ui.events.EventsTab
 import com.github.ljarka.picfort.ui.school.SchoolScreen
 import com.github.ljarka.picfort.ui.school.schoolViewModel
+import com.github.ljarka.picfort.ui.shopping.ShoppingScreen
+import com.github.ljarka.picfort.ui.shopping.ShoppingTab
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.cancel
 import platform.Foundation.NSUserDefaults
@@ -92,10 +94,12 @@ private class Session(val connection: Connection, http: HttpClient) {
         immich = connection.immich,
         myId = connection.userId,
     )
+    val shopping = ShoppingTab(server, family, connection.picfort, connection.userId)
     val events = EventsTab(server, family)
     val school = schoolViewModel(server, connection.picfort, connection.userId, family)
 
     fun close() {
+        shopping.close()
         events.close()
         school.viewModelScope.cancel()
     }
@@ -104,11 +108,13 @@ private class Session(val connection: Connection, http: HttpClient) {
     fun forget() {
         close()
         savedFamily.delete()
+        shopping.forget()
     }
 }
 
 /** In Android's order, with its icons and colors. */
 private enum class Tab(val item: TabBarItem, val accent: BrandAccent) {
+    Shopping(TabBarItem("Shopping", PicfortIcons.ShoppingCart), BrandAccent.Mint),
     Events(TabBarItem("Events", PicfortIcons.Event), BrandAccent.Amber),
     School(TabBarItem("School", PicfortIcons.School), BrandAccent.Sky),
     ;
@@ -136,6 +142,11 @@ private fun Tabs(session: Session, onSignOut: () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             tabs.SaveableStateProvider(tab.name) {
                 when (tab) {
+                    Tab.Shopping -> ShoppingScreen(
+                        tab = session.shopping,
+                        onSettingsClick = { info = Info.Account },
+                    )
+
                     Tab.Events -> EventsScreen(
                         tab = session.events,
                         onSettingsClick = { info = Info.Account },
@@ -149,7 +160,12 @@ private fun Tabs(session: Session, onSignOut: () -> Unit) {
                     )
                 }
             }
-            if (tab != Tab.Events || session.events.isAtList) {
+            val atRoot = when (tab) {
+                Tab.Shopping -> session.shopping.isAtLists
+                Tab.Events -> session.events.isAtList
+                Tab.School -> true
+            }
+            if (atRoot) {
                 FloatingTabBar(
                     tabs = Tab.entries.map { it.item },
                     selected = tab.ordinal,

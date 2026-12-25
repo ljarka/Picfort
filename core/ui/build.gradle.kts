@@ -26,6 +26,11 @@ kotlin {
             implementation(project.dependencies.platform(libs.androidx.compose.bom))
             implementation(libs.coil.network.okhttp)
         }
+        iosMain.dependencies {
+            implementation(libs.androidx.lifecycle.viewmodel)
+            implementation(libs.androidx.lifecycle.runtime.compose)
+            implementation(libs.compose.mp.ui.backhandler)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }

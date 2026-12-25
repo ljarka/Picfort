@@ -60,6 +60,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Picfort takes photos of receipts for your family's shopping lists.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Picfort talks to your family's servers at home: Immich and the Picfort server.</string>
 </dict>

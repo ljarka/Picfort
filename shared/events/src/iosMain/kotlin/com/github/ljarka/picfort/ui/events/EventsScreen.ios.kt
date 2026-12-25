@@ -1,23 +1,17 @@
 package com.github.ljarka.picfort.ui.events
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.intl.Locale
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
 import com.github.ljarka.picfort.core.server.PicfortServer
+import com.github.ljarka.picfort.core.ui.page.SwipeBack
+import com.github.ljarka.picfort.core.ui.page.WhileVisible
+import com.github.ljarka.picfort.core.ui.page.pageViewModel
 import com.github.ljarka.picfort.core.ui.time.is24HourClock
 import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
@@ -140,27 +134,6 @@ private fun FormPage(tab: EventsTab, eventId: Long?) {
         systemBack = { onBack -> SwipeBack(onBack) },
     )
 }
-
-/** A view model that lives as long as its page. */
-@Composable
-private fun <T : ViewModel> pageViewModel(key: Any?, create: () -> T): T {
-    val viewModel = remember(key) { create() }
-    DisposableEffect(viewModel) { onDispose { viewModel.viewModelScope.cancel() } }
-    return viewModel
-}
-
-/** Runs [block] each time the page or the app comes back to the screen. */
-@Composable
-private fun WhileVisible(key: Any, block: suspend () -> Unit) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(key, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { block() } }
-}
-
-/** The swipe from the edge. Its replacement, `NavigationEventHandler`, does nothing more for us. */
-@Suppress("DEPRECATION")
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun SwipeBack(onBack: () -> Unit) = BackHandler(onBack = onBack)
 
 private fun openInMaps(place: String) {
     val url = NSURL.URLWithString(mapsAddress(place)) ?: return

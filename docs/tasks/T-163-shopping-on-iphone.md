@@ -42,3 +42,10 @@ About ten minutes on the iPhone, with the test account.
 - [ ] Dark mode, `accessibility-large` text, Polish and American settings.
 - [ ] The owner's steps on a real iPhone, with their answers written here.
 - [ ] GitHub's `iphone.yml` green; `iosApp/AGENTS.md`, `STATUS.md` and the roadmap updated.
+
+## As built
+
+- `pageViewModel`, `WhileVisible` and `SwipeBack` moved from Events to `:core:ui` (`iosMain`): both tabs use them.
+- Where there is no camera (the simulator), "Take photo" opens the photo library.
+- With the camera refused in Settings, the app says where to allow it instead of opening a black camera.
+- Not run yet: the two Maestro flows, both phones side by side, dark mode and large text. They need the Mac.

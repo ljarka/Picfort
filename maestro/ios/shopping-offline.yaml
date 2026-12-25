@@ -1,0 +1,25 @@
+# T-163: with the test server stopped, a fresh start on an iPhone shows the last lists read only.
+# Run after shopping.yaml, with the server down:
+#   docker stop picfort_test
+#   SKIP_SERVER_CHECK=1 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/shopping-offline.yaml
+#   docker start picfort_test
+appId: com.github.ljarka.picfort
+name: Shopping on an iPhone, offline copy (T-163)
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Shopping"
+    timeout: 15000
+- tapOn: "Shopping"
+- extendedWaitUntil:
+    visible: "Offline. List from .*"
+    timeout: 20000
+- assertNotVisible: "^List$"
+- tapOn: "Zakupy T163"
+- extendedWaitUntil:
+    visible: "Offline. List from .*"
+    timeout: 5000
+- assertVisible: "Chleb"
+- assertNotVisible: "Add item"
+- assertNotVisible: "Delete Chleb"

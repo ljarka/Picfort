@@ -16,6 +16,7 @@
 // ALBUM_CLEAN=<name> (with PHOTO) to check the photo is in Immich and not trashed, then delete
 // album <name> (viewer trash + restore test, T-118).
 // REMINDER=<title> to put event <title> today, REMINDER_IN minutes from now (default 3, local time; T-039).
+// SHOPPING_CLEAN=<title> to delete the lists with exactly this title, archived ones too (T-163).
 // SHOPPING=<title> to put a fresh list <title> with "Mleko", "Chleb", "Jajka" (T-040); sets
 // output.reminderHour12 / reminderAmPm / reminderMinute (the time picker's 12-hour dial) and reminderLabel
 // ("Today, 09:45"): the next 5-minute mark at least 2 minutes ahead, local time.
@@ -230,6 +231,15 @@ if (typeof REMINDER !== "undefined" && REMINDER) {
   } else {
     check(http.post(server + "/events", { headers: headers, body: JSON.stringify(body) }), "POST " + REMINDER)
   }
+}
+
+if (typeof SHOPPING_CLEAN !== "undefined" && SHOPPING_CLEAN) {
+  ["/lists", "/lists?archived=1"].forEach(function (path) {
+    check(http.get(server + path, { headers: headers }), "GET " + path)
+      .filter(function (l) { return l.title === SHOPPING_CLEAN }).forEach(function (l) {
+        check(http.request(server + "/lists/" + l.id, { method: "DELETE", headers: headers }), "DELETE " + SHOPPING_CLEAN)
+      })
+  })
 }
 
 if (typeof SHOPPING !== "undefined" && SHOPPING) {
