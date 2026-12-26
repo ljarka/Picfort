@@ -25,6 +25,8 @@ screen would then give lasting access to every server.
 5. **Immich credentials are never shared**: each person signs in with their own account.
 6. **Google code scanner** (Play services) reads the QR: no camera permission, no scanner screen.
    Phones without Play services use the system camera (the deep link) or type the addresses.
+   On an iPhone (T-170) Picfort has a small scanner page of its own, which needs the camera permission; the
+   Camera app opens the link too. An iPhone can join but not invite.
 
 ## Consequences
 

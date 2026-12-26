@@ -1,0 +1,117 @@
+# T-170, setup on an iPhone: a wrong login, a Picfort address that doesn't answer, then joining with the link the
+# family's QR code holds (as the Camera app opens it) and typing only the email and the password. The scanner itself
+# needs a camera, which the simulator doesn't have. Test server only.
+#   DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/setup.yaml
+appId: com.github.ljarka.picfort
+name: Setup on an iPhone (T-170)
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Welcome to Picfort"
+    timeout: 20000
+
+# No camera: says so instead of opening a black page
+- tapOn: "Scan QR code to join the family"
+- runFlow:
+    when:
+      visible: "Allow|OK"
+    commands:
+      - tapOn: "Allow|OK"
+- extendedWaitUntil:
+    visible: "This device has no camera to scan with"
+    timeout: 5000
+
+# A wrong login
+- tapOn: "Immich address"
+- inputText: ${MAESTRO_IMMICH_URL}
+- tapOn: "Email"
+- inputText: "nobody@example.invalid"
+- tapOn: "Password"
+- inputText: "wrong"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Picfort server address"
+- assertNotVisible: "Picfort server · optional"
+- tapOn: "Picfort server address"
+- inputText: "picfort.invalid"
+- hideKeyboard
+- assertVisible: "Will connect to https://picfort.invalid"
+- scrollUntilVisible:
+    element: "^Connect$"
+- tapOn: "^Connect$"
+- scrollUntilVisible:
+    element: "Wrong email or password"
+    direction: UP
+    timeout: 20000
+
+# The right login, but nobody at the Picfort address: signed in, and no way on without the server
+- launchApp:
+    clearState: true
+- tapOn: "Immich address"
+- inputText: ${MAESTRO_IMMICH_URL}
+- tapOn: "Email"
+- inputText: ${MAESTRO_IMMICH_EMAIL}
+- tapOn: "Password"
+- inputText: ${MAESTRO_IMMICH_PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Picfort server address"
+- tapOn: "Picfort server address"
+- inputText: "picfort.invalid"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Connect$"
+- tapOn: "^Connect$"
+- extendedWaitUntil:
+    visible: "Signed in as.*"
+    timeout: 30000
+- assertVisible: "Try again"
+- assertNotVisible: "Skip the Picfort server for now"
+
+# The family's QR code
+- launchApp:
+    clearState: true
+- runScript:
+    file: ../scripts/test-data.js
+    env:
+      INVITE: "1"
+      # The simulator's address of the test server, not the Android emulator's
+      INVITE_SERVER: ${MAESTRO_PICFORT_SERVER_HOST}
+- openLink: ${output.inviteLink}
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Joining the family"
+    timeout: 15000
+- assertNotVisible: "Immich address"
+- assertNotVisible: "School journal"
+- tapOn: "Email"
+- inputText: ${MAESTRO_IMMICH_EMAIL}
+- tapOn: "Password"
+- inputText: ${MAESTRO_IMMICH_PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Connect$"
+- tapOn: "^Connect$"
+- extendedWaitUntil:
+    notVisible: "Welcome to Picfort"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Family Wall"
+    timeout: 20000
+
+# The same link again: already set up
+- openLink: ${output.inviteLink}
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Picfort is already set up on this iPhone"
+    timeout: 10000
+- tapOn: "Close"

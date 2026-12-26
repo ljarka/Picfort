@@ -25,6 +25,7 @@
 // server's photo AI would (T-094, T-097, T-101); output.bestMonth is that month ("July, 2025").
 // INVITE=1 to create a family invite (T-148) on the test server with the fake school-server
 // (10.0.2.2:5101, key test-key); output.inviteLink is the picfort://join link the QR code holds.
+// INVITE_SERVER is the server's address in it when the emulator's doesn't fit (iPhone, T-170).
 // LOCATION=clear to delete the test account's position (T-151); LOCATION=<lat>,<lon> to wait until the
 // server has that position; LOCATION=gone to wait until it has none. output.myName is the account's name
 // in the app (T-152).
@@ -345,7 +346,8 @@ if (typeof INVITE !== "undefined" && INVITE === "1") {
       servers: { school: { url: "http://10.0.2.2:5101/", key: "test-key" } },
     }),
   }), "POST /invites")
-  output.inviteLink = "picfort://join?server=" + encodeURIComponent(MAESTRO_PICFORT_SERVER) +
+  const shown = typeof INVITE_SERVER !== "undefined" && INVITE_SERVER ? INVITE_SERVER : MAESTRO_PICFORT_SERVER
+  output.inviteLink = "picfort://join?server=" + encodeURIComponent(shown) +
     "&code=" + encodeURIComponent(invite.code)
 }
 

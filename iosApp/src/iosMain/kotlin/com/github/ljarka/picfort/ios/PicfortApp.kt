@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,8 @@ import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.ui.events.EventsScreen
 import com.github.ljarka.picfort.ui.events.EventsTab
 import com.github.ljarka.picfort.ui.family.FamilyScreen
+import com.github.ljarka.picfort.ui.join.JoinLink
+import com.github.ljarka.picfort.ui.join.PendingJoinLink
 import com.github.ljarka.picfort.ui.school.SchoolScreen
 import com.github.ljarka.picfort.ui.school.SchoolTab
 import com.github.ljarka.picfort.ui.shopping.ShoppingScreen
@@ -42,6 +45,13 @@ import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIViewController
 
 private const val LAST_TAB = "last_tab"
+
+private val joinLinks = PendingJoinLink()
+
+/** What opened the app: a `picfort://join` link, when the Camera app reads the family's QR code (ADR 0026). */
+fun openLink(url: String) {
+    JoinLink.parse(url)?.let(joinLinks::offer)
+}
 
 /** What Swift shows. */
 fun picfortViewController(): UIViewController {
@@ -60,7 +70,7 @@ private fun flingSheetsClosed() {
     ComposeFoundationFlags.isDragNodeOffsetDoubleCountingFixEnabled = false
 }
 
-/** The connect form until someone signs in, then the tabs. */
+/** The setup page until someone signs in, then the tabs. */
 @Composable
 private fun PicfortApp() {
     val http = remember { serverHttpClient() }
@@ -68,7 +78,7 @@ private fun PicfortApp() {
     val photos = remember { MemberPhotos { connection } }
     setSingletonImageLoaderFactory { photos.loader }
     when (val current = connection) {
-        null -> ConnectScreen(remember { Connector(http) }, onConnected = { connection = it })
+        null -> SetupScreen(http, joinLinks, onConnected = { connection = it })
 
         else -> {
             val session = remember(current) { Session(current, http) }
@@ -82,7 +92,22 @@ private fun PicfortApp() {
                     connection = null
                 },
             )
+            AlreadySetUp(joinLinks)
         }
+    }
+}
+
+/** A family's QR code is only for a phone that isn't set up yet. */
+@Composable
+private fun AlreadySetUp(links: PendingJoinLink) {
+    val link by links.link.collectAsState()
+    if (link != null) {
+        AlertDialog(
+            onDismissRequest = { links.take() },
+            title = { Text("Picfort is already set up on this iPhone") },
+            text = { Text("To join with this QR code, sign out first.") },
+            confirmButton = { TextButton(onClick = { links.take() }) { Text("Close") } },
+        )
     }
 }
 

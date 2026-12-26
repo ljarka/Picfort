@@ -1,18 +1,31 @@
-# T-158: signs in on the pilot's connect form. Run by the flows next to it when the app is signed out.
+# T-170: signs in on the setup page. Run by the flows next to it when the app is signed out.
 # The simulator reaches the test server at the same address as this computer. Test server only.
+# After signing out the addresses are still filled in, so they are typed only into empty fields.
 appId: com.github.ljarka.picfort
 ---
-- tapOn: "Immich address"
-- inputText: ${MAESTRO_IMMICH_URL}
+- runFlow:
+    when:
+      notVisible: "Will connect to ${MAESTRO_IMMICH_URL}"
+    commands:
+      - tapOn: "Immich address"
+      - inputText: ${MAESTRO_IMMICH_URL}
 - tapOn: "Email"
 - inputText: ${MAESTRO_IMMICH_EMAIL}
 - tapOn: "Password"
 - inputText: ${MAESTRO_IMMICH_PASSWORD}
-- tapOn: "Picfort server address"
-- inputText: ${MAESTRO_PICFORT_SERVER_HOST}
+- hideKeyboard
+- scrollUntilVisible:
+    element: "^Connect$"
+- runFlow:
+    when:
+      notVisible: "Will connect to ${MAESTRO_PICFORT_SERVER_HOST}"
+    commands:
+      - tapOn: "Picfort server address"
+      - inputText: ${MAESTRO_PICFORT_SERVER_HOST}
+      - hideKeyboard
 - scrollUntilVisible:
     element: "^Connect$"
 - tapOn: "^Connect$"
 - extendedWaitUntil:
-    notVisible: "Connect Picfort"
+    notVisible: "Welcome to Picfort"
     timeout: 30000

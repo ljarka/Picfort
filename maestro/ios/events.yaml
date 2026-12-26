@@ -14,7 +14,7 @@ name: Events on an iPhone (T-161)
     stopApp: true
 - runFlow:
     when:
-      visible: "Connect Picfort"
+      visible: "Welcome to Picfort"
     file: connect.yaml
 - extendedWaitUntil:
     visible: "Events"

@@ -14,7 +14,7 @@ name: Shopping on an iPhone (T-163)
     stopApp: true
 - runFlow:
     when:
-      visible: "Connect Picfort"
+      visible: "Welcome to Picfort"
     file: connect.yaml
 - extendedWaitUntil:
     visible: "Shopping"

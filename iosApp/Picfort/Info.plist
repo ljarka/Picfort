@@ -4,6 +4,18 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- The family's QR code (ADR 0026) holds picfort://join, so the Camera app opens it here. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.github.ljarka.picfort</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>picfort</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -61,7 +73,7 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Picfort takes photos of receipts and photos for your Family Wall.</string>
+	<string>Picfort takes photos of receipts and photos for your Family Wall, and scans the QR code to join your family.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Picfort talks to your family's servers at home: Immich and the Picfort server.</string>
 </dict>

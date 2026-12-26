@@ -5,6 +5,8 @@ import platform.Foundation.NSUserDefaults
 
 private const val IMMICH = "immich"
 private const val PICFORT = "picfort"
+private const val LAST_IMMICH = "last_immich"
+private const val LAST_PICFORT = "last_picfort"
 private const val USER_ID = "user_id"
 private const val EMAIL = "email"
 private const val TOKEN = "immich_token"
@@ -30,12 +32,18 @@ internal class Connection(
         val settings = NSUserDefaults.standardUserDefaults
         settings.setObject(immich, IMMICH)
         settings.setObject(picfort, PICFORT)
+        settings.setObject(immich, LAST_IMMICH)
+        settings.setObject(picfort, LAST_PICFORT)
         settings.setObject(userId, USER_ID)
         settings.setObject(email, EMAIL)
         return Keychain.write(TOKEN, token) && Keychain.write(KEY, key)
     }
 
     companion object {
+        /** The addresses stay after signing out, as on Android: the setup page has them filled in. */
+        val lastImmich: String? get() = NSUserDefaults.standardUserDefaults.stringForKey(LAST_IMMICH)
+        val lastPicfort: String? get() = NSUserDefaults.standardUserDefaults.stringForKey(LAST_PICFORT)
+
         fun load(): Connection? {
             val settings = NSUserDefaults.standardUserDefaults
             val picfort = settings.stringForKey(PICFORT)
