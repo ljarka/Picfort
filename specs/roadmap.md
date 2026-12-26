@@ -54,7 +54,7 @@ and the frame stay on Android.
 | **Family on iPhone** ([T-165](../docs/tasks/T-165-family-shared-code.md), [T-166](../docs/tasks/T-166-family-on-iphone.md)) | Members, their settings, children in School. | A child added on the iPhone shows in School on Android. |
 | **Wall on iPhone** ([T-167](../docs/tasks/T-167-wall-shared-code.md), [T-168](../docs/tasks/T-168-wall-on-iphone.md)) | Posts with photos and reactions; animated GIFs with a decoder of our own. | A post with a photo goes both ways. |
 | **Setup on iPhone** ([T-169](../docs/tasks/T-169-setup-shared-code.md), [T-170](../docs/tasks/T-170-setup-on-iphone.md)) | The real setup page and the family's invite instead of the pilot's form. | Someone in the family signs in without help. |
-| **Installing and notifications** *(to write)* | One ADR each: how the app gets onto the family's iPhones, and how news reaches them. | The owner has decided both. |
+| **Installing and notifications** ([T-171](../docs/tasks/T-171-iphone-installing-and-notifications-decisions.md)) | One ADR each: how the app gets onto the family's iPhones ([0029](../docs/decisions/0029-installing-on-iphone.md)), and how news reaches them ([0030](../docs/decisions/0030-iphone-notifications.md)). | The owner has decided both. |
 
 ## Later, not planned yet
 

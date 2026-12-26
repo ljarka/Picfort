@@ -33,3 +33,5 @@ Each file in this directory documents one major technical decision.
 | [0026](0026-join-invites.md) | Joining the family: one-time invite codes from the Picfort server in a `picfort://join` QR, open `/join`, `JoinableServer` |
 | [0027](0027-family-map.md) | Family map: last position only, sent by the shared 15-min job; MapLibre + OpenFreeMap tiles as an exception to "no cloud" |
 | [0028](0028-iphone-shared-kotlin.md) | Picfort on iPhone: family features in shared Kotlin (Compose Multiplatform); photos, backup, map and frame stay on Android |
+| [0029](0029-installing-on-iphone.md) | Installing on the family's iPhones: Apple Developer Program and TestFlight, uploaded by GitHub (proposed) |
+| [0030](0030-iphone-notifications.md) | iPhone notifications: reminders planned on the phone, Wall news when iOS wakes the app, no push (proposed) |

@@ -340,6 +340,7 @@ yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What com
 | [T-168](tasks/T-168-wall-on-iphone.md) | The Wall on the iPhone: posts with photos, reactions, comments, moving GIFs | `in-progress` |
 | [T-169](tasks/T-169-setup-shared-code.md) | The setup page moves to `:shared:setup`; Android looks and works the same | `in-progress` |
 | [T-170](tasks/T-170-setup-on-iphone.md) | The setup page on the iPhone, joining with the family's QR code | `in-progress` |
+| [T-171](tasks/T-171-iphone-installing-and-notifications-decisions.md) | Installing and notifications on the iPhone: two proposed ADRs for the owner to decide | `in-progress` |
 
 ---
 
@@ -384,3 +385,5 @@ yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What com
 | [0026](decisions/0026-join-invites.md) | Joining the family: one-time invite codes from the Picfort server in a `picfort://join` QR, open `/join`, `JoinableServer` |
 | [0027](decisions/0027-family-map.md) | Family map: last position only, sent by the shared 15-min job; MapLibre + OpenFreeMap tiles as an exception to "no cloud" |
 | [0028](decisions/0028-iphone-shared-kotlin.md) | Picfort on iPhone: family features in shared Kotlin (Compose Multiplatform); photos, backup, map and frame stay on Android |
+| [0029](decisions/0029-installing-on-iphone.md) | Installing on the family's iPhones: Apple Developer Program and TestFlight, uploaded by GitHub (proposed) |
+| [0030](decisions/0030-iphone-notifications.md) | iPhone notifications: reminders planned on the phone, Wall news when iOS wakes the app, no push (proposed) |
