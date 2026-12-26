@@ -10,9 +10,7 @@ OkHttp, credential storage, Picfort server client and network error mapping.
 - Plain http only on the local network: `CleartextPolicyInterceptor` here; the rule and `defaultSchemeFor()` (no scheme typed:
   http:// on the local network, else https://, T-058) in `:core:server`, same package, shared with iOS.
 - Qualifier: `@PicfortHttpClient`.
-- Setup mistakes and their fixes (T-086), `SetupHints.kt`, pure and tested (`SetupHintsTest`):
-  `picfortUnreachableMessage`, `notPicfortMessage` (AirPlay on :5000, Immich's port), `picfortImmichProblem`
-  (the server's `/status` "immich"), `immichUnreachableMessage`, `notImmichMessage` (`Server: picfort`).
+- Setup mistakes and their fixes (`SetupHints.kt`, T-086) moved to `:core:server`, same package, shared with iOS (T-169).
 
 ## Verification
 ```bash

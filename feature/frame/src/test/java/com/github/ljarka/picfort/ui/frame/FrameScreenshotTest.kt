@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.NightMode
+import com.github.ljarka.picfort.core.network.NEEDS_API_KEY
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import com.github.ljarka.picfort.core.network.picfortUnreachableMessage
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
@@ -92,7 +93,7 @@ class FrameScreenshotTest {
                     wallTestResult(PicfortServerException.NotAccepted()),
                     wallTestResult(PicfortServerException.NoWall()),
                     ConnectionTest.Failed(picfortUnreachableMessage("192.168.0.105", 5000)),
-                    ConnectionTest.Failed(WRONG_API_KEY),
+                    ConnectionTest.Failed(NEEDS_API_KEY),
                 ).forEach { test ->
                     PicfortServerForm(
                         address = "192.168.0.105:5000",

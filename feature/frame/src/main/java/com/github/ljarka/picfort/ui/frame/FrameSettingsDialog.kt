@@ -26,9 +26,8 @@ import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.core.model.NotificationPollTrigger
 import com.github.ljarka.picfort.core.network.FrameSettingsStore
 import com.github.ljarka.picfort.core.network.PicfortServerClient
-import com.github.ljarka.picfort.core.network.PicfortServerException
 import com.github.ljarka.picfort.core.network.normalizeFrameUrl
-import com.github.ljarka.picfort.core.network.picfortImmichProblem
+import com.github.ljarka.picfort.core.network.picfortWallProblem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -52,19 +51,7 @@ sealed interface ConnectionTest {
 /** What to say once `/status` answered, given how `/wall` went (null = it worked). */
 fun wallTestResult(error: Exception?): ConnectionTest = when (error) {
     null -> ConnectionTest.Ok("Connected: frame and Family Wall")
-
-    is PicfortServerException.NotAccepted -> ConnectionTest.Partial(
-        "Connected, but the server didn't accept your Immich login. " +
-            "Check that it uses the same Immich server (IMMICH_URL).",
-    )
-
-    is PicfortServerException.NoWall -> ConnectionTest.Partial(
-        "Connected. This server has no Family Wall yet, update the server.",
-    )
-
-    is PicfortServerException.ImmichUnreachable -> ConnectionTest.Partial(picfortImmichProblem("unreachable")!!)
-
-    else -> ConnectionTest.Partial("Connected, but the Family Wall didn't answer: ${error.message}")
+    else -> ConnectionTest.Partial(picfortWallProblem(error))
 }
 
 @HiltViewModel

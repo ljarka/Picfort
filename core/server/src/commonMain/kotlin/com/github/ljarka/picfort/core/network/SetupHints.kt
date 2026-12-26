@@ -5,6 +5,19 @@ package com.github.ljarka.picfort.core.network
  * says what is wrong and what to do; INSTALL.md's steps are named where the fix is on the server.
  */
 
+/** What checking a Picfort server says: `/status` first, then the Family Wall with my Immich login. */
+sealed interface ServerCheck {
+    data object Works : ServerCheck
+
+    /** The address and the key are right, but the server has a problem of its own. */
+    data class Problem(val message: String) : ServerCheck
+
+    data class Failed(val message: String) : ServerCheck
+}
+
+/** What the UI says when the Picfort server rejects (or wants) its API key. */
+const val NEEDS_API_KEY = "The Picfort server needs an API key, or the key is wrong"
+
 /** Picfort's default port (`docker/example.env`), Immich's default port. */
 private const val PICFORT_PORT = 5000
 private const val IMMICH_PORT = 2283
@@ -52,6 +65,19 @@ fun picfortImmichProblem(immich: String?): String? = when (immich) {
             "(INSTALL.md, step 2) and put it in IMMICH_API_KEY."
 
     else -> null
+}
+
+/** `/status` answered, but `/wall` with my login failed with [error]. */
+fun picfortWallProblem(error: Exception): String = when (error) {
+    is PicfortServerException.NotAccepted ->
+        "Connected, but the server didn't accept your Immich login. " +
+            "Check that it uses the same Immich server (IMMICH_URL)."
+
+    is PicfortServerException.NoWall -> "Connected. This server has no Family Wall yet, update the server."
+
+    is PicfortServerException.ImmichUnreachable -> picfortImmichProblem("unreachable")!!
+
+    else -> "Connected, but the Family Wall didn't answer: ${error.message}"
 }
 
 fun immichUnreachableMessage(baseUrl: String): String = "Can't connect to $baseUrl. " +

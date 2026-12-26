@@ -68,6 +68,18 @@ class KtorPicfortServerTest {
     }
 
     @Test
+    fun `before signing in no token is sent`() = runTest {
+        val engine = MockEngine { request ->
+            sent += request
+            respond("{}")
+        }
+        KtorPicfortServer(serverHttpClient(engine)) { ServerAccess("http://192.168.0.10:5050", token = "") }
+            .call(ServerRequest(ServerMethod.POST, listOf("join")), ::gone)
+
+        assertNull(sent.single().headers["Authorization"])
+    }
+
+    @Test
     fun `a photo goes as a form with its fields`() = runTest {
         val form = PhotoForm(mapOf("date" to "2026-12-25", "list_id" to "7"), "JPEG".encodeToByteArray())
         val request = ServerRequest(ServerMethod.POST, listOf("receipts"), form = form)

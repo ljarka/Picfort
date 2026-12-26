@@ -1,13 +1,13 @@
 package com.github.ljarka.picfort.core.network
 
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** T-086: each common setup mistake gets a message that says what to do. */
 class SetupHintsTest {
     private fun assertMentions(message: String?, vararg parts: String) {
-        parts.forEach { assertTrue("\"$it\" not in: $message", message?.contains(it) == true) }
+        parts.forEach { assertTrue(message?.contains(it) == true, "\"$it\" not in: $message") }
     }
 
     @Test
@@ -40,7 +40,7 @@ class SetupHintsTest {
     }
 
     @Test
-    fun `the server's view of Immich`() {
+    fun `what the server says of Immich`() {
         assertNull(picfortImmichProblem("ok"))
         assertNull(picfortImmichProblem(null))
         assertNull(picfortImmichProblem("something new"))
@@ -56,5 +56,13 @@ class SetupHintsTest {
         assertMentions(notImmichMessage(base, 403, "AirTunes/860.7.1", 5000), "AirPlay Receiver", "2283")
         assertMentions(notImmichMessage("http://nas:8080", 404, "nginx", 8080), "No Immich server", "HTTP 404", "2283")
         assertMentions(immichUnreachableMessage("http://nas:2283"), "http://nas:2283", "home network")
+    }
+
+    @Test
+    fun `the server works but the Wall does not`() {
+        assertMentions(picfortWallProblem(PicfortServerException.NotAccepted()), "Immich login", "IMMICH_URL")
+        assertMentions(picfortWallProblem(PicfortServerException.NoWall()), "update the server")
+        assertMentions(picfortWallProblem(PicfortServerException.ImmichUnreachable()), "INSTALL.md, step 3")
+        assertMentions(picfortWallProblem(PicfortServerException.Other("Busy")), "didn't answer: Busy")
     }
 }
