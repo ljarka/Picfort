@@ -77,6 +77,7 @@ dependencies {
     implementation(project(":feature:timeline"))
     implementation(project(":feature:map"))
     implementation(project(":feature:school-journal"))
+    implementation(project(":shared:setup"))
     ksp(libs.hilt.android.compiler)
     ksp(libs.room.compiler)
     ksp(libs.hilt.androidx.compiler)

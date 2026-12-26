@@ -46,11 +46,12 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 | `:shared:shopping` | Lists, receipts, spending, logic and server calls of `:feature:shopping`; Android + iOS | done |
 | `:shared:family` | Members and their settings, logic and server calls of `:feature:family`; Android + iOS | done |
 | `:shared:school` | Screens, logic and server calls of `:feature:school`; Android + iOS | done |
+| `:shared:setup` | The one-page setup and the family's QR code, used by `:app` and `:iosApp`; Android + iOS | done |
 | `:shared:wall` | Feed, posts, comments, reactions, logic and server calls of `:feature:wall`; Android + iOS | done |
 | `:feature:timeline` | Photo timeline, justified layout, full-screen viewer, albums, search, sync | done |
 | `:feature:school-journal` | School-server grades & messages, "new" dot on Wall/School, notifications; removable (ADR 0017) | done |
 | `:feature:map` | Family map: everyone's last position, notes (Wall posts with a place), my best photos, sending this phone's, Settings → "Location" | in progress |
-| `:iosApp` | The iPhone app ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md)): sign-in, Wall, Shopping, Events, School and Family so far; Gradle module and Xcode project in one | in progress |
+| `:iosApp` | The iPhone app ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md)): setup, Wall, Shopping, Events, School and Family so far; Gradle module and Xcode project in one | in progress |
 | `:app` | Thin shell: `MainActivity`, root navigation graph, `AppShell`, Hilt assembly | done |
 
 ## Architecture rules
@@ -60,7 +61,7 @@ Do not load the whole project. Each module's `AGENTS.md` tells you what to read.
 3. **Core Layer Boundaries** — `:core:model` has zero UI/network/db dependencies; `:core:ui` has no db/network dependencies.
 4. **Fast Isolated Tests** — Run tests per module: `./gradlew :feature:<name>:testDebugUnitTest :feature:<name>:verifyPaparazziDebug` (takes ~2s).
 5. **Enforced Boundaries** — Verified by `./scripts/check-modular-boundaries.sh`.
-6. **Code shared with iOS** ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md)) — modules with the `picfort.kmp.library` plugin; no `java.*`, `android.*`, Hilt or OkHttp in `commonMain`. A `:shared:<name>` is used only by `:feature:<name>` and `:iosApp`.
+6. **Code shared with iOS** ([ADR 0028](docs/decisions/0028-iphone-shared-kotlin.md)) — modules with the `picfort.kmp.library` plugin; no `java.*`, `android.*`, Hilt or OkHttp in `commonMain`. A `:shared:<name>` is used only by `:feature:<name>` and `:iosApp` (`:shared:setup` by `:app` and `:iosApp`).
 
 ## Definition of Done (every task)
 
