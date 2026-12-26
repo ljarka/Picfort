@@ -57,14 +57,16 @@ iOS 18+, Xcode 27 (CI: Xcode 26.6).
 - **Server:** Docker image `ghcr.io/ljarka/picfort-server`, installed with `docker/docker-compose.yml` +
   `example.env`, on any always-on machine at home (often the one running Immich). Install without
   Docker is supported for the Raspberry Pi frame.
-- **App:** signed APK from GitHub releases (release workflow on a version tag).
+- **App:** signed APK from GitHub releases (release workflow on a version tag). On an iPhone only from Xcode on the
+  owner's Mac for now, for seven days at a time (ADR 0029).
 - **Away from home:** the supported default is the home network, plus an **optional** tunnel
   (e.g. Cloudflare Tunnel) protected by `PICFORT_API_KEY` (ADR 0007). Offline copies cover the rest.
 
 ## Notifications
 
 Phones **poll**; there is no push. Event and shopping reminders are planned on each phone
-(ADR 0015), wall reactions are checked every 15 minutes (ADR 0018).
+(ADR 0015), wall reactions are checked every 15 minutes (ADR 0018). On an iPhone reminders are planned the same way,
+but iOS decides when the app may ask for news, sometimes only after hours (ADR 0030).
 *Revisit later:* if delays start to hurt, self-hosted push (UnifiedPush/ntfy) is the path — it adds
 one container and a distributor app per phone, so it needs an ADR first.
 

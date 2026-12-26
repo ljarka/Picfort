@@ -3,7 +3,7 @@
 **Status:** in-progress
 **Component:** docs
 **Depends on:** T-158
-**Decisions:** [ADR 0029](../decisions/0029-installing-on-iphone.md), [ADR 0030](../decisions/0030-iphone-notifications.md) (both proposed)
+**Decisions:** [ADR 0029](../decisions/0029-installing-on-iphone.md), [ADR 0030](../decisions/0030-iphone-notifications.md)
 
 ## Goal
 
@@ -16,14 +16,14 @@ The owner decides how the app gets onto the family's iPhones, and how news reach
 
 The two don't depend on each other: the proposed notifications should also work with a free Apple ID (not tried).
 
-## Owner's answers
+## Owner's answers (2026-12-26)
 
-- Installing: *waiting*
-- Notifications: *waiting*
+- **Installing:** free for now, from the Mac. TestFlight waits until the family is to use the app every day.
+- **Notifications:** as proposed, without push, when iOS allows.
 
 ## Done when
 
 - [x] One ADR each, with the options, their price and what leaves the family's server.
-- [ ] The owner's answers are written here, and both ADRs are accepted or changed.
-- [ ] Briefs for the work that follows, in the order of ADR 0030, and one for the TestFlight upload; `specs/tech-stack.md`
-  (*Notifications*, *Hosting and deployment*) says what was decided.
+- [x] The owner's answers are written here, and both ADRs say what was decided.
+- [x] Briefs for the work that follows: T-172, T-173, T-174.
+- [x] `specs/tech-stack.md` says what was decided.

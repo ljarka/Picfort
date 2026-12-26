@@ -54,9 +54,12 @@ and the frame stay on Android.
 | **Family on iPhone** ([T-165](../docs/tasks/T-165-family-shared-code.md), [T-166](../docs/tasks/T-166-family-on-iphone.md)) | Members, their settings, children in School. | A child added on the iPhone shows in School on Android. |
 | **Wall on iPhone** ([T-167](../docs/tasks/T-167-wall-shared-code.md), [T-168](../docs/tasks/T-168-wall-on-iphone.md)) | Posts with photos and reactions; animated GIFs with a decoder of our own. | A post with a photo goes both ways. |
 | **Setup on iPhone** ([T-169](../docs/tasks/T-169-setup-shared-code.md), [T-170](../docs/tasks/T-170-setup-on-iphone.md)) | The real setup page and the family's invite instead of the pilot's form. | Someone in the family signs in without help. |
-| **Installing and notifications** ([T-171](../docs/tasks/T-171-iphone-installing-and-notifications-decisions.md)) | One ADR each: how the app gets onto the family's iPhones ([0029](../docs/decisions/0029-installing-on-iphone.md)), and how news reaches them ([0030](../docs/decisions/0030-iphone-notifications.md)). | The owner has decided both. |
+| **Reminders on iPhone** ([T-172](../docs/tasks/T-172-event-reminders-on-iphone.md), [T-173](../docs/tasks/T-173-shopping-reminders-on-iphone.md)) | Events, birthdays and shopping lists, planned on the iPhone ([ADR 0030](../docs/decisions/0030-iphone-notifications.md)). | A reminder comes on time with the app closed and without a connection. |
+| **Wall news on iPhone** ([T-174](../docs/tasks/T-174-wall-news-on-iphone.md)) | The first reaction and comments, when iOS wakes the app; no push. | A comment made on Android shows as a notification on the iPhone. |
 
 ## Later, not planned yet
 
+- The iPhone app for the family's daily use: TestFlight, which needs a paid Apple membership
+  ([ADR 0029](../docs/decisions/0029-installing-on-iphone.md)).
 - Self-hosted push (UnifiedPush/ntfy), only if polling delays start to hurt — needs an ADR first
   ([tech stack](tech-stack.md#notifications)).

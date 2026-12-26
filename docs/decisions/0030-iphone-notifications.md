@@ -1,6 +1,6 @@
 # ADR 0030 — Notifications on the iPhone: planned on the phone, news when iOS wakes the app
 
-**Status:** proposed (waits for the owner)  
+**Status:** accepted (by the owner, 2026-12-26)  
 **Date:** 2026-12-26  
 **Task:** [T-171](../tasks/T-171-iphone-installing-and-notifications-decisions.md)
 
@@ -29,7 +29,7 @@ services, push included.
 | **ntfy** | seconds | [a message id and a hashed topic](https://docs.ntfy.sh/config/) through ntfy.sh, Google and Apple | one more container, and the ntfy app on every iPhone; a tap doesn't lead straight to Picfort |
 | **Apple's Local Push Connectivity** | seconds, only on the home Wi-Fi | nothing | Apple's permission, for an app like ours ["not guaranteed or even likely"](https://developer.apple.com/forums/thread/770029) |
 
-## Decision (proposed)
+## Decision
 
 1. **Reminders are planned on the iPhone**, by the same rules, defaults and choices as on Android. The planning moves to
    the shared modules; iOS gets its own scheduler (`UNUserNotificationCenter`).
@@ -51,7 +51,8 @@ services, push included.
   someone else; Android reads the list at the moment it shows it.
 - The server must be reachable: at home, or over the family's tunnel, as on Android. In the background iOS allows the
   local network only [after a yes in the open app](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
-- iOS asks about notifications once. We ask at the first reminder, not at the start, and Settings' path is shown after a no.
+- iOS asks about notifications once. We ask when the Events tab has something to remind of, not at the start; after a no,
+  the reminder settings lead to the iPhone's Settings.
 
 ## Rejected
 
@@ -60,8 +61,9 @@ services, push included.
 - **ntfy:** a container and a second app for each person, against "simple to self-host", and still through Apple.
 - **Local Push Connectivity:** depends on a permission Apple mostly gives to calling apps.
 
-## Order of work, once accepted
+## Order of work
 
-1. Event reminders: planning to `:shared:events`, then the iPhone's scheduler, the bell and the default reminders.
-2. Shopping reminders: the same for `:shared:shopping`.
-3. Wall news and the background refresh, with a real iPhone: the simulator doesn't show when iOS wakes an app.
+1. Event reminders ([T-172](../tasks/T-172-event-reminders-on-iphone.md)).
+2. Shopping reminders ([T-173](../tasks/T-173-shopping-reminders-on-iphone.md)).
+3. Wall news and the background refresh ([T-174](../tasks/T-174-wall-news-on-iphone.md)), with a real iPhone: the simulator
+   doesn't show when iOS wakes an app.
