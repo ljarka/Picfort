@@ -1,6 +1,6 @@
 # T-172 — Event reminders on an iPhone
 
-**Status:** ready
+**Status:** in-progress
 **Component:** iOS (`:iosApp`, `:shared:events`), Android (`:feature:events`)
 **Depends on:** T-161, T-039
 **Decisions:** [ADR 0015](../decisions/0015-event-reminders-on-the-phone.md), [ADR 0030](../decisions/0030-iphone-notifications.md)
@@ -23,6 +23,7 @@ without a connection. Nothing visible changes on Android.
 - **Defaults** are behind the gear: "Event reminders". After a no they show "Notifications are off", which opens the iPhone's
   Settings.
 - **A tap** opens the event; with an event form open, after it closes.
+- **A form open in another tab** (a receipt, a post) is dropped when a reminder is tapped; Android keeps it.
 - **Signing out** removes planned and shown reminders and the choices. The defaults stay.
 
 ## Owner steps
@@ -36,9 +37,9 @@ On a real iPhone, with the test account, together with the other screens:
 
 ## Done when
 
-- [ ] `ReminderPlanTest` passes with only imports and date types changed; Events' screenshots without re-recording.
+- [x] `ReminderPlanTest` passes with only imports and date types changed; Events' screenshots without re-recording.
 - [ ] New tests on both systems: re-planning, the limit, a reminder shown by the system isn't planned again, signing out.
 - [ ] An update on Android keeps the defaults and choices (`maestro/events-reminders.yaml` on an emulator).
-- [ ] Simulator, test server only: allow, choose, the reminder comes, a tap opens the event.
+- [ ] Simulator, test server only, new `maestro/ios/event-reminders.yaml`: allow, choose, the reminder comes, a tap opens the event.
 - [ ] The owner's steps on a real iPhone.
-- [ ] `AGENTS.md` of the touched modules; GitHub's `iphone.yml` green.
+- [ ] `AGENTS.md` of the touched modules (done); GitHub's `iphone.yml` green.

@@ -19,6 +19,10 @@ and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md), since T-161.
 | `EventMembers.kt` | "Who": `membersOf`, `MemberStack`, `WhoLine`, `WhoField`, `forMember` |
 | `EventAlbumUi.kt` | Album cover, detail card, album picker, who an album still has to be shared with (T-026) |
 | `EventsScreen.ios.kt` | iOS: `EventsTab` (what is open, kept while another tab shows; `show` opens an event from the Wall, `upcoming` fills its today panel), `EventsScreen` with its wiring, swipe back, Apple Maps |
+| `reminders/ReminderPlan.kt`, `ReminderStore.kt` | Which reminder when (`planReminders`, pure), and this phone's defaults and choices over `ReminderPrefs` |
+| `reminders/ReminderPlanner.kt` | Re-plans on every change; `ReminderAlerts` is what a system does with the plan |
+| `reminders/ReminderContent.kt` | The detail's reminder row and the list of default reminders |
+| `reminders/EventReminders.kt`, `IosReminderAlerts.kt`, `EventRemindersScreen.kt` | iOS (T-172, ADR 0030): planned notifications, the question about them, the defaults' page |
 | `EventsTime.kt` | `formatDate`: `java.time` on Android, `NSDateFormatter` on iOS; `hhmm()` |
 
 ## Rules for this module
@@ -28,6 +32,9 @@ and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md), since T-161.
   compile to one class and the APK build fails.
 - Albums are optional: with `eventAlbums = null` the form has no album field and the detail no album card. The form still
   carries the event's `albumId`, so saving there doesn't clear it. A PATCH sends only the fields that changed.
+- iOS shows a planned reminder without telling the app (`showsWithoutApp`): one whose time has passed counts as shown. It
+  holds 64 for the whole app, so only the 48 soonest are planned (`limit`).
+- The stored plan, choices and their keys are read by later versions of the app: don't rename them.
 - `systemBack` in the form catches the system's way back, so that a swipe on an iPhone asks before dropping changes; Android has
   its `BackHandler` in `:feature:events`.
 - `EventDto` must not declare a companion object (it would replace the kotlinx serializer's).

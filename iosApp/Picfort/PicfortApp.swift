@@ -4,6 +4,10 @@ import SwiftUI
 /// Only the window: the app itself is Kotlin, in `src/iosMain` (ADR 0028).
 @main
 struct PicfortApp: App {
+    init() {
+        NotificationsKt.listenToNotifications()
+    }
+
     var body: some Scene {
         WindowGroup {
             ComposeView()

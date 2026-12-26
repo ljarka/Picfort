@@ -1,8 +1,10 @@
 package com.github.ljarka.picfort.ui.events
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.text.intl.Locale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -14,7 +16,12 @@ import com.github.ljarka.picfort.core.ui.page.SwipeBack
 import com.github.ljarka.picfort.core.ui.page.WhileVisible
 import com.github.ljarka.picfort.core.ui.page.pageViewModel
 import com.github.ljarka.picfort.core.ui.time.is24HourClock
+import com.github.ljarka.picfort.ui.events.reminders.EventReminderUi
+import com.github.ljarka.picfort.ui.events.reminders.EventReminders
+import com.github.ljarka.picfort.ui.events.reminders.ReminderChoice
+import com.github.ljarka.picfort.ui.events.reminders.ReminderLine
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import platform.Foundation.NSCharacterSet
 import platform.Foundation.NSString
@@ -39,6 +46,7 @@ class EventsTab(server: PicfortServer, internal val family: FamilyMemberProvider
     internal val repository = EventsRepository(EventsApi(server, Json { ignoreUnknownKeys = true }))
     internal val list = EventsListViewModel(repository, family, eventAlbums = null, server)
     internal val pages = mutableStateListOf<EventsPage>()
+    internal val reminders = EventReminders(repository, family).apply { start() }
 
     /** The tab bar shows only over the list, as on Android. */
     val isAtList: Boolean get() = pages.isEmpty()
@@ -49,6 +57,17 @@ class EventsTab(server: PicfortServer, internal val family: FamilyMemberProvider
     /** Opens an event tapped on the Wall. */
     fun show(eventId: Long) = open(EventsPage.Detail(eventId))
 
+    /** A form can have changes, and another page over it would drop them. */
+    val isFormOpen: Boolean get() = pages.lastOrNull() is EventsPage.Form
+
+    /** Opens the event of a tapped reminder, unless it is on the screen already. */
+    fun showReminded(eventId: Long) {
+        if (pages.lastOrNull() != EventsPage.Detail(eventId)) show(eventId)
+    }
+
+    /** Each time the app opens, whatever the tab. */
+    suspend fun refreshReminders() = reminders.refresh()
+
     internal fun open(page: EventsPage) {
         pages += page
     }
@@ -57,7 +76,13 @@ class EventsTab(server: PicfortServer, internal val family: FamilyMemberProvider
         pages.removeLastOrNull()
     }
 
-    fun close() = list.viewModelScope.cancel()
+    fun close() {
+        reminders.stop()
+        list.viewModelScope.cancel()
+    }
+
+    /** After signing out. */
+    fun forget() = reminders.forget()
 }
 
 /**
@@ -82,6 +107,10 @@ private fun ListPage(tab: EventsTab, onSettingsClick: () -> Unit) {
     val viewModel = tab.list
     val state by viewModel.state.collectAsStateWithLifecycle()
     WhileVisible(viewModel) { viewModel.keepFresh() }
+    // Reminders are on by default: iOS asks about notifications once there is something to remind of.
+    val upcoming by tab.repository.upcoming.collectAsStateWithLifecycle()
+    val hasUpcoming = upcoming.isNotEmpty()
+    LaunchedEffect(hasUpcoming) { if (hasUpcoming) tab.reminders.askToNotify() }
     EventsListContent(
         state = state,
         locale = Locale.current,
@@ -105,6 +134,10 @@ private fun DetailPage(tab: EventsTab, eventId: Long, onEditBirthday: (String) -
     val state by viewModel.state.collectAsStateWithLifecycle()
     WhileVisible(viewModel) { viewModel.load() }
     SwipeBack(tab::back)
+    val defaults by tab.reminders.store.defaults.collectAsStateWithLifecycle()
+    val choices by tab.reminders.store.choices.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val reminder = EventReminderUi(choices[eventId] ?: ReminderChoice.Default, defaults)
     EventDetailContent(
         state = state,
         locale = Locale.current,
@@ -115,6 +148,17 @@ private fun DetailPage(tab: EventsTab, eventId: Long, onEditBirthday: (String) -
         onRetry = viewModel::load,
         onMessageShown = viewModel::messageShown,
         onEditBirthday = { state.event?.birthdayOf?.let(onEditBirthday) },
+        // Only an occurrence still ahead can be reminded of.
+        reminderRow = if (state.event?.let { it.startDate >= state.today } == true) {
+            { event ->
+                ReminderLine(event, reminder) { choice ->
+                    tab.reminders.store.setChoice(eventId, choice)
+                    if (choice != ReminderChoice.Off) scope.launch { tab.reminders.askToNotify() }
+                }
+            }
+        } else {
+            null
+        },
     )
 }
 

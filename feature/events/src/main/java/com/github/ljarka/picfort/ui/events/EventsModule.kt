@@ -1,5 +1,6 @@
 package com.github.ljarka.picfort.ui.events
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.github.ljarka.picfort.core.model.DayPhotosProvider
@@ -12,11 +13,13 @@ import com.github.ljarka.picfort.core.network.PicfortServerClient
 import com.github.ljarka.picfort.ui.events.reminders.EventReminderUi
 import com.github.ljarka.picfort.ui.events.reminders.ReminderChoice
 import com.github.ljarka.picfort.ui.events.reminders.ReminderStore
+import com.github.ljarka.picfort.ui.events.reminders.reminderStore
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -45,6 +48,10 @@ abstract class EventsModule {
         @Singleton
         fun repository(server: PicfortServerClient, json: Json): EventsRepository =
             EventsRepository(EventsApi(server, json))
+
+        @Provides
+        @Singleton
+        fun reminders(@ApplicationContext context: Context): ReminderStore = reminderStore(context)
     }
 }
 

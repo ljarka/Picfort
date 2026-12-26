@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,11 +27,13 @@ import com.github.ljarka.picfort.core.server.serverHttpClient
 import com.github.ljarka.picfort.core.ui.component.FloatingTabBar
 import com.github.ljarka.picfort.core.ui.component.PicfortIcons
 import com.github.ljarka.picfort.core.ui.component.TabBarItem
+import com.github.ljarka.picfort.core.ui.page.WhileVisible
 import com.github.ljarka.picfort.core.ui.theme.AccentTheme
 import com.github.ljarka.picfort.core.ui.theme.BrandAccent
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.ui.events.EventsScreen
 import com.github.ljarka.picfort.ui.events.EventsTab
+import com.github.ljarka.picfort.ui.events.reminders.EventRemindersScreen
 import com.github.ljarka.picfort.ui.family.FamilyScreen
 import com.github.ljarka.picfort.ui.join.JoinLink
 import com.github.ljarka.picfort.ui.join.PendingJoinLink
@@ -140,6 +143,7 @@ private class Session(val connection: Connection, http: HttpClient) {
         close()
         savedFamily.delete()
         shopping.forget()
+        events.forget()
         wall.forget()
     }
 }
@@ -170,10 +174,27 @@ private class FamilyPage(val editUserId: String? = null)
 private fun SignedIn(session: Session, onSignOut: () -> Unit) {
     var account by remember { mutableStateOf(false) }
     var family by remember { mutableStateOf<FamilyPage?>(null) }
+    var reminders by remember { mutableStateOf(false) }
+    WhileVisible(session) { session.events.refreshReminders() }
+    val reminded by remindedEvent.collectAsState()
+    // Waits for an open event form to close.
+    LaunchedEffect(reminded, session.events.isFormOpen) {
+        val eventId = reminded
+        if (eventId != null && !session.events.isFormOpen) {
+            account = false
+            family = null
+            reminders = false
+            session.events.showReminded(eventId)
+            remindedEvent.value = null
+        }
+    }
     // Keeps each tab's scroll position; the rest lives in the session.
     val tabs = rememberSaveableStateHolder()
-    when (val page = family) {
-        null -> Tabs(
+    val page = family
+    when {
+        reminders -> EventRemindersScreen(session.events, onBack = { reminders = false })
+
+        page == null -> Tabs(
             session = session,
             saved = tabs,
             onSettingsClick = { account = true },
@@ -194,6 +215,10 @@ private fun SignedIn(session: Session, onSignOut: () -> Unit) {
             onOpenFamily = {
                 account = false
                 family = FamilyPage()
+            },
+            onOpenReminders = {
+                account = false
+                reminders = true
             },
             onSignOut = onSignOut,
         )
@@ -263,6 +288,7 @@ private fun AccountDialog(
     connection: Connection,
     onClose: () -> Unit,
     onOpenFamily: () -> Unit,
+    onOpenReminders: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     AlertDialog(
@@ -272,6 +298,7 @@ private fun AccountDialog(
             Column {
                 Text("Immich: ${connection.immich}\nPicfort: ${connection.picfort}")
                 TextButton(onClick = onOpenFamily) { Text("Family settings") }
+                TextButton(onClick = onOpenReminders) { Text("Event reminders") }
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },

@@ -13,7 +13,7 @@ here is what only Android has.
 | `ui/events/EventWishlistSection.kt` | "Gift ideas & Wishlist" horizontal carousel on event detail (T-042) |
 | `ui/events/BirthdayPhotos.kt` | Birthday photos (T-055): `birthdayDays`, `birthdayYears`, `EventDetailList` (lazy detail + rows) |
 | `ui/events/EventsScreenshotTest.kt` | Paparazzi snapshots: upcoming, past, dark theme, details, form, repeat & birthdays, reminders |
-| `ui/events/reminders/*` | Reminders (T-039, ADR 0015): `ReminderPlan` (pure plan), `ReminderStore`, `ReminderScheduler` + worker, `ReminderAlarms` (receivers, notification), `ReminderUi` |
+| `ui/events/reminders/*` | Reminders (T-039, ADR 0015), what only Android has: `ReminderScheduler` + worker, `ReminderAlarms` (receivers, notification), `AndroidReminderPrefs`, `ReminderUi` (permissions, Settings). The plan, the store and the rows are in `:shared:events` (T-172) |
 
 ## Repeat & birthdays (T-037)
 
