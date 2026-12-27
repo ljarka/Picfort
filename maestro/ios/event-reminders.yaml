@@ -1,0 +1,57 @@
+# T-172, a reminder on an iPhone: iOS asks once, an event's own reminder comes with Picfort in the background, a tap opens
+# the event. Then the defaults behind the gear. Test server only; takes up to ~4 minutes.
+# iOS asks only in a new install: delete the app first (xcrun simctl uninstall) to see the question.
+#   DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/event-reminders.yaml
+appId: com.github.ljarka.picfort
+name: Event reminders on an iPhone (T-172)
+---
+- runScript:
+    file: ../scripts/test-data.js
+    env:
+      REMINDER: "Przypomnienie T172"
+      REMINDER_IN: "3"
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible: "Welcome to Picfort"
+    file: connect.yaml
+- extendedWaitUntil:
+    visible: "Events"
+    timeout: 15000
+- tapOn: "Events"
+- extendedWaitUntil:
+    visible: "Allow|Przypomnienie T172.*"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+- extendedWaitUntil:
+    visible: "Przypomnienie T172.*"
+    timeout: 15000
+- tapOn: "Przypomnienie T172.*"
+- extendedWaitUntil:
+    visible: "Default · 1 hour before.*|.*Default · 1 hour before"
+    timeout: 10000
+- tapOn: ".*Default · 1 hour before.*"
+- tapOn: "At the start time"
+- assertVisible: ".*At the start time.*"
+
+# Away from the app: iOS shows the banner by itself.
+- pressKey: Home
+- extendedWaitUntil:
+    visible: ".*Przypomnienie T172.*"
+    timeout: 240000
+- tapOn: ".*Przypomnienie T172.*"
+- extendedWaitUntil:
+    visible: ".*At the start time.*"
+    timeout: 15000
+
+# The defaults
+- tapOn: "Back"
+- tapOn: "Settings"
+- tapOn: "Event reminders"
+- assertVisible: "Birthdays.*"
+- assertNotVisible: "Notifications are off.*"

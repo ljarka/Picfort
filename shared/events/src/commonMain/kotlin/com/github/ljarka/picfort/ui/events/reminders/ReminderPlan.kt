@@ -1,15 +1,28 @@
 package com.github.ljarka.picfort.ui.events.reminders
 
+import androidx.compose.ui.text.intl.Locale
 import com.github.ljarka.picfort.core.model.FamilyEvent
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import java.util.Locale
-import kotlinx.datetime.toJavaLocalDate
-import kotlinx.datetime.toJavaLocalTime
+import com.github.ljarka.picfort.ui.events.formatDate
+import com.github.ljarka.picfort.ui.events.hhmm
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
+
+/** Clock arithmetic, the same in every time zone: an hour before 17:30 is 16:30 also on the day the clocks change. */
+private fun LocalDateTime.minus(duration: Duration): LocalDateTime =
+    (toInstant(TimeZone.UTC) - duration).toLocalDateTime(TimeZone.UTC)
 
 /** What kind of event a default reminder applies to (T-039). */
 enum class ReminderKind(val label: String) {
@@ -31,10 +44,10 @@ enum class ReminderPreset(
     AT_START("At the start time", minutesBefore = 0),
     MINUTES_15("15 minutes before", minutesBefore = 15),
     HOUR_1("1 hour before", minutesBefore = 60),
-    ON_THE_DAY("On the day at 9:00", daysBefore = 0, at = LocalTime.of(9, 0)),
-    DAY_BEFORE("The day before at 19:00", daysBefore = 1, at = LocalTime.of(19, 0)),
-    DAYS_3("3 days before at 18:00", daysBefore = 3, at = LocalTime.of(18, 0)),
-    WEEK("A week before at 18:00", daysBefore = 7, at = LocalTime.of(18, 0)),
+    ON_THE_DAY("On the day at 9:00", daysBefore = 0, at = LocalTime(9, 0)),
+    DAY_BEFORE("The day before at 19:00", daysBefore = 1, at = LocalTime(19, 0)),
+    DAYS_3("3 days before at 18:00", daysBefore = 3, at = LocalTime(18, 0)),
+    WEEK("A week before at 18:00", daysBefore = 7, at = LocalTime(18, 0)),
     ;
 
     fun fits(event: FamilyEvent): Boolean = minutesBefore == null || event.startTime != null
@@ -43,11 +56,10 @@ enum class ReminderPreset(
 
     /** When this reminder fires for [event]'s current occurrence (`startDate`), or null if it doesn't fit. */
     fun triggerFor(event: FamilyEvent): LocalDateTime? {
-        if (!fits(event)) return null
-        return if (minutesBefore != null) {
-            LocalDateTime.of(event.start, event.startTime?.toJavaLocalTime()).minusMinutes(minutesBefore)
-        } else {
-            LocalDateTime.of(event.start.minusDays(daysBefore.toLong()), at)
+        val startTime = event.startTime
+        return when {
+            minutesBefore != null -> startTime?.let { event.startDate.atTime(it).minus(minutesBefore.minutes) }
+            else -> at?.let { event.startDate.minus(daysBefore, DateTimeUnit.DAY).atTime(it) }
         }
     }
 }
@@ -128,7 +140,7 @@ data class PlannedReminder(
  * An armed reminder whose time passed (missed while the phone was off) still comes, up to this long late
  * and before the event starts. A time already past when first planned (a new event, a new preset) doesn't.
  */
-private const val LATE_HOURS = 12L
+private val LATE = 12.hours
 
 /**
  * Pure plan (T-039): one reminder per upcoming event, for its current occurrence. Recurring events need no
@@ -148,40 +160,36 @@ fun planReminders(
     val preset = effectivePreset(event, choices[event.id] ?: ReminderChoice.Default, defaults) ?: return@mapNotNull null
     val trigger = preset.triggerFor(event) ?: return@mapNotNull null
     val starts =
-        event.startTime?.let { LocalDateTime.of(event.start, it.toJavaLocalTime()) }
-            ?: event.start.plusDays(1).atStartOfDay()
+        event.startTime?.let { event.startDate.atTime(it) }
+            ?: event.startDate.plus(1, DateTimeUnit.DAY).atTime(0, 0)
     val planned = PlannedReminder(
         eventId = event.id,
         occurrence = event.startDate.toString(),
         trigger = trigger.toString(),
         title = event.displayTitle(memberName),
-        text = reminderText(event, trigger.toLocalDate(), memberName, locale),
+        text = reminderText(event, trigger.date, memberName, locale),
     )
-    val late = !trigger.isAfter(now)
+    val late = trigger <= now
     when {
-        !starts.isAfter(now) || planned.key in delivered -> null
-        late && (planned.key !in armed || trigger.isBefore(now.minusHours(LATE_HOURS))) -> null
+        starts <= now || planned.key in delivered -> null
+        late && (planned.key !in armed || trigger < now.minus(LATE)) -> null
         else -> planned
     }
 }
 
-private val FamilyEvent.start: LocalDate get() = startDate.toJavaLocalDate()
-
 /** "Tomorrow at 17:30 · Clinic", "Ola turns 9 in 3 days", "Today". Relative to the day the reminder fires. */
 fun reminderText(event: FamilyEvent, on: LocalDate, memberName: (String) -> String?, locale: Locale): String {
-    val days = ChronoUnit.DAYS.between(on, event.start)
+    val days = on.daysUntil(event.startDate)
     val whenText = when (days) {
-        0L -> "today"
-        1L -> "tomorrow"
-        else -> "in $days days, ${event.start.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))}"
+        0 -> "today"
+        1 -> "tomorrow"
+        else -> "in $days days, ${formatDate(event.startDate, "EEE d MMM", locale)}"
     }
     val name = event.birthdayOf?.let(memberName)
     if (name != null) {
         return if (event.turns != null) "$name turns ${event.turns} $whenText" else "$name's birthday is $whenText"
     }
-    val time = event.startTime?.let {
-        " at ${it.toJavaLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))}"
-    }.orEmpty()
+    val time = event.startTime?.let { " at ${it.hhmm()}" }.orEmpty()
     val place = event.location?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
     return whenText.replaceFirstChar { it.uppercase() } + time + place
 }

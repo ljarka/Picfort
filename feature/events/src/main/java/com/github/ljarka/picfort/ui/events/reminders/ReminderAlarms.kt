@@ -25,7 +25,7 @@ private const val CHANNEL_ID = "event_reminders"
 private const val NOTIFICATION_BASE = 100_000
 
 /** Arms and cancels the AlarmManager alarms of a plan; no Hilt, so the boot receiver can use it. */
-class ReminderAlarms(private val context: Context) {
+class ReminderAlarms(private val context: Context) : ReminderAlerts {
     private val alarms = context.getSystemService(AlarmManager::class.java)
 
     /** False on Android 12+ until the user allows exact alarms: reminders may then come a few minutes late. */
@@ -53,8 +53,9 @@ class ReminderAlarms(private val context: Context) {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Replaces the armed plan with [next]: alarms of events no longer in it are cancelled. */
-    fun apply(previous: List<PlannedReminder>, next: List<PlannedReminder>) {
+    override fun dismiss(eventId: Long) = dismissReminder(context, eventId)
+
+    override fun apply(previous: List<PlannedReminder>, next: List<PlannedReminder>) {
         val nextIds = next.mapTo(HashSet()) { it.eventId }
         previous.filter { it.eventId !in nextIds }.forEach { cancel(it.eventId) }
         next.forEach(::arm)
@@ -65,7 +66,7 @@ class ReminderAlarms(private val context: Context) {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return
-        val store = ReminderStore(context)
+        val store = reminderStore(context)
         val reminder = store.plan.firstOrNull { it.key == key } ?: return
         if (key in store.delivered) return
         showReminder(context, reminder)
@@ -76,7 +77,7 @@ class ReminderReceiver : BroadcastReceiver() {
 /** Re-arms the stored plan after a reboot, an app update, a clock or time zone change. */
 class ReminderRearmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val plan = ReminderStore(context).plan
+        val plan = reminderStore(context).plan
         ReminderAlarms(context).apply(emptyList(), plan)
     }
 }

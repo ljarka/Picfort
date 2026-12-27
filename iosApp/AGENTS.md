@@ -10,7 +10,7 @@ project that builds, links and signs it.
 
 | File | Purpose |
 |---|---|
-| `Picfort/PicfortApp.swift` | All the Swift there is: shows `picfortViewController()`, passes a `picfort://` link to `openLink()` |
+| `Picfort/PicfortApp.swift` | All the Swift there is: shows `picfortViewController()`, starts `listenToNotifications()`, passes a `picfort://` link to `openLink()` |
 | `src/iosMain/…/ios/PicfortApp.kt` | The setup page or the four tabs (`Session`: the objects of whoever is signed in); Family over them, from the gear, School's "+", a birthday or the Wall; an event opened on the Wall |
 | `…/SetupScreen.kt`, `IosSetup.kt` | The setup page of [`:shared:setup`](../shared/setup/AGENTS.md); signs in to Immich, checks Picfort with that login, redeems an invite |
 | `…/QrScanner.kt` | The family's QR code (ADR 0026): AVFoundation's camera over the page, portrait only |
@@ -20,6 +20,7 @@ project that builds, links and signs it.
 | `…/SavedFamily.kt` | `FamilyOfflineCopy` and Immich's users on disk (`family.json`) for a start without a connection, for this server and user |
 | `…/MemberPhotos.kt` | Coil with the login, its own folder in Caches |
 | `…/GifDecoder.kt` | Moving GIFs for Coil, read by Skia's `Codec`; they move only while drawn and stand still with "Reduce Motion" |
+| `…/Notifications.kt` | Gets the tap on a reminder and opens its event; set before launch ends, or iOS drops the tap that started the app |
 | `Config.xcconfig` | All build settings (iOS 18+, iPhone only). `project.pbxproj` only points to it |
 | `Picfort/Info.plist` | 120 Hz, the local network question, the camera (receipts, the Wall, the QR code), `picfort://` links, plain http |
 
@@ -31,7 +32,7 @@ project that builds, links and signs it.
   the token and the key.
 - Immich's people come from the sync stream, not `GET /api/users`: only the stream says that nobody picked a color, and
   then both phones must hand out the same one (`mergeFamilyUsers`).
-- After signing out only the two addresses stay, for the setup page. Signing out deletes the saved family, the shopping lists on disk, the photos and those chosen for a post.
+- After signing out only the two addresses stay, for the setup page. Signing out deletes the saved family, the shopping lists on disk, the photos, those chosen for a post and every notification, planned or shown.
 - **Plain http is allowed twice**: iOS reads `Info.plist`, our code asks `isLocalNetworkHost` (`:core:server`).
   Change both together. iOS can't write "172.16–31" or "any name without a dot" there; `NSAllowsLocalNetworking` covers them.
 - The Keychain outlives a deleted app: `Connection.load()` clears what an earlier install left.
@@ -70,6 +71,7 @@ xcrun simctl install booted iosApp/build/xcode/Build/Products/Debug-iphonesimula
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/setup.yaml           # signs out first
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/school.yaml          # signs in when needed
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/events.yaml
+DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/event-reminders.yaml # new install: iOS asks once
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/shopping.yaml
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/family.yaml
 DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/wall.yaml

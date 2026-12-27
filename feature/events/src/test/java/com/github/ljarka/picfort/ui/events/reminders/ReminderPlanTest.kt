@@ -1,10 +1,10 @@
 package com.github.ljarka.picfort.ui.events.reminders
 
+import androidx.compose.ui.text.intl.Locale
 import com.github.ljarka.picfort.core.model.EventRepeat
 import com.github.ljarka.picfort.core.model.FamilyEvent
-import java.time.LocalDateTime
-import java.util.Locale
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReminderPlanTest {
-    private val now = LocalDateTime.of(2026, 11, 15, 12, 0)
+    private val now = LocalDateTime(2026, 11, 15, 12, 0)
     private val names = mapOf("ola" to "Ola")
 
     private fun plan(
@@ -22,7 +22,7 @@ class ReminderPlanTest {
         delivered: Set<String> = emptySet(),
         armed: Set<String> = emptySet(),
         at: LocalDateTime = now,
-    ) = planReminders(events, defaults, choices, delivered, armed, at, names::get, Locale.ENGLISH)
+    ) = planReminders(events, defaults, choices, delivered, armed, at, names::get, Locale("en"))
 
     private val trip = FamilyEvent(1, "School trip", LocalDate(2026, 11, 20), location = "Kraków")
     private val dentist = FamilyEvent(2, "Dentist", LocalDate(2026, 11, 16), startTime = LocalTime(17, 30))
@@ -68,18 +68,18 @@ class ReminderPlanTest {
     fun `a missed reminder still comes before the event, a delivered one never again`() {
         val key = "1@2026-11-20@2026-11-19T19:00"
         // The day-before reminder (19:00 yesterday) was armed, then missed while the phone was off.
-        val late = plan(listOf(trip), armed = setOf(key), at = LocalDateTime.of(2026, 11, 20, 6, 0))
+        val late = plan(listOf(trip), armed = setOf(key), at = LocalDateTime(2026, 11, 20, 6, 0))
         assertEquals(1, late.size)
         // Never armed (the event was added after 19:00): no reminder out of the blue.
-        assertTrue(plan(listOf(trip), at = LocalDateTime.of(2026, 11, 20, 6, 0)).isEmpty())
+        assertTrue(plan(listOf(trip), at = LocalDateTime(2026, 11, 20, 6, 0)).isEmpty())
         // More than 12 hours late: dropped.
-        assertTrue(plan(listOf(trip), armed = setOf(key), at = LocalDateTime.of(2026, 11, 20, 8, 0)).isEmpty())
+        assertTrue(plan(listOf(trip), armed = setOf(key), at = LocalDateTime(2026, 11, 20, 8, 0)).isEmpty())
         // Already shown; another preset afterwards is a new reminder.
         assertTrue(plan(listOf(trip), delivered = setOf(key)).isEmpty())
         val threeDays = mapOf(1L to ReminderChoice.Preset(ReminderPreset.DAYS_3))
         assertEquals(1, plan(listOf(trip), choices = threeDays, delivered = setOf(key)).size)
         // A timed event that has started: nothing.
-        assertTrue(plan(listOf(dentist), at = LocalDateTime.of(2026, 11, 16, 17, 31)).isEmpty())
+        assertTrue(plan(listOf(dentist), at = LocalDateTime(2026, 11, 16, 17, 31)).isEmpty())
     }
 
     @Test
