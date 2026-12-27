@@ -9,16 +9,21 @@ import com.github.ljarka.picfort.ui.shopping.reminders.reminderLabel
 import com.github.ljarka.picfort.ui.shopping.reminders.reminderPresets
 import com.github.ljarka.picfort.ui.shopping.reminders.reminderText
 import com.github.ljarka.picfort.ui.shopping.reminders.reminderTitle
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.atTime
+import kotlinx.datetime.plus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ShoppingReminderTimesTest {
     // 2026-11-26 is a Thursday.
-    private val thursday = LocalDate.of(2026, 11, 26)
+    private val thursday = LocalDate(2026, 11, 26)
+
+    private fun LocalDate.plusDays(days: Int) = plus(days, DateTimeUnit.DAY)
 
     private fun presets(at: LocalDateTime) = reminderPresets(at).associate { it.label to it.at }
 
@@ -28,7 +33,7 @@ class ShoppingReminderTimesTest {
         assertEquals(thursday.atTime(17, 0), p["Today at 17:00"])
         assertEquals(thursday.atTime(19, 0), p["Tonight at 19:00"])
         assertEquals(thursday.plusDays(1).atTime(10, 0), p["Tomorrow at 10:00"])
-        assertEquals(LocalDate.of(2026, 11, 28).atTime(9, 0), p["Saturday morning at 09:00"])
+        assertEquals(LocalDate(2026, 11, 28).atTime(9, 0), p["Saturday morning at 09:00"])
     }
 
     @Test
@@ -45,9 +50,9 @@ class ShoppingReminderTimesTest {
 
     @Test
     fun `on Saturday before nine it's today, after it next week`() {
-        val saturday = LocalDate.of(2026, 11, 28)
+        val saturday = LocalDate(2026, 11, 28)
         assertEquals(saturday.atTime(9, 0), presets(saturday.atTime(7, 0))["Saturday morning at 09:00"])
-        assertEquals(saturday.plusWeeks(1).atTime(9, 0), presets(saturday.atTime(9, 0))["Saturday morning at 09:00"])
+        assertEquals(saturday.plusDays(7).atTime(9, 0), presets(saturday.atTime(9, 0))["Saturday morning at 09:00"])
     }
 
     @Test
@@ -61,8 +66,8 @@ class ShoppingReminderTimesTest {
     @Test
     fun `a custom time must be ahead`() {
         val now = thursday.atTime(12, 0)
-        assertNull(customReminderTime(thursday, LocalTime.of(11, 0), now))
-        assertEquals(thursday.atTime(18, 0), customReminderTime(thursday, LocalTime.of(18, 0), now))
+        assertNull(customReminderTime(thursday, LocalTime(11, 0), now))
+        assertEquals(thursday.atTime(18, 0), customReminderTime(thursday, LocalTime(18, 0), now))
     }
 
     private fun list(id: Long, vararg items: Pair<String, Boolean>, archived: Boolean = false) = ShoppingList(

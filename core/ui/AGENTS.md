@@ -21,6 +21,7 @@ Design tokens, Theme, MemberAvatar, and reusable Compose components. Compiles fo
 - App logo: `R.drawable.icon` (flat house + aperture, same as the launcher icon); shown only on the init/login screen.
 - `R.drawable.ic_photo_frame`: photo frame on a stand, the "Show on frame" action (T-118).
 - `R.drawable.ic_location`: map pin for the location line under Videos feed cards (T-124).
+- `NotificationPermission` (iOS only, `core.ui.notifications`): asks once, says after a no, opens the iPhone's Settings.
 - `is24HourClock()` (iOS only): the iPhone's 12/24-hour setting.
 - `pageViewModel`, `WhileVisible`, `SwipeBack` (iOS only, `core.ui.page`): what Android's navigation does for one open page.
 - `rememberPhotoPicker` (iOS only, `core.ui.photo`): iOS's camera and photo picker; a photo as an upright JPEG, or a GIF as it is. Used for receipts and the Wall.

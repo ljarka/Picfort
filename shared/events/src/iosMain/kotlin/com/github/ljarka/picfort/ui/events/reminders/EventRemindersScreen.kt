@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.ljarka.picfort.core.ui.notifications.NotificationPermission
 import com.github.ljarka.picfort.core.ui.page.SwipeBack
 import com.github.ljarka.picfort.core.ui.page.WhileVisible
 import com.github.ljarka.picfort.ui.events.EventsTab
@@ -34,7 +35,7 @@ fun EventRemindersScreen(tab: EventsTab, onBack: () -> Unit) {
     var canNotify by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     // Read again when coming back from the iPhone's Settings.
-    WhileVisible(reminders) { canNotify = reminders.canNotify() }
+    WhileVisible(reminders) { canNotify = !NotificationPermission.isDenied() }
     SwipeBack(onBack)
     Scaffold(
         topBar = {
@@ -57,11 +58,11 @@ fun EventRemindersScreen(tab: EventsTab, onBack: () -> Unit) {
                     if (preset != null) {
                         scope.launch {
                             reminders.askToNotify()
-                            canNotify = reminders.canNotify()
+                            canNotify = !NotificationPermission.isDenied()
                         }
                     }
                 },
-                onAllowNotifications = reminders::openNotificationSettings,
+                onAllowNotifications = NotificationPermission::openSettings,
             )
         }
     }

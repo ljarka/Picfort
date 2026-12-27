@@ -1,0 +1,56 @@
+# T-173, a shopping list's reminder on an iPhone: the bell, a custom time, the notification with Picfort in the background,
+# a tap opens the list. Test server only; up to ~8 minutes (the time is the next 5-minute mark at least 2 minutes ahead).
+# Expects the simulator's 12-hour clock. "Snooze 1h" is under a long press on the banner: check it by hand.
+#   DEVICE=<simulator id> ./scripts/maestro-smoke.sh maestro/ios/shopping-reminders.yaml
+appId: com.github.ljarka.picfort
+name: A shopping reminder on an iPhone (T-173)
+---
+- runScript:
+    file: ../scripts/test-data.js
+    env:
+      SHOPPING: "Zakupy T173"
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible: "Welcome to Picfort"
+    file: connect.yaml
+- extendedWaitUntil:
+    visible: "Shopping"
+    timeout: 15000
+- tapOn: "Shopping"
+- extendedWaitUntil:
+    visible: "Zakupy T173"
+    timeout: 15000
+- tapOn: "Zakupy T173"
+- extendedWaitUntil:
+    visible: "Delete Mleko"
+    timeout: 15000
+- tapOn: "Set reminder"
+- assertVisible: "Remind me"
+- tapOn: "Custom date & time…"
+- tapOn: "Next"
+- tapOn: "${output.reminderHour12} o'clock"
+- tapOn: "${output.reminderMinute} minutes"
+- tapOn: "${output.reminderAmPm}"
+- tapOn: "Set"
+# iOS asks only in a new install.
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+- extendedWaitUntil:
+    visible: "Reminder · ${output.reminderLabel}"
+    timeout: 5000
+
+# Away from the app: iOS shows the banner by itself.
+- pressKey: Home
+- extendedWaitUntil:
+    visible: ".*Time for groceries: Zakupy T173.*"
+    timeout: 480000
+- tapOn: ".*Time for groceries: Zakupy T173.*"
+- extendedWaitUntil:
+    visible: "Delete Mleko"
+    timeout: 15000
+- assertNotVisible: "Reminder · .*"

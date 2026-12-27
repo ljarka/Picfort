@@ -12,13 +12,12 @@ import com.github.ljarka.picfort.core.network.PicfortServerException
 import com.github.ljarka.picfort.core.network.compressImageUri
 import com.github.ljarka.picfort.ui.shopping.reminders.ShoppingReminderSync
 import com.github.ljarka.picfort.ui.shopping.reminders.ShoppingReminders
+import com.github.ljarka.picfort.ui.shopping.reminders.clockNow
 import com.github.ljarka.picfort.ui.shopping.reminders.reminderLabel
 import com.github.ljarka.picfort.ui.shopping.reminders.toEpochMillis
 import com.github.ljarka.picfort.ui.shopping.reminders.toLocalDateTime
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.time.LocalDate
-import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDateTime
 
 /** Longest edge of a wishlist photo from the phone (T-083): sharp on a card, small to upload. */
 private const val WISHLIST_PHOTO_EDGE = 1600
@@ -217,7 +217,7 @@ class ShoppingListHiltViewModel @Inject constructor(
         val title = repository.lists.value[listId]?.title ?: return
         reminders.dismiss(listId)
         reminders.set(listId, title, at.toEpochMillis())
-        val label = reminderLabel(at, LocalDate.now()).replaceFirstChar { it.lowercase() }
+        val label = reminderLabel(at, clockNow().date).replaceFirstChar { it.lowercase() }
         showMessage("You'll be reminded $label")
     }
 

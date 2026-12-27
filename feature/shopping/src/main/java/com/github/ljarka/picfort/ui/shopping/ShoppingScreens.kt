@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Build
+import android.text.format.DateFormat
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -106,6 +107,7 @@ fun ShoppingListScreen(onBack: () -> Unit, focusAdd: Boolean) {
             }
         },
         onRemove = viewModel::removeReminder,
+        is24Hour = DateFormat.is24HourFormat(LocalContext.current),
     ) { bell, row ->
         ShoppingListContent(
             state = state,
