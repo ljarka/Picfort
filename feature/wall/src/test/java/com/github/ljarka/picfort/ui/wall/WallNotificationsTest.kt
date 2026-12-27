@@ -1,6 +1,6 @@
 package com.github.ljarka.picfort.ui.wall
 
-import java.time.Instant
+import kotlin.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

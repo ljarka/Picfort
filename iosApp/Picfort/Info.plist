@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Wall news and reminders while the app is closed (ADR 0030). -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.github.ljarka.picfort.refresh</string>
+	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<!-- The family's QR code (ADR 0026) holds picfort://join, so the Camera app opens it here. -->
@@ -76,5 +81,9 @@
 	<string>Picfort takes photos of receipts and photos for your Family Wall, and scans the QR code to join your family.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Picfort talks to your family's servers at home: Immich and the Picfort server.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 </dict>
 </plist>

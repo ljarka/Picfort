@@ -12,7 +12,7 @@ The screen, its logic and the server calls live in [`:shared:wall`](../../shared
 | `ui/wall/WallPlace.kt`, `ComposePlaceViewModel.kt` | `PlaceFinder` (`CurrentLocation`, rounded to 3 decimals on the Wall), names from Immich `/api/map/reverse-geocode` |
 | `ui/wall/WallMapNotes.kt` | `MapNotes` for the family map, `/wall/places` (T-154) |
 | `ui/wall/WallModule.kt` | Hilt: `WallApi` and `WallRepository` of `:shared:wall`, the notification checker |
-| `ui/wall/WallReactionNotifications.kt` | `WallNotificationChecker` (`@IntoSet` `NotificationChecker`), cursors per Immich user: "Tata reacted ❤️" (ADR 0018) and comments, one per post (`comments:` cursor, tag `wall-comments`, T-146); taps carry `EXTRA_OPEN_WALL_POST_ID` |
+| `ui/wall/WallReactionNotifications.kt` | `WallNotificationChecker` (`@IntoSet` `NotificationChecker`): asks and words it with `WallNews.kt` of `:shared:wall`, cursors per Immich user: "Tata reacted ❤️" (ADR 0018) and comments, one per post (`comments:` cursor, tag `wall-comments`, T-146); taps carry `EXTRA_OPEN_WALL_POST_ID` |
 | `ui/wall/WallAssistantImpl.kt` | `WallAssistantProvider` for Gemini AppFunctions (T-074) |
 | `test/…/WallScreenshotTest.kt` | Paparazzi: wall feed, post cards (0/1/5 comments), comments window (light, dark, empty, loading), frame card, reaction bar, filtered, today panels |
 

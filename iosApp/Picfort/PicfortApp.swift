@@ -6,6 +6,7 @@ import SwiftUI
 struct PicfortApp: App {
     init() {
         NotificationsKt.listenToNotifications()
+        BackgroundRefreshKt.registerBackgroundRefresh()
     }
 
     var body: some Scene {
