@@ -109,7 +109,8 @@ fun SpendingContent(
             Box {
                 ExtendedFloatingActionButton(
                     onClick = { fabMenu = true },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    // Screen readers skip the text of an extended button: the icon speaks for it.
+                    icon = { Icon(Icons.Default.Add, contentDescription = "Add receipt") },
                     text = { Text("Receipt") },
                 )
                 DropdownMenu(expanded = fabMenu, onDismissRequest = { fabMenu = false }) {

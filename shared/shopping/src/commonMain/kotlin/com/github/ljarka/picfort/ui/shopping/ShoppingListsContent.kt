@@ -134,7 +134,8 @@ fun ShoppingListsContent(
             if (!archived && state.configured && state.offlineSince == null && state.loadError == null) {
                 ExtendedFloatingActionButton(
                     onClick = { creating = true },
-                    icon = { Icon(Icons.Default.Add, null) },
+                    // Screen readers skip the text of an extended button: the icon speaks for it.
+                    icon = { Icon(Icons.Default.Add, contentDescription = "New list") },
                     text = { Text("List") },
                     modifier = Modifier.aboveFloatingTabBar(),
                 )
