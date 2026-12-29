@@ -32,7 +32,7 @@ project that builds, links and signs it.
   the token and the key.
 - Immich's people come from the sync stream, not `GET /api/users`: only the stream says that nobody picked a color, and
   then both phones must hand out the same one (`mergeFamilyUsers`).
-- After signing out only the two addresses stay, for the setup page. Signing out deletes the saved family, the shopping lists on disk, the photos, those chosen for a post and every notification, planned or shown.
+- After signing out only the two addresses stay, for the setup page. Signing out deletes the saved family, shopping lists, school timetable, cached photos, post photos and every notification, planned or shown.
 - **Plain http is allowed twice**: iOS reads `Info.plist`, our code asks `isLocalNetworkHost` (`:core:server`).
   Change both together. iOS can't write "172.16–31" or "any name without a dot" there; `NSAllowsLocalNetworking` covers them.
 - The Keychain outlives a deleted app: `Connection.load()` clears what an earlier install left.

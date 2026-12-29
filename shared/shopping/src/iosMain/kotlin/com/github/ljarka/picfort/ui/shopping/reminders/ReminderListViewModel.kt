@@ -18,6 +18,7 @@ internal class ReminderListViewModel(
     family: FamilyMemberProvider,
     listId: Long,
     private val reminders: PlannedListReminders,
+    private val onNotificationsAllowed: () -> Unit = {},
 ) : ShoppingListViewModel(repository, family, listId) {
     /** Null also once it went off: iOS shows it without telling the app. */
     val reminderAt: Flow<LocalDateTime?> = shoppingReminders.map { all ->
@@ -27,10 +28,20 @@ internal class ReminderListViewModel(
     fun setReminder(at: LocalDateTime) {
         val list = repository.lists.value[listId] ?: return
         reminders.set(list, at.toEpochMillis())
-        showMessage("You'll be reminded ${reminderLabel(at, today()).replaceFirstChar { it.lowercase() }}")
+        val whenText = reminderLabel(at, today()).replaceFirstChar { it.lowercase() }
+        val message = if (list.unchecked.isEmpty()) {
+            "You'll be reminded $whenText once items are added"
+        } else {
+            "You'll be reminded $whenText"
+        }
+        showMessage(message)
         viewModelScope.launch {
             // iOS refused the plan made before the yes.
-            if (NotificationPermission.ask()) reminders.set(list, at.toEpochMillis())
+            if (NotificationPermission.ask()) {
+                val latest = repository.lists.value[listId] ?: list
+                reminders.set(latest, at.toEpochMillis())
+                onNotificationsAllowed()
+            }
             if (NotificationPermission.isDenied()) {
                 showMessage("Notifications are off for Picfort: the reminder won't show")
             }

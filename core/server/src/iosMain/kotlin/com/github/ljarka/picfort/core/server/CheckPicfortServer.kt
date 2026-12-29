@@ -3,6 +3,7 @@ package com.github.ljarka.picfort.core.server
 import com.github.ljarka.picfort.core.network.NEEDS_API_KEY
 import com.github.ljarka.picfort.core.network.PicfortServerException
 import com.github.ljarka.picfort.core.network.ServerCheck
+import com.github.ljarka.picfort.core.network.isLocalNetworkHost
 import com.github.ljarka.picfort.core.network.notPicfortMessage
 import com.github.ljarka.picfort.core.network.picfortImmichProblem
 import com.github.ljarka.picfort.core.network.picfortUnreachableMessage
@@ -16,6 +17,11 @@ import io.ktor.http.appendPathSegments
 import kotlinx.io.IOException
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+
+/** iOS asks about the local network once, at the first connection, and that connection fails. Later only Settings help. */
+const val LOCAL_NETWORK_HINT =
+    "If iOS asked about the local network, allow it and try again. " +
+        "The switch is in Settings → Privacy & Security → Local Network."
 
 /**
  * Checks a typed Picfort address and key as `PicfortServerCheck` does on Android, which has to change with it:
@@ -40,8 +46,11 @@ suspend fun checkPicfortServer(client: HttpClient, access: ServerAccess): Server
         picfortImmichProblem(text("immich"))
     } catch (e: CleartextNotAllowedException) {
         return ServerCheck.Failed(e.message.orEmpty())
-    } catch (e: IOException) {
-        return ServerCheck.Failed(picfortUnreachableMessage(base.host, base.port))
+    } catch (_: IOException) {
+        val hint = LOCAL_NETWORK_HINT.takeIf { isLocalNetworkHost(base.host) }
+        return ServerCheck.Failed(
+            listOfNotNull(picfortUnreachableMessage(base.host, base.port), hint).joinToString(" "),
+        )
     }
     // The server can't use Immich: the Wall would fail too, and this says how to fix it.
     if (problem != null) return ServerCheck.Problem(problem)

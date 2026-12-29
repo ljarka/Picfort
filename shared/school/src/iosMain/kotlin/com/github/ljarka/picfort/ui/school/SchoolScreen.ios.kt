@@ -22,14 +22,21 @@ import kotlinx.serialization.json.Json
  * [userId].
  */
 class SchoolTab(server: PicfortServer, address: String, userId: String, familyMembers: FamilyMemberProvider) {
-    private val repository =
-        SchoolRepository(SchoolApi(server, Json { ignoreUnknownKeys = true }), FileSchoolOfflineCopy(address, userId))
-    internal val viewModel = SchoolViewModel(repository, server, familyMembers, SavedSelectedChild())
+    private val offlineCopy = FileSchoolOfflineCopy(address, userId)
+    private val selectedChild = SavedSelectedChild()
+    private val repository = SchoolRepository(SchoolApi(server, Json { ignoreUnknownKeys = true }), offlineCopy)
+    internal val viewModel = SchoolViewModel(repository, server, familyMembers, selectedChild)
 
     /** Family's "Goes to school": over the same children, so a change shows here at once. */
     val membership: SchoolMembership = SchoolMembershipImpl(repository)
 
     fun close() = viewModel.viewModelScope.cancel()
+
+    /** At sign-out, after [close]. */
+    fun forget() {
+        offlineCopy.delete()
+        selectedChild.clear()
+    }
 }
 
 /** The School tab on an iPhone: what `SchoolScreen` in `:feature:school` is on Android. */

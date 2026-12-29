@@ -14,6 +14,8 @@ import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNNotificationSound
 import platform.UserNotifications.UNTimeIntervalNotificationTrigger
 import platform.UserNotifications.UNUserNotificationCenter
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 
 private const val ID_PREFIX = "shopping-reminder-"
 private const val CATEGORY = "shopping-reminder"
@@ -57,10 +59,13 @@ fun shoppingReminderCategory(): UNNotificationCategory = UNNotificationCategory.
 fun snoozeShoppingReminder(notification: UNNotification, done: () -> Unit) {
     val listId = listOfReminder(notification.request.identifier) ?: return done()
     val content = notification.request.content
+    val title = content.title.removePrefix(reminderTitle(""))
     val at = Clock.System.now().toEpochMilliseconds() + SNOOZE_MILLIS
-    store.put(ShoppingReminder(listId, content.title.removePrefix(reminderTitle("")), at))
+    if (!plannedListReminders().snooze(listId, title, at)) return done()
     UNUserNotificationCenter.currentNotificationCenter()
-        .addNotificationRequest(request(listId, content, at)) { done() }
+        .addNotificationRequest(request(listId, content, at)) {
+            dispatch_async(dispatch_get_main_queue(), done)
+        }
 }
 
 private fun request(listId: Long, content: UNNotificationContent, at: Long): UNNotificationRequest {

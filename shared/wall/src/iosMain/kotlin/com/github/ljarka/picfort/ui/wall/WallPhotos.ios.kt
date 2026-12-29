@@ -40,7 +40,7 @@ internal class FileWallPhotos(private val folder: Path = NSTemporaryDirectory().
 
     /** A smaller JPEG, or a GIF as it is, so that it still moves. Returns the address it shows at. */
     suspend fun save(photo: PickedPhoto): String = withContext(Dispatchers.Default) {
-        val gif = photo.gif()
+        val gif = photo.gif(MAX_WALL_PHOTO_BYTES)
         if (gif != null && gif.size > MAX_WALL_PHOTO_BYTES) throw PhotoException("The GIF is larger than 10 MB")
         val bytes = gif ?: photo.jpeg(MAX_EDGE, JPEG_QUALITY)
         val file = folder / NSUUID().UUIDString

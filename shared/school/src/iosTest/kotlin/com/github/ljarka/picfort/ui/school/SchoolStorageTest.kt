@@ -41,4 +41,13 @@ class SchoolStorageTest {
         assertNull(copy(server = "http://other:5000").load())
         assertNull(copy().load())
     }
+
+    @Test
+    fun `signing out deletes the offline copy`() {
+        val saved = copy()
+        saved.save("""{"children":[]}""")
+        assertNotNull(saved.load())
+        saved.delete()
+        assertNull(saved.load())
+    }
 }

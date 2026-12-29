@@ -126,8 +126,14 @@ private class Session(val connection: Connection, http: HttpClient) {
         immich = connection.immich,
         myId = connection.userId,
     )
-    val shopping = ShoppingTab(server, family, connection.picfort, connection.userId)
     val events = EventsTab(server, family)
+    val shopping = ShoppingTab(
+        server = server,
+        family = family,
+        address = connection.picfort,
+        userId = connection.userId,
+        onNotificationsAllowed = events::replanReminders,
+    )
     val school = SchoolTab(server, connection.picfort, connection.userId, family)
     val wall = WallTab(server, family, events.upcoming, connection.userId)
 
@@ -144,6 +150,7 @@ private class Session(val connection: Connection, http: HttpClient) {
         savedFamily.delete()
         shopping.forget()
         events.forget()
+        school.forget()
         wall.forget()
     }
 }
@@ -177,6 +184,7 @@ private fun SignedIn(session: Session, onSignOut: () -> Unit) {
     var reminders by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(Tab.last()) }
     WhileVisible(session) {
+        session.shopping.pruneExpiredReminders()
         session.events.refreshReminders()
         session.shopping.refreshReminders()
     }

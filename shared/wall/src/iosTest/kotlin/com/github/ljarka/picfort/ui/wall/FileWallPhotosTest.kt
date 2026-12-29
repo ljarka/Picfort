@@ -22,7 +22,7 @@ class FileWallPhotosTest {
 
     private class Chosen(private val jpeg: ByteArray, private val gif: ByteArray? = null) : PickedPhoto {
         override suspend fun jpeg(maxEdge: Double, quality: Double) = jpeg
-        override suspend fun gif() = gif
+        override suspend fun gif(maxBytes: Int) = gif
     }
 
     @AfterTest

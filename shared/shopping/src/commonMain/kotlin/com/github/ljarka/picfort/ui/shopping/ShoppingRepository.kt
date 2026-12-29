@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -58,7 +59,7 @@ class ShoppingRepository(
 
     /** Temporary (negative) item id -> the server's id, once the item is saved. */
     private val savedIds = MutableStateFlow<Map<Long, Long>>(emptyMap())
-    private var nextTempId = -1L
+    private val nextTempId = MutableStateFlow(-1L)
 
     fun active(): List<ShoppingList> = all.value.values.filter { !it.archived }.newestFirst()
     fun archived(): List<ShoppingList> = all.value.values.filter { it.archived }.newestFirst()
@@ -113,7 +114,7 @@ class ShoppingRepository(
     fun addItem(listId: Long, text: String, position: Double? = null): Job {
         val list = all.value[listId] ?: return Job()
         val temp = ShoppingItem(
-            id = nextTempId--,
+            id = nextTempId.getAndUpdate { it - 1L },
             text = text,
             position = position ?: ((list.items.filter { !it.checked }.maxOfOrNull { it.position } ?: 0.0) + 1.0),
         )

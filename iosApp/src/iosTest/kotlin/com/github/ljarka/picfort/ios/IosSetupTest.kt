@@ -122,4 +122,14 @@ class IosSetupTest {
         val unreachable = assertFailsWith<PicfortServerException.Unreachable> { setup.join(link) }
         assertTrue("Local Network" in unreachable.message!!)
     }
+
+    @Test
+    fun `an unreachable Picfort server on the LAN mentions Local Network`() = runTest {
+        assertNull(setup.signIn(IMMICH, "me@example.com", "x"))
+        answers.remove("/status")
+        val lan = assertIs<ServerCheck.Failed>(setup.checkPicfort("192.168.0.10:5000", ""))
+        assertTrue("Local Network" in lan.message)
+        val internet = assertIs<ServerCheck.Failed>(setup.checkPicfort("https://picfort.example.com", ""))
+        assertTrue("Local Network" !in internet.message)
+    }
 }

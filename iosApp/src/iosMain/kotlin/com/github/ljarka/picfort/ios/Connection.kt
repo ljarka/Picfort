@@ -28,15 +28,29 @@ internal class Connection(
     fun immichAccess() = ServerAccess(immich, token)
 
     /** False when the Keychain refused: the login would be gone at the next start. */
-    fun save(): Boolean {
-        val settings = NSUserDefaults.standardUserDefaults
+    fun save(): Boolean = save(
+        writeSecret = Keychain::write,
+        deleteSecret = Keychain::delete,
+        settings = NSUserDefaults.standardUserDefaults,
+    )
+
+    internal fun save(
+        writeSecret: (String, String) -> Boolean,
+        deleteSecret: (String) -> Unit,
+        settings: NSUserDefaults,
+    ): Boolean {
+        if (!writeSecret(TOKEN, token)) return false
+        if (!writeSecret(KEY, key)) {
+            deleteSecret(TOKEN)
+            return false
+        }
         settings.setObject(immich, IMMICH)
         settings.setObject(picfort, PICFORT)
         settings.setObject(immich, LAST_IMMICH)
         settings.setObject(picfort, LAST_PICFORT)
         settings.setObject(userId, USER_ID)
         settings.setObject(email, EMAIL)
-        return Keychain.write(TOKEN, token) && Keychain.write(KEY, key)
+        return true
     }
 
     companion object {

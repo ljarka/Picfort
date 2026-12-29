@@ -71,6 +71,9 @@ class EventsTab(server: PicfortServer, internal val family: FamilyMemberProvider
     /** Each time the app opens, whatever the tab. */
     suspend fun refreshReminders() = reminders.refresh()
 
+    /** Re-plans once notification permission is granted elsewhere (e.g. Shopping). */
+    suspend fun replanReminders() = reminders.replan()
+
     internal fun open(page: EventsPage) {
         pages += page
     }

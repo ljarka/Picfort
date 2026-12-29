@@ -7,6 +7,7 @@ import com.github.ljarka.picfort.core.network.isLocalNetworkHost
 import com.github.ljarka.picfort.core.network.notImmichMessage
 import com.github.ljarka.picfort.core.server.CleartextNotAllowedException
 import com.github.ljarka.picfort.core.server.KtorPicfortServer
+import com.github.ljarka.picfort.core.server.LOCAL_NETWORK_HINT
 import com.github.ljarka.picfort.core.server.ServerAccess
 import com.github.ljarka.picfort.core.server.ServerMethod
 import com.github.ljarka.picfort.core.server.ServerRequest
@@ -39,11 +40,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import platform.Foundation.NSProcessInfo
-
-/** iOS asks about the local network once, at the first connection, and that connection fails. Later only Settings help. */
-private const val ALLOW_NETWORK =
-    "If iOS asked about the local network, allow it and try again. " +
-        "The switch is in Settings → Privacy & Security → Local Network."
 
 /** Typed addresses as Ktor reads them. */
 internal object TypedAddresses : SetupAddresses {
@@ -82,7 +78,7 @@ internal class IosSetup(private val http: HttpClient, private val save: (Connect
             KtorPicfortServer(http) { ServerAccess(link.server, token = "") }.call(request, ::usedInvite)
         } catch (e: PicfortServerException.Unreachable) {
             val host = serverUrl(link.server)?.host.orEmpty()
-            throw if (isLocalNetworkHost(host)) PicfortServerException.Unreachable(host, ALLOW_NETWORK) else e
+            throw if (isLocalNetworkHost(host)) PicfortServerException.Unreachable(host, LOCAL_NETWORK_HINT) else e
         }
         // Immich's address at home is for the backup, which the iPhone doesn't have.
         return joinedFamily(answer.body).copy(immichHomeUrl = "")
@@ -149,7 +145,7 @@ internal class IosSetup(private val http: HttpClient, private val save: (Connect
     } catch (e: CleartextNotAllowedException) {
         e.message
     } catch (_: IOException) {
-        val hint = ALLOW_NETWORK.takeIf { isLocalNetworkHost(Url(url).host) }
+        val hint = LOCAL_NETWORK_HINT.takeIf { isLocalNetworkHost(Url(url).host) }
         listOfNotNull(immichUnreachableMessage(url), hint).joinToString(" ")
     }
 }

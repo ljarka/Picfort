@@ -24,12 +24,18 @@ import platform.AVFoundation.authorizationStatusForMediaType
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileSize
 import platform.Foundation.NSItemProvider
+import platform.Foundation.NSNumber
+import platform.Foundation.NSURL
+import platform.Foundation.dataWithContentsOfURL
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
 import platform.PhotosUI.PHPickerViewController
 import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
+import platform.UIKit.UIColor
 import platform.UIKit.UIGraphicsImageRenderer
 import platform.UIKit.UIGraphicsImageRendererFormat
 import platform.UIKit.UIImage
@@ -53,8 +59,11 @@ interface PickedPhoto {
     /** Upright whatever its EXIF says, and at most [maxEdge] pixels long. */
     suspend fun jpeg(maxEdge: Double, quality: Double): ByteArray
 
-    /** The file itself when it is a GIF, which would stand still as a JPEG; null for every other photo. */
-    suspend fun gif(): ByteArray? = null
+    /**
+     * The file itself when it is a GIF, which would stand still as a JPEG; null for every other photo.
+     * Throws [PhotoException] when larger than [maxBytes], without loading it into memory first.
+     */
+    suspend fun gif(maxBytes: Int = Int.MAX_VALUE): ByteArray? = null
 }
 
 /** The two ways to a photo; [onPhoto] gets the one taken or chosen. */
@@ -140,18 +149,47 @@ private class LibraryPhoto(private val file: NSItemProvider) : PickedPhoto {
     override suspend fun jpeg(maxEdge: Double, quality: Double) =
         jpegOf(file.load("public.image")?.let { UIImage(data = it) }, maxEdge, quality)
 
-    override suspend fun gif(): ByteArray? {
+    override suspend fun gif(maxBytes: Int): ByteArray? {
         if (!file.hasItemConformingToTypeIdentifier(GIF)) return null
-        return file.load(GIF)?.toByteArray() ?: throw unreadable()
+        return file.loadFile(GIF, maxBytes) ?: throw unreadable()
     }
 }
 
 private fun unreadable() = PhotoException("Couldn't read the photo")
 
+private fun tooLarge(maxBytes: Int): PhotoException {
+    val mb = maxBytes / (1024 * 1024)
+    return PhotoException(if (mb > 0) "The GIF is larger than $mb MB" else "The GIF is too large")
+}
+
 /** The file as [type]. One that is only in iCloud is downloaded first. */
 private suspend fun NSItemProvider.load(type: String): NSData? = suspendCancellableCoroutine { waiting ->
-    val loading = loadDataRepresentationForTypeIdentifier(type) { data, _ -> waiting.resume(data) }
+    val loading = loadDataRepresentationForTypeIdentifier(type) { data, _ ->
+        if (waiting.isActive) waiting.resume(data)
+    }
     waiting.invokeOnCancellation { loading.cancel() }
+}
+
+/** Reads the file as [type] only if its size is at most [maxBytes]. */
+private suspend fun NSItemProvider.loadFile(type: String, maxBytes: Int): ByteArray? =
+    suspendCancellableCoroutine { waiting ->
+        val loading = loadFileRepresentationForTypeIdentifier(type) { url, _ ->
+            if (!waiting.isActive) return@loadFileRepresentationForTypeIdentifier
+            waiting.resumeWith(runCatching { url?.let { readFileUpTo(it, maxBytes) } })
+        }
+        waiting.invokeOnCancellation { loading.cancel() }
+    }
+
+/** Checks file size on disk before loading into memory. */
+@OptIn(ExperimentalForeignApi::class)
+internal fun readFileUpTo(url: NSURL, maxBytes: Int): ByteArray? {
+    val path = url.path ?: return null
+    val size = (NSFileManager.defaultManager.attributesOfItemAtPath(path, error = null)?.get(NSFileSize) as? NSNumber)
+        ?.longLongValue
+    if (size != null && size > maxBytes.toLong()) throw tooLarge(maxBytes)
+    val data = NSData.dataWithContentsOfURL(url) ?: return null
+    if (data.length > maxBytes.toULong()) throw tooLarge(maxBytes)
+    return data.toByteArray()
 }
 
 private suspend fun jpegOf(image: UIImage?, maxEdge: Double, quality: Double): ByteArray =
@@ -164,14 +202,18 @@ internal fun uprightJpeg(image: UIImage, maxEdge: Double, quality: Double): Byte
     val longest = max(width, height)
     if (longest <= 0.0) return null
     val scale = min(1.0, maxEdge / longest)
-    val (newWidth, newHeight) = round(width * scale) to round(height * scale)
+    val newWidth = max(1.0, round(width * scale))
+    val newHeight = max(1.0, round(height * scale))
+    val rect = CGRectMake(0.0, 0.0, newWidth, newHeight)
     val format = UIGraphicsImageRendererFormat().apply {
         this.scale = 1.0
         opaque = true
     }
     return UIGraphicsImageRenderer(size = CGSizeMake(newWidth, newHeight), format = format)
-        .JPEGDataWithCompressionQuality(quality) { _ ->
-            image.drawInRect(CGRectMake(0.0, 0.0, newWidth, newHeight))
+        .JPEGDataWithCompressionQuality(quality) { context ->
+            UIColor.whiteColor.setFill()
+            context?.fillRect(rect)
+            image.drawInRect(rect)
         }
         .toByteArray()
 }

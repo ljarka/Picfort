@@ -67,10 +67,13 @@ class CheckPicfortServerTest {
             ServerCheck.Failed(NEEDS_API_KEY),
             check { respond("", HttpStatusCode.Unauthorized, headersOf(HttpHeaders.WWWAuthenticate, "Picfort-Key")) },
         )
-        assertEquals(
-            ServerCheck.Failed(picfortUnreachableMessage("192.168.0.10", 5000)),
-            check { throw IOException("refused") },
+        val lanUnreachable = assertIs<ServerCheck.Failed>(check { throw IOException("refused") })
+        assertEquals("${picfortUnreachableMessage("192.168.0.10", 5000)} $LOCAL_NETWORK_HINT", lanUnreachable.message)
+        val internetUnreachable = assertIs<ServerCheck.Failed>(
+            check(address = "https://picfort.example.com") { throw IOException("refused") },
         )
+        assertEquals(picfortUnreachableMessage("picfort.example.com", 443), internetUnreachable.message)
+        assertTrue("Local Network" !in internetUnreachable.message)
         sent.clear()
         val plain = check(address = "http://picfort.example.com") { respond("""{"status":"ok"}""") }
         assertTrue(assertIs<ServerCheck.Failed>(plain).message.startsWith("Unencrypted http://"))

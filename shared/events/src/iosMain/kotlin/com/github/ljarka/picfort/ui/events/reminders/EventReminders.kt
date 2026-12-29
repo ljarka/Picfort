@@ -45,7 +45,8 @@ internal class EventReminders(private val repository: EventsRepository, family: 
         if (NotificationPermission.ask()) replan()
     }
 
-    private suspend fun replan() {
+    /** Re-plans with the loaded events once notifications are allowed. */
+    suspend fun replan() {
         if (repository.upcomingLoaded.value) planner.replan(repository.upcoming.value)
     }
 }

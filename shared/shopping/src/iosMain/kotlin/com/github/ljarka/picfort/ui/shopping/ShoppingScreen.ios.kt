@@ -46,6 +46,7 @@ class ShoppingTab(
     internal val family: FamilyMemberProvider,
     address: String,
     userId: String,
+    private val onNotificationsAllowed: suspend () -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val offlineCopy = FileShoppingOfflineCopy(address, userId)
@@ -73,8 +74,16 @@ class ShoppingTab(
         if ((pages.lastOrNull() as? ShoppingPage.OneList)?.id != listId) open(ShoppingPage.OneList(listId))
     }
 
+    /** Drops expired reminders synchronously, even offline, before any network refresh. */
+    fun pruneExpiredReminders() = reminders.pruneExpired()
+
+    internal fun notifyPermissionGranted() {
+        scope.launch { onNotificationsAllowed() }
+    }
+
     /** Each time the app opens, whatever the tab: others may have bought something. */
     suspend fun refreshReminders() {
+        reminders.pruneExpired()
         if (shoppingReminders.value.isEmpty()) return
         // In the tab's scope: after signing out no late answer is saved.
         scope.launch {
@@ -163,9 +172,14 @@ private fun ArchivedPage(tab: ShoppingTab) {
 
 @Composable
 private fun OneListPage(tab: ShoppingTab, page: ShoppingPage.OneList) {
-    val viewModel = pageViewModel(page.id) { ReminderListViewModel(tab.repository, tab.family, page.id, tab.reminders) }
+    val viewModel = pageViewModel(page.id) {
+        ReminderListViewModel(tab.repository, tab.family, page.id, tab.reminders, tab::notifyPermissionGranted)
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    WhileVisible(viewModel) { viewModel.keepFresh() }
+    WhileVisible(viewModel) {
+        tab.pruneExpiredReminders()
+        viewModel.keepFresh()
+    }
     SwipeBack(tab::back)
     val receiptPhoto = rememberReceiptPhoto(viewModel::addReceipt)
     val reminderAt by viewModel.reminderAt.collectAsStateWithLifecycle(initialValue = null)

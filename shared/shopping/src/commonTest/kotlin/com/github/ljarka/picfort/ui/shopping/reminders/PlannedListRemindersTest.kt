@@ -4,6 +4,7 @@ import com.github.ljarka.picfort.core.model.ShoppingItem
 import com.github.ljarka.picfort.core.model.ShoppingList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private class RecordingAlerts : ListReminderAlerts {
@@ -88,16 +89,58 @@ class PlannedListRemindersTest {
     }
 
     @Test
+    fun expiredReminderIsPrunedImmediatelyEvenOfflineAndPromotesWaiting() {
+        val all = (1L..3L).map { list(it, "Milk" to false) }
+        reminders.set(all[0], at = 2_000)
+        reminders.set(all[1], at = 5_000)
+        reminders.set(all[2], at = 8_000)
+        assertEquals(setOf(1L, 2L), alerts.planned.keys)
+
+        now = 3_000
+        reminders.pruneExpired()
+        assertEquals(setOf(2L, 3L), store.reminders.value.keys)
+        assertEquals(setOf(2L, 3L), alerts.planned.keys)
+    }
+
+    @Test
     fun theSoonestFitTheLimitAndTheOthersWait() {
         val all = (1L..3L).map { list(it, "Milk" to false) }
         all.forEach { reminders.set(it, at = 10_000 - it.id * 1_000) }
-        reminders.onListsLoaded(all.associateBy { it.id })
         assertEquals(setOf(2L, 3L), alerts.planned.keys)
         assertEquals(setOf(1L, 2L, 3L), store.reminders.value.keys)
 
+        // Canceling one of the planned reminders promotes the waiting one immediately.
         reminders.cancel(3)
-        reminders.onListsLoaded(all.associateBy { it.id })
         assertEquals(setOf(1L, 2L), alerts.planned.keys)
+    }
+
+    @Test
+    fun emptyListReminderDoesNotConsumeAPlannedSlot() {
+        val empty = list(1, "Milk" to true)
+        val a = list(2, "Bread" to false)
+        val b = list(3, "Eggs" to false)
+        reminders.set(empty, at = 2_000)
+        reminders.set(a, at = 5_000)
+        reminders.set(b, at = 6_000)
+        assertEquals(setOf(2L, 3L), alerts.planned.keys)
+        assertEquals(setOf(1L, 2L, 3L), store.reminders.value.keys)
+    }
+
+    @Test
+    fun snoozeRespectsLimit() {
+        reminders.set(list(1, "Milk" to false), at = 5_000)
+        reminders.set(list(2, "Bread" to false), at = 10_000)
+        assertEquals(setOf(1L, 2L), alerts.planned.keys)
+
+        // Snoozing a list later than the 2 planned ones keeps it waiting without exceeding the limit.
+        assertFalse(reminders.snooze(3, "List 3", at = 12_000))
+        assertEquals(setOf(1L, 2L), alerts.planned.keys)
+        assertEquals(setOf(1L, 2L, 3L), store.reminders.value.keys)
+
+        // Snoozing a list sooner than the latest planned one displaces the latest one.
+        assertTrue(reminders.snooze(4, "List 4", at = 7_000))
+        assertEquals(setOf(1L), alerts.planned.keys)
+        assertEquals(setOf(1L, 2L, 3L, 4L), store.reminders.value.keys)
     }
 
     @Test

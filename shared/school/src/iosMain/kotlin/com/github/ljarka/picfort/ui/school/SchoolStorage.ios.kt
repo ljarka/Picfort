@@ -46,10 +46,14 @@ internal class FileSchoolOfflineCopy(
         val text = file?.let { NSString.stringWithContentsOfURL(it, NSUTF8StringEncoding, null) } ?: return null
         val saved = runCatching { Json.decodeFromString(SavedSchool.serializer(), text) }.getOrNull() ?: return null
         if (saved.server != server || saved.user != user) {
-            NSFileManager.defaultManager.removeItemAtURL(file, error = null)
+            delete()
             return null
         }
         return saved.savedAt to saved.raw
+    }
+
+    fun delete() {
+        file?.let { NSFileManager.defaultManager.removeItemAtURL(it, error = null) }
     }
 }
 
@@ -70,4 +74,6 @@ internal class SavedSelectedChild : SelectedChild {
 
     override fun load(): Long? =
         if (settings.objectForKey(SELECTED_CHILD) == null) null else settings.integerForKey(SELECTED_CHILD)
+
+    fun clear() = settings.removeObjectForKey(SELECTED_CHILD)
 }
