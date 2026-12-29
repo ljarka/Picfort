@@ -25,7 +25,7 @@ name: Shopping on an iPhone (T-163)
     timeout: 15000
 
 # A new list opens ready for typing
-- tapOn: "^List$"
+- tapOn: "New list"
 - tapOn: "Title.*"
 - inputText: "Nowa T163"
 - tapOn: "Create"
