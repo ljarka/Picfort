@@ -95,6 +95,7 @@ private fun PicfortApp() {
             SignedIn(
                 session = session,
                 onSignOut = {
+                    BackgroundRefresh.cancel()
                     Connection.clear()
                     session.forget()
                     photos.clear()

@@ -3,6 +3,8 @@ package com.github.ljarka.picfort.ui.wall
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val COMMENT_PREVIEW_CHARS = 80
 
@@ -110,8 +112,10 @@ class WallNews(
     private val alerts: WallNewsAlerts,
     private val userId: String,
 ) {
+    private val lock = Mutex()
+
     /** Nothing about the posts in [onScreen] is shown: whoever looks at them sees it there. */
-    suspend fun check(onScreen: Set<Int> = emptySet(), now: Instant = Clock.System.now()) {
+    suspend fun check(onScreen: Set<Int> = emptySet(), now: Instant = Clock.System.now()) = lock.withLock {
         ask {
             checkFirstReactions(api, cursor, userId, now)
         }.filter { it.postId !in onScreen }.forEach(alerts::showReaction)

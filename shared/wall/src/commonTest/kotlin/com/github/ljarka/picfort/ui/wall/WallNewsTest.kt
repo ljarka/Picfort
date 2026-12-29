@@ -7,6 +7,9 @@ import com.github.ljarka.picfort.core.server.ServerRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 
@@ -85,5 +88,31 @@ class WallNewsTest {
         news.check(onScreen = setOf(7), now = now)
         assertEquals(listOf("8 Ola commented on your photo"), shown)
         assertEquals("2026-12-27T10:03:00Z", saved["comments:mama"])
+    }
+
+    @Test
+    fun `overlapping checks wait for each other and never notify twice`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val gatedServer = object : PicfortServer {
+            override val isConfigured = true
+            override fun resolve(path: String) = path
+            override suspend fun call(request: ServerRequest, notFound: () -> PicfortServerException): ServerReply {
+                gate.await()
+                val since = request.query["since"].orEmpty()
+                val body = when (request.path.last()) {
+                    "first-reactions" -> if (since >= "2026-12-27T10:00:00Z") """{"items":[]}""" else REACTIONS
+                    "new-comments" -> if (since >= "2026-12-27T10:03:00Z") """{"items":[]}""" else COMMENTS
+                    else -> throw notFound()
+                }
+                return ServerReply(200, body, etag = null)
+            }
+        }
+        val gatedNews = WallNews(WallApi(gatedServer, Json { ignoreUnknownKeys = true }), cursor, alerts, "mama")
+        gatedNews.check(now = now)
+        val first = async { gatedNews.check(onScreen = setOf(7), now = now) }
+        val second = async { gatedNews.check(now = now) }
+        gate.complete(Unit)
+        awaitAll(first, second)
+        assertEquals(listOf("8 Ola commented on your photo"), shown)
     }
 }

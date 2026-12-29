@@ -11,7 +11,7 @@ import com.github.ljarka.picfort.core.server.PicfortServer
 import com.github.ljarka.picfort.core.ui.notifications.NotificationPermission
 import com.github.ljarka.picfort.core.ui.page.WhileVisible
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -83,10 +83,13 @@ fun WallScreen(
     // What the Wall just showed must not come as a notification later.
     WhileVisible(tab) {
         viewModel.state
-            .filter { !it.isLoading }
-            .map { s -> s.posts.filter(s::isMine).map { Triple(it.id, it.commentCount, it.reactions) } }
-            .distinctUntilChanged()
-            .collect { tab.checkNews(onScreen = viewModel.state.value.posts.mapTo(HashSet()) { it.id }) }
+            .filter { !it.isLoading && it.loadError == null }
+            .map { s ->
+                s.posts.filter(s::isMine).map { Triple(it.id, it.commentCount, it.reactions) } to
+                    s.posts.mapTo(HashSet()) { it.id }
+            }
+            .distinctUntilChangedBy { it.first }
+            .collect { (_, onScreen) -> tab.checkNews(onScreen = onScreen) }
     }
     FamilyWallContent(
         state = state,

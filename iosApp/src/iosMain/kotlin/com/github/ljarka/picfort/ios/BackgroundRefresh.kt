@@ -2,8 +2,13 @@ package com.github.ljarka.picfort.ios
 
 import com.github.ljarka.picfort.core.server.serverHttpClient
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import platform.BackgroundTasks.BGAppRefreshTaskRequest
 import platform.BackgroundTasks.BGTask
@@ -28,12 +33,13 @@ fun registerBackgroundRefresh() {
         UIApplicationDidEnterBackgroundNotification,
         `object` = null,
         queue = null,
-    ) { _ -> BackgroundRefresh.ask() }
+    ) { _ -> if (BackgroundRefresh.open != null) BackgroundRefresh.ask() }
 }
 
 /** Wall news and reminders when iOS wakes the app (T-174, ADR 0030). */
 internal object BackgroundRefresh {
     private val scope = MainScope()
+    private val active = MutableStateFlow<Job?>(null)
     private var closed: Job? = null
 
     /** The app's own session, when iOS woke an app that is still in memory. Only from the main thread. */
@@ -52,22 +58,44 @@ internal object BackgroundRefresh {
         BGTaskScheduler.sharedScheduler.submitTaskRequest(request, error = null)
     }
 
+    /** At sign-out: stops any in-flight refresh and asks iOS not to wake the signed-out app. */
+    fun cancel() {
+        active.getAndUpdate { null }?.cancel()
+        closed?.cancel()
+        BGTaskScheduler.sharedScheduler.cancelTaskRequestWithIdentifier(TASK)
+    }
+
     /** One run. When iOS says stop, the news not read yet waits for the next one. */
     fun run(task: BGTask) {
         ask()
-        val job = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             val session = open
             if (session != null) refresh(session) else refreshClosed()
         }
+        active.value = job
         task.expirationHandler = { job.cancel() }
-        job.invokeOnCompletion { task.setTaskCompletedWithSuccess(it == null) }
+        job.invokeOnCompletion { cause ->
+            active.compareAndSet(job, null)
+            task.setTaskCompletedWithSuccess(cause == null)
+        }
+        job.start()
     }
 
     private suspend fun refresh(session: Session) {
-        session.shopping.pruneExpiredReminders()
-        session.wall.checkNews()
-        session.events.refreshReminders()
-        session.shopping.refreshReminders()
+        runStep { session.shopping.pruneExpiredReminders() }
+        runStep { session.wall.checkNews() }
+        runStep { session.events.refreshReminders() }
+        runStep { session.shopping.refreshReminders() }
+    }
+
+    /** One failing step must not crash the background wake or skip the remaining steps. */
+    private suspend fun runStep(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     private suspend fun refreshClosed() {
@@ -75,8 +103,11 @@ internal object BackgroundRefresh {
         val http = serverHttpClient()
         val session = Session(connection, http)
         try {
-            closed = scope.launch { refresh(session) }
-            closed?.join()
+            coroutineScope {
+                val child = launch { refresh(session) }
+                closed = child
+                child.join()
+            }
         } finally {
             closed?.cancel()
             closed = null

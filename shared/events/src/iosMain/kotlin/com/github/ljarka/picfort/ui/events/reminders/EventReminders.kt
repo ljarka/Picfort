@@ -36,8 +36,11 @@ internal class EventReminders(private val repository: EventsRepository, family: 
      * notifications are off.
      */
     suspend fun refresh() {
-        repository.refreshUpcoming()
-        replan()
+        // In the tab's scope: after signing out no late answer is planned or saved.
+        scope.launch {
+            repository.refreshUpcoming()
+            replan()
+        }.join()
     }
 
     /** iOS asks only the first time; later this does nothing. */

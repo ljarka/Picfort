@@ -27,6 +27,6 @@ same wake re-plans the reminders.
 ## Done when
 
 - [x] Android's tests pass with only imports and date types changed.
-- [ ] New tests: the first run is silent, a failed one keeps the cursor, one notification per post. (written; iOS runs them on GitHub)
+- [x] New tests: the first run is silent, a failed one keeps the cursor, one notification per post.
 - [ ] iPhone, a run started by hand from Xcode (`iosApp/AGENTS.md`; the simulator refuses background refresh): it shows a notification; a tap opens the post.
 - [ ] The owner's iPhone, for a few days: how late the news comes, written here.
