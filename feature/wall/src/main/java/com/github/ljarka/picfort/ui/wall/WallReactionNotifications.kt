@@ -14,8 +14,6 @@ import com.github.ljarka.picfort.core.model.NotificationChecker
 import com.github.ljarka.picfort.core.network.AccessTokenStore
 import com.github.ljarka.picfort.feature.wall.R
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -33,100 +31,17 @@ private const val COMMENTS_CHANNEL_ID = "wall_comments"
 
 /** Comment notifications are tagged, so their ids (post ids) never clash with other notifications. */
 private const val COMMENTS_TAG = "wall-comments"
-private const val COMMENT_PREVIEW_CHARS = 80
 
-/** A notification for the first reaction on one of my posts (T-084), or for new comments on it (T-146). */
-data class ReactionNotification(val postId: Int, val title: String, val text: String)
-
-/**
- * One notification per post (T-146): "Tata commented on Pierwsze pomidory" / "„Piękne!”", or for
- * several comments "3 new comments on …" with who wrote them and the newest text.
- */
-internal fun planCommentNotifications(items: List<NewCommentDto>): List<ReactionNotification> =
-    items.groupBy { it.postId }.map { (postId, comments) ->
-        val first = comments.first()
-        val about = first.postText?.trim()?.takeIf { it.isNotEmpty() }?.let { "„${it.shorten(40)}”" }
-            ?: if (first.hasPhoto) "your photo" else "your post"
-        val last = comments.last()
-        val quote = "„${last.text.trim().shorten(COMMENT_PREVIEW_CHARS)}”"
-        if (comments.size == 1) {
-            ReactionNotification(postId, "${last.by.ifBlank { "Someone" }} commented on $about", quote)
-        } else {
-            val who = comments.map { it.by.ifBlank { "Someone" } }.distinct().joinToString(", ")
-            ReactionNotification(postId, "${comments.size} new comments on $about", "$who · ${last.by}: $quote")
-        }
-    }
-
-private fun String.shorten(max: Int) = if (length <= max) this else take(max - 1).trimEnd() + "…"
-
-/** "Tata reacted ❤️" / the post's text, or "your photo" for a photo without text. */
-internal fun planReactionNotifications(items: List<FirstReactionDto>): List<ReactionNotification> =
-    items.distinctBy { it.postId }.map { item ->
-        val about = item.text?.trim()?.takeIf { it.isNotEmpty() }
-            ?: if (item.hasPhoto) "Your photo" else "Your post"
-        ReactionNotification(
-            postId = item.postId,
-            title = "${item.by.ifBlank { "Someone" }} reacted ${item.emoji}",
-            text = about,
-        )
-    }
-
-/**
- * Where this phone stopped reading first reactions, per Immich user (T-084). Starts at "now" the
- * first time, so reactions from before the app knew about them never notify.
- */
+/** [WallNewsCursor] in this phone's preferences. */
 @Singleton
-class WallReactionCursor @Inject constructor(@ApplicationContext context: Context) {
+class WallReactionCursor @Inject constructor(@ApplicationContext context: Context) : WallNewsCursor {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun since(userId: String): String? = prefs.getString("since:$userId", null)
+    override fun since(userId: String): String? = prefs.getString("since:$userId", null)
 
-    fun save(userId: String, since: String) {
+    override fun save(userId: String, since: String) {
         prefs.edit().putString("since:$userId", since).apply()
     }
-}
-
-/** ISO time the server compares as text: `2026-11-18T12:00:00Z`. */
-internal fun isoSeconds(at: Instant): String = at.truncatedTo(ChronoUnit.SECONDS).toString()
-
-/**
- * Reads my posts' first reactions after the saved cursor and moves the cursor to the newest one
- * (T-084). The first run only starts the cursor and notifies nothing.
- */
-internal suspend fun checkFirstReactions(
-    api: WallApi,
-    cursor: WallReactionCursor,
-    userId: String,
-    now: Instant = Instant.now(),
-): List<ReactionNotification> {
-    val since = cursor.since(userId)
-    if (since == null) {
-        cursor.save(userId, isoSeconds(now))
-        return emptyList()
-    }
-    val items = api.firstReactions(since)
-    if (items.isEmpty()) return emptyList()
-    cursor.save(userId, items.maxOf { it.at })
-    return planReactionNotifications(items)
-}
-
-/** Like [checkFirstReactions], for comments by others on my posts (T-146), with its own cursor. */
-internal suspend fun checkNewComments(
-    api: WallApi,
-    cursor: WallReactionCursor,
-    userId: String,
-    now: Instant = Instant.now(),
-): List<ReactionNotification> {
-    val key = "comments:$userId"
-    val since = cursor.since(key)
-    if (since == null) {
-        cursor.save(key, isoSeconds(now))
-        return emptyList()
-    }
-    val items = api.newComments(since)
-    if (items.isEmpty()) return emptyList()
-    cursor.save(key, items.maxOf { it.at })
-    return planCommentNotifications(items)
 }
 
 fun canPostWallNotifications(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

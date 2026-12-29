@@ -51,7 +51,8 @@ services, push included.
   someone else; Android reads the list at the moment it shows it.
 - The server must be reachable: at home, or over the family's tunnel, as on Android. In the background iOS allows the
   local network only [after a yes in the open app](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
-- iOS asks about notifications once. We ask when the Events tab has something to remind of, not at the start; after a no,
+- iOS asks about notifications once. We ask when the Events tab has something to remind of, with the first
+  shopping reminder or after a Wall post, not at the start; after a no,
   the reminder settings lead to the iPhone's Settings.
 
 ## Rejected

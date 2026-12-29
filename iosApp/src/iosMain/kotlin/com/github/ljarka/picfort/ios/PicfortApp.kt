@@ -85,7 +85,13 @@ private fun PicfortApp() {
 
         else -> {
             val session = remember(current) { Session(current, http) }
-            DisposableEffect(session) { onDispose { session.close() } }
+            DisposableEffect(session) {
+                BackgroundRefresh.open = session
+                onDispose {
+                    BackgroundRefresh.open = null
+                    session.close()
+                }
+            }
             SignedIn(
                 session = session,
                 onSignOut = {
@@ -115,7 +121,7 @@ private fun AlreadySetUp(links: PendingJoinLink) {
 }
 
 /** What someone signed in works with: `:iosApp` makes by hand what Hilt makes on Android. */
-private class Session(val connection: Connection, http: HttpClient) {
+internal class Session(val connection: Connection, http: HttpClient) {
     private val server = KtorPicfortServer(http) { connection.access() }
     private val savedFamily = SavedFamily("${connection.immich} ${connection.picfort}", connection.userId)
     val family = IosFamily(
@@ -135,7 +141,8 @@ private class Session(val connection: Connection, http: HttpClient) {
         onNotificationsAllowed = events::replanReminders,
     )
     val school = SchoolTab(server, connection.picfort, connection.userId, family)
-    val wall = WallTab(server, family, events.upcoming, connection.userId)
+    val wall =
+        WallTab(server, family, events.upcoming, connection.userId, onNotificationsAllowed = events::replanReminders)
 
     fun close() {
         wall.close()
@@ -187,25 +194,32 @@ private fun SignedIn(session: Session, onSignOut: () -> Unit) {
         session.shopping.pruneExpiredReminders()
         session.events.refreshReminders()
         session.shopping.refreshReminders()
+        if (!session.wall.isShown) session.wall.checkNews()
     }
-    val tapped by tappedReminder.collectAsState()
+    val tapped by tappedNotification.collectAsState()
     // Waits for an open event form to close.
     LaunchedEffect(tapped, session.events.isFormOpen) {
-        val reminded = tapped
-        if (reminded != null && !session.events.isFormOpen) {
+        val opened = tapped
+        if (opened != null && !session.events.isFormOpen) {
             account = false
             family = null
             reminders = false
-            when (reminded) {
-                is Reminded.Event -> session.events.showReminded(reminded.id)
+            when (opened) {
+                is Tapped.Event -> session.events.showReminded(opened.id)
 
-                is Reminded.ShoppingList -> {
+                is Tapped.ShoppingList -> {
                     session.events.closePages()
                     selected = Tab.Shopping
-                    session.shopping.show(reminded.id)
+                    session.shopping.show(opened.id)
+                }
+
+                is Tapped.WallPost -> {
+                    session.events.closePages()
+                    selected = Tab.Wall
+                    session.wall.show(opened.id)
                 }
             }
-            tappedReminder.value = null
+            tappedNotification.value = null
         }
     }
     // Keeps each tab's scroll position; the rest lives in the session.

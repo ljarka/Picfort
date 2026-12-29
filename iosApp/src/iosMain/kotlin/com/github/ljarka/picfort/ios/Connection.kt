@@ -60,12 +60,15 @@ internal class Connection(
 
         fun load(): Connection? {
             val settings = NSUserDefaults.standardUserDefaults
-            val picfort = settings.stringForKey(PICFORT)
-            if (picfort == null) {
-                // The Keychain outlives a deleted app: a new install must not find the old login.
-                clear()
-                return null
-            }
+            // The Keychain outlives a deleted app: a new install must not find the old login.
+            if (settings.stringForKey(PICFORT) == null) clear()
+            return saved()
+        }
+
+        /** Without clearing anything: in the background iOS may not let the app read its settings yet. */
+        fun saved(): Connection? {
+            val settings = NSUserDefaults.standardUserDefaults
+            val picfort = settings.stringForKey(PICFORT) ?: return null
             // Nothing is deleted here: the Keychain may only be refusing for a moment.
             val token = Keychain.read(TOKEN)?.takeIf { it.isNotEmpty() } ?: return null
             return Connection(

@@ -343,7 +343,7 @@ yes on 2026-12-23 ([ADR 0028](decisions/0028-iphone-shared-kotlin.md)). What com
 | [T-171](tasks/T-171-iphone-installing-and-notifications-decisions.md) | Installing and notifications on the iPhone: the owner's two decisions (ADR 0029, 0030) | `done` |
 | [T-172](tasks/T-172-event-reminders-on-iphone.md) | Event reminders on the iPhone, planned by code shared with Android | `in-progress` |
 | [T-173](tasks/T-173-shopping-reminders-on-iphone.md) | Shopping reminders on the iPhone, with times, texts and the sheet shared with Android | `in-progress` |
-| [T-174](tasks/T-174-wall-news-on-iphone.md) | Wall news on the iPhone when iOS wakes the app | `ready` |
+| [T-174](tasks/T-174-wall-news-on-iphone.md) | Wall news on the iPhone when iOS wakes the app | `in-progress` |
 
 ---
 

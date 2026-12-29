@@ -10,7 +10,7 @@ project that builds, links and signs it.
 
 | File | Purpose |
 |---|---|
-| `Picfort/PicfortApp.swift` | All the Swift there is: shows `picfortViewController()`, starts `listenToNotifications()`, passes a `picfort://` link to `openLink()` |
+| `Picfort/PicfortApp.swift` | All the Swift there is: shows `picfortViewController()`, starts `listenToNotifications()` and `registerBackgroundRefresh()`, passes a `picfort://` link to `openLink()` |
 | `src/iosMain/…/ios/PicfortApp.kt` | The setup page or the four tabs (`Session`: the objects of whoever is signed in); Family over them, from the gear, School's "+", a birthday or the Wall; an event opened on the Wall |
 | `…/SetupScreen.kt`, `IosSetup.kt` | The setup page of [`:shared:setup`](../shared/setup/AGENTS.md); signs in to Immich, checks Picfort with that login, redeems an invite |
 | `…/QrScanner.kt` | The family's QR code (ADR 0026): AVFoundation's camera over the page, portrait only |
@@ -20,9 +20,9 @@ project that builds, links and signs it.
 | `…/SavedFamily.kt` | `FamilyOfflineCopy` and Immich's users on disk (`family.json`) for a start without a connection, for this server and user |
 | `…/MemberPhotos.kt` | Coil with the login, its own folder in Caches |
 | `…/GifDecoder.kt` | Moving GIFs for Coil, read by Skia's `Codec`; they move only while drawn and stand still with "Reduce Motion" |
-| `…/Notifications.kt` | Gets the tap on a reminder (opens its event or list) and "Snooze 1h"; set before launch ends, or iOS drops the tap that started the app |
+| `…/Notifications.kt`, `BackgroundRefresh.kt` | The tap on a notification (opens its event, list or post) and "Snooze 1h"; Wall news and reminders when iOS wakes the app (T-174). Both start before launch ends: later, iOS drops the tap and refuses the task |
 | `Config.xcconfig` | All build settings (iOS 18+, iPhone only). `project.pbxproj` only points to it |
-| `Picfort/Info.plist` | 120 Hz, the local network question, the camera (receipts, the Wall, the QR code), `picfort://` links, plain http |
+| `Picfort/Info.plist` | 120 Hz, the local network question, the camera (receipts, the Wall, the QR code), the background refresh, `picfort://` links, plain http |
 
 ## Rules
 
@@ -43,9 +43,9 @@ project that builds, links and signs it.
 ## On a real iPhone
 
 Put your team in `iosApp/Local.xcconfig` (git ignores it): `DEVELOPMENT_TEAM = …`. Then open `Picfort.xcodeproj`
-in Xcode, choose the iPhone and run. With a free Apple ID the app stops opening after 7 days,
-and a phone takes at most three such apps (the install fails with "maximum number of installed apps").
-Judge speed only on a Release build: Kotlin's Debug code is much slower.
+in Xcode, choose the iPhone and run. With a free Apple ID the app stops opening after 7 days, and a phone takes at most three such apps ("maximum number of installed apps").
+Judge speed only on a Release build: Kotlin's Debug code is much slower. A background refresh by hand: pause in Xcode, then
+`e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.github.ljarka.picfort.refresh"]`.
 
 Nothing can type on a real iPhone from the Mac (Maestro drives only the simulator), so the setup page can come filled in.
 Test account only; then tap "Connect":

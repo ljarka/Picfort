@@ -17,9 +17,11 @@ Maestro flows, and by the iPhone app, [`:iosApp`](../../iosApp/AGENTS.md).
 | `ComposeSheet.kt`, `PostPlace.kt` | The form; `ComposePhoto` = the system's way to a photo; the post's place and what its chip says |
 | `WallLinkCard.kt`, `WallLinks.kt` | Link previews (T-147) and pure helpers: `firstUrl` (same rule as the server's `wall_links.first_url`), `linkDomain`, `isGif` |
 | `WallComments.kt`, `WallReactions.kt` | Pure helpers for optimistic changes; `ReactionBar`, `ReactionSummary` (T-084) |
+| `WallNews.kt` | First reactions and comments on my posts as notifications: the questions, their cursors (`WallNewsCursor`), the texts; `WallNews` runs them on iOS (T-174, ADR 0018) |
 | `TodayPanel.kt` | Timed events first, then ongoing trips, then one-day events (birthdays before others) |
 | `WallSystem.kt` | What each system does itself: "2 hours ago", the panel's date, dialogs, whether a GIF moves |
 | `iosMain/…/WallScreen.ios.kt` | iPhone (T-168): `WallTab` (kept while another tab shows) and the screen's wiring |
+| `iosMain/…/IosWallNews.kt` | iPhone: the cursors in `NSUserDefaults` until sign-out, one notification per post. The Wall on the screen moves the cursors without a notification |
 | `iosMain/…/WallPhotos.ios.kt` | iPhone: a chosen photo as a file in the temporary folder until sign-out or the next start; the picker of `:core:ui` |
 
 ## Rules for this module
