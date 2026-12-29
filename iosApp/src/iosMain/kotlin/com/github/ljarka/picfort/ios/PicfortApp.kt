@@ -175,17 +175,29 @@ private fun SignedIn(session: Session, onSignOut: () -> Unit) {
     var account by remember { mutableStateOf(false) }
     var family by remember { mutableStateOf<FamilyPage?>(null) }
     var reminders by remember { mutableStateOf(false) }
-    WhileVisible(session) { session.events.refreshReminders() }
-    val reminded by remindedEvent.collectAsState()
+    var selected by remember { mutableStateOf(Tab.last()) }
+    WhileVisible(session) {
+        session.events.refreshReminders()
+        session.shopping.refreshReminders()
+    }
+    val tapped by tappedReminder.collectAsState()
     // Waits for an open event form to close.
-    LaunchedEffect(reminded, session.events.isFormOpen) {
-        val eventId = reminded
-        if (eventId != null && !session.events.isFormOpen) {
+    LaunchedEffect(tapped, session.events.isFormOpen) {
+        val reminded = tapped
+        if (reminded != null && !session.events.isFormOpen) {
             account = false
             family = null
             reminders = false
-            session.events.showReminded(eventId)
-            remindedEvent.value = null
+            when (reminded) {
+                is Reminded.Event -> session.events.showReminded(reminded.id)
+
+                is Reminded.ShoppingList -> {
+                    session.events.closePages()
+                    selected = Tab.Shopping
+                    session.shopping.show(reminded.id)
+                }
+            }
+            tappedReminder.value = null
         }
     }
     // Keeps each tab's scroll position; the rest lives in the session.
@@ -197,6 +209,11 @@ private fun SignedIn(session: Session, onSignOut: () -> Unit) {
         page == null -> Tabs(
             session = session,
             saved = tabs,
+            selected = selected,
+            onSelect = {
+                selected = it
+                it.save()
+            },
             onSettingsClick = { account = true },
             onOpenFamily = { family = FamilyPage(editUserId = it) },
         )
@@ -230,17 +247,14 @@ private fun SignedIn(session: Session, onSignOut: () -> Unit) {
 private fun Tabs(
     session: Session,
     saved: SaveableStateHolder,
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
     onSettingsClick: () -> Unit,
     onOpenFamily: (String?) -> Unit,
 ) {
-    var selected by remember { mutableStateOf(Tab.last()) }
     // An event can be opened on the Wall as well; going back from it returns there, as on Android.
     val tab = if (session.events.isAtList) selected else Tab.Events
 
-    fun select(tab: Tab) {
-        selected = tab
-        tab.save()
-    }
     AccentTheme(tab.accent) {
         Box(Modifier.fillMaxSize()) {
             saved.SaveableStateProvider(tab.name) {
@@ -251,7 +265,7 @@ private fun Tabs(
                         onEditMember = onOpenFamily,
                         onOpenFamily = { onOpenFamily(null) },
                         onOpenEvent = session.events::show,
-                        onOpenEvents = { select(Tab.Events) },
+                        onOpenEvents = { onSelect(Tab.Events) },
                     )
 
                     Tab.Shopping -> ShoppingScreen(session.shopping, onSettingsClick)
@@ -274,7 +288,7 @@ private fun Tabs(
                 FloatingTabBar(
                     tabs = Tab.entries.map { it.item },
                     selected = tab.ordinal,
-                    onSelect = { select(Tab.entries[it]) },
+                    onSelect = { onSelect(Tab.entries[it]) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }

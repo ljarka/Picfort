@@ -15,10 +15,16 @@ import com.github.ljarka.picfort.core.server.PicfortServer
 import com.github.ljarka.picfort.core.ui.page.SwipeBack
 import com.github.ljarka.picfort.core.ui.page.WhileVisible
 import com.github.ljarka.picfort.core.ui.page.pageViewModel
+import com.github.ljarka.picfort.core.ui.time.is24HourClock
+import com.github.ljarka.picfort.ui.shopping.reminders.ReminderListViewModel
+import com.github.ljarka.picfort.ui.shopping.reminders.ReminderSlots
+import com.github.ljarka.picfort.ui.shopping.reminders.plannedListReminders
+import com.github.ljarka.picfort.ui.shopping.reminders.shoppingReminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 /** What is open over the lists. */
@@ -47,9 +53,34 @@ class ShoppingTab(
         ShoppingRepository(ShoppingApi(server, Json { ignoreUnknownKeys = true }), offlineCopy, scope)
     internal val lists = ShoppingListsViewModel(repository, family, server)
     internal val pages = mutableStateListOf<ShoppingPage>()
+    internal val reminders = plannedListReminders()
+
+    init {
+        scope.launch {
+            var before = repository.lists.value
+            repository.lists.collect { after ->
+                if (after !== before) reminders.onListsChanged(before, after)
+                before = after
+            }
+        }
+    }
 
     /** The tab bar shows only over the lists, as on Android. */
     val isAtLists: Boolean get() = pages.isEmpty()
+
+    /** Opens the list of a tapped reminder, unless it is on the screen already. */
+    fun show(listId: Long) {
+        if ((pages.lastOrNull() as? ShoppingPage.OneList)?.id != listId) open(ShoppingPage.OneList(listId))
+    }
+
+    /** Each time the app opens, whatever the tab: others may have bought something. */
+    suspend fun refreshReminders() {
+        if (shoppingReminders.value.isEmpty()) return
+        // In the tab's scope: after signing out no late answer is saved.
+        scope.launch {
+            if (repository.refresh() == null) reminders.onListsLoaded(repository.lists.value)
+        }.join()
+    }
 
     internal fun open(page: ShoppingPage) {
         pages += page
@@ -65,7 +96,10 @@ class ShoppingTab(
     }
 
     /** At sign-out, after [close]. */
-    fun forget() = offlineCopy.delete()
+    fun forget() {
+        reminders.forget()
+        offlineCopy.delete()
+    }
 }
 
 /** What `ShoppingListsScreen`, `ShoppingListScreen`, `SpendingScreen` and the navigation do on Android. */
@@ -129,39 +163,50 @@ private fun ArchivedPage(tab: ShoppingTab) {
 
 @Composable
 private fun OneListPage(tab: ShoppingTab, page: ShoppingPage.OneList) {
-    val viewModel = pageViewModel(page.id) { ShoppingListViewModel(tab.repository, tab.family, page.id) }
+    val viewModel = pageViewModel(page.id) { ReminderListViewModel(tab.repository, tab.family, page.id, tab.reminders) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     WhileVisible(viewModel) { viewModel.keepFresh() }
     SwipeBack(tab::back)
     val receiptPhoto = rememberReceiptPhoto(viewModel::addReceipt)
-    ShoppingListContent(
-        state = state,
-        onBack = tab::back,
-        onToggle = { viewModel.toggle(it) },
-        onEdit = { item, text -> viewModel.edit(item, text) },
-        onAdd = { viewModel.add(it) },
-        onDelete = viewModel::delete,
-        onUndo = viewModel::undo,
-        canUndo = { viewModel.undoable != null },
-        onRename = { viewModel.rename(it) },
-        onUncheckAll = { viewModel.uncheckAll() },
-        onDeleteChecked = { viewModel.deleteChecked() },
-        onArchive = { viewModel.archive(it) },
-        onDeleteList = {
-            viewModel.deleteList()
-            tab.back()
-        },
-        onRefresh = viewModel::refreshNow,
-        onMessageShown = viewModel::messageShown,
-        onTakeReceiptPhoto = receiptPhoto::take,
-        onChooseReceiptPhoto = receiptPhoto::choose,
-        onRetryReceiptUpload = viewModel::retryReceiptUpload,
-        onOpenReceipt = viewModel::openReceipt,
-        onCloseReceipt = viewModel::closeReceipt,
-        onSaveReceipt = viewModel::saveReceipt,
-        onDeleteReceipt = viewModel::deleteReceipt,
-        focusAdd = page.focusAdd,
-    )
+    val reminderAt by viewModel.reminderAt.collectAsStateWithLifecycle(initialValue = null)
+    ReminderSlots(
+        list = state.list,
+        reminderAt = reminderAt,
+        onSet = viewModel::setReminder,
+        onRemove = viewModel::removeReminder,
+        is24Hour = is24HourClock(),
+    ) { bell, row ->
+        ShoppingListContent(
+            state = state,
+            onBack = tab::back,
+            onToggle = { viewModel.toggle(it) },
+            onEdit = { item, text -> viewModel.edit(item, text) },
+            onAdd = { viewModel.add(it) },
+            onDelete = viewModel::delete,
+            onUndo = viewModel::undo,
+            canUndo = { viewModel.undoable != null },
+            onRename = { viewModel.rename(it) },
+            onUncheckAll = { viewModel.uncheckAll() },
+            onDeleteChecked = { viewModel.deleteChecked() },
+            onArchive = { viewModel.archive(it) },
+            onDeleteList = {
+                viewModel.deleteList()
+                tab.back()
+            },
+            onRefresh = viewModel::refreshNow,
+            onMessageShown = viewModel::messageShown,
+            onTakeReceiptPhoto = receiptPhoto::take,
+            onChooseReceiptPhoto = receiptPhoto::choose,
+            onRetryReceiptUpload = viewModel::retryReceiptUpload,
+            onOpenReceipt = viewModel::openReceipt,
+            onCloseReceipt = viewModel::closeReceipt,
+            onSaveReceipt = viewModel::saveReceipt,
+            onDeleteReceipt = viewModel::deleteReceipt,
+            focusAdd = page.focusAdd,
+            reminderBell = bell,
+            reminderRow = row,
+        )
+    }
 }
 
 @Composable

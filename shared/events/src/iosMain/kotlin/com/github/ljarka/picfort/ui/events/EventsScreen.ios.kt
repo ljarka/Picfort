@@ -65,6 +65,9 @@ class EventsTab(server: PicfortServer, internal val family: FamilyMemberProvider
         if (pages.lastOrNull() != EventsPage.Detail(eventId)) show(eventId)
     }
 
+    /** Back to the list, so that another tab can show. */
+    fun closePages() = pages.clear()
+
     /** Each time the app opens, whatever the tab. */
     suspend fun refreshReminders() = reminders.refresh()
 

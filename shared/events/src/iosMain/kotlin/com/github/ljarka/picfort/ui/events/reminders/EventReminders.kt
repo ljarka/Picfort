@@ -1,23 +1,13 @@
 package com.github.ljarka.picfort.ui.events.reminders
 
 import com.github.ljarka.picfort.core.model.FamilyMemberProvider
+import com.github.ljarka.picfort.core.ui.notifications.NotificationPermission
 import com.github.ljarka.picfort.ui.events.EventsRepository
-import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import platform.Foundation.NSURL
-import platform.UIKit.UIApplication
-import platform.UIKit.UIApplicationOpenNotificationSettingsURLString
-import platform.UserNotifications.UNAuthorizationOptionAlert
-import platform.UserNotifications.UNAuthorizationOptionSound
-import platform.UserNotifications.UNAuthorizationStatus
-import platform.UserNotifications.UNAuthorizationStatusDenied
-import platform.UserNotifications.UNAuthorizationStatusNotDetermined
-import platform.UserNotifications.UNUserNotificationCenter
 
 /** Event reminders of someone signed in (ADR 0030): what `ReminderScheduler` is on Android. */
 internal class EventReminders(private val repository: EventsRepository, family: FamilyMemberProvider) {
@@ -52,31 +42,10 @@ internal class EventReminders(private val repository: EventsRepository, family: 
 
     /** iOS asks only the first time; later this does nothing. */
     suspend fun askToNotify() {
-        if (authorization() != UNAuthorizationStatusNotDetermined) return
-        if (ask()) replan()
-    }
-
-    /** False after a no, in the question or in the iPhone's Settings. */
-    suspend fun canNotify(): Boolean = authorization() != UNAuthorizationStatusDenied
-
-    fun openNotificationSettings() {
-        val url = NSURL.URLWithString(UIApplicationOpenNotificationSettingsURLString) ?: return
-        UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
+        if (NotificationPermission.ask()) replan()
     }
 
     private suspend fun replan() {
         if (repository.upcomingLoaded.value) planner.replan(repository.upcoming.value)
-    }
-
-    private suspend fun authorization(): UNAuthorizationStatus = suspendCancellableCoroutine { waiting ->
-        UNUserNotificationCenter.currentNotificationCenter().getNotificationSettingsWithCompletionHandler {
-            waiting.resume(it?.authorizationStatus ?: UNAuthorizationStatusNotDetermined)
-        }
-    }
-
-    private suspend fun ask(): Boolean = suspendCancellableCoroutine { waiting ->
-        UNUserNotificationCenter.currentNotificationCenter().requestAuthorizationWithOptions(
-            UNAuthorizationOptionAlert or UNAuthorizationOptionSound,
-        ) { granted, _ -> waiting.resume(granted) }
     }
 }

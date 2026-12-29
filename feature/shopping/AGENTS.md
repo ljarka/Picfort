@@ -18,7 +18,7 @@ Lists, receipts and spending are in [`:shared:shopping`](../../shared/shopping/A
 | `ui/shopping/GeminiNanoReceiptReader.kt` | `ReceiptReader` on the phone (ML Kit GenAI Prompt / AICore) |
 | `ui/shopping/ReceiptReadingParser.kt` | JSON parsing and validation for on-device receipt reading output |
 | `ui/shopping/ShoppingAssistantImpl.kt` | `ShoppingAssistantProvider` for Gemini AppFunctions (T-074) |
-| `ui/shopping/reminders/*` | List reminders (T-040): `ShoppingReminderTimes` (pure: presets, labels, text, gone/finished lists), `ShoppingReminders` (store, alarms, notification), `ShoppingReminderReceiver` (+ rearm receiver, `ShoppingReminderSync`), `ShoppingReminderUi` (`ReminderSlots`: bell, status row, sheet) |
+| `ui/shopping/reminders/*` | List reminders (T-040): `ShoppingReminders` (alarms, notification), `ShoppingReminderReceiver` (+ rearm receiver, `ShoppingReminderSync`). Times, texts, store and sheet are in `:shared:shopping` (T-173) |
 | `ui/shopping/ShoppingScreenshotTest.kt` | Paparazzi snapshots: cards, empty state, offline banner, list items, receipts & sheet, reminders |
 
 ## Reminders (T-040, like ADR 0015)

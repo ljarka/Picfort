@@ -16,12 +16,7 @@ import com.github.ljarka.picfort.feature.shopping.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 
 /** Extra on the launch intent of a tapped shopping reminder: the list to open (read by `MainActivity`). */
 const val EXTRA_OPEN_SHOPPING_LIST_ID = "com.github.ljarka.picfort.OPEN_SHOPPING_LIST_ID"
@@ -41,12 +36,6 @@ private const val NOTIFICATION_BASE = 400_000
 /** An alarm missed while the phone was off still comes up this late; older ones are dropped. */
 internal const val MAX_LATE_MILLIS = 12 * 60 * 60 * 1000L
 
-const val SNOOZE_MILLIS = 60 * 60 * 1000L
-
-/** One list's reminder on this phone; the title is kept for a notification without any copy of the list. */
-@Serializable
-data class ShoppingReminder(val listId: Long, val title: String, val at: Long)
-
 /**
  * This phone's shopping reminders (T-040): set per phone like event reminders (ADR 0015), nothing on
  * the server. One per list, stored in preferences, armed with AlarmManager, shown by
@@ -55,32 +44,32 @@ data class ShoppingReminder(val listId: Long, val title: String, val at: Long)
 @Singleton
 class ShoppingReminders @Inject constructor(@ApplicationContext private val context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true }
-    private val serializer = ListSerializer(ShoppingReminder.serializer())
+    private val store = ShoppingReminderStore(
+        load = { prefs.getString(KEY_REMINDERS, null) },
+        save = { prefs.edit { putString(KEY_REMINDERS, it) } },
+    )
     private val alarms = context.getSystemService(AlarmManager::class.java)
 
-    private val _reminders = MutableStateFlow(read())
-
     /** By list id. */
-    val reminders: StateFlow<Map<Long, ShoppingReminder>> = _reminders.asStateFlow()
+    val reminders: StateFlow<Map<Long, ShoppingReminder>> = store.reminders
 
     fun set(listId: Long, title: String, at: Long) {
-        save(_reminders.value + (listId to ShoppingReminder(listId, title, at)))
+        store.put(ShoppingReminder(listId, title, at))
         arm(listId, at)
     }
 
     /** Removes the reminder and its alarm; a shown notification stays (see [dismiss]). */
     fun cancel(listId: Long) {
-        if (listId !in _reminders.value) return
-        save(_reminders.value - listId)
+        if (listId !in reminders.value) return
+        store.remove(listId)
         alarms.cancel(pendingIntent(listId))
     }
 
     /** Re-arms every reminder (after a reboot, an update, a clock change); too old ones are dropped. */
     fun rearm(now: Long = System.currentTimeMillis()) {
-        val (kept, stale) = read().values.partition { it.at >= now - MAX_LATE_MILLIS }
+        val (kept, stale) = store.read().values.partition { it.at >= now - MAX_LATE_MILLIS }
         stale.forEach { alarms.cancel(pendingIntent(it.listId)) }
-        save(kept.associateBy { it.listId })
+        store.replace(kept.associateBy { it.listId })
         kept.forEach { arm(it.listId, it.at) }
     }
 
@@ -89,7 +78,7 @@ class ShoppingReminders @Inject constructor(@ApplicationContext private val cont
      * anyone) loses its reminder, and a shown reminder whose items are all checked goes away.
      */
     fun onListsChanged(before: Map<Long, ShoppingList>, after: Map<Long, ShoppingList>) {
-        goneLists(_reminders.value.keys, before, after).forEach {
+        goneLists(reminders.value.keys, before, after).forEach {
             cancel(it)
             dismiss(it)
         }
@@ -171,14 +160,4 @@ class ShoppingReminders @Inject constructor(@ApplicationContext private val cont
             .putExtra(EXTRA_LIST_ID, listId),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
-
-    private fun read(): Map<Long, ShoppingReminder> = prefs.getString(KEY_REMINDERS, null)
-        ?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }
-        .orEmpty()
-        .associateBy { it.listId }
-
-    private fun save(reminders: Map<Long, ShoppingReminder>) {
-        prefs.edit { putString(KEY_REMINDERS, json.encodeToString(serializer, reminders.values.toList())) }
-        _reminders.value = reminders
-    }
 }

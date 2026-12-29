@@ -1,6 +1,5 @@
 package com.github.ljarka.picfort.ui.shopping.reminders
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,19 +36,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import com.github.ljarka.picfort.core.model.ShoppingList
-import com.github.ljarka.picfort.feature.shopping.R
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZoneOffset
+import com.github.ljarka.picfort.core.ui.component.PicfortIcons
+import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toLocalDateTime
 
 /**
  * What the shared list has a place for (T-162): the bell for its top bar and the row under it, with the sheet
@@ -62,7 +58,8 @@ fun ReminderSlots(
     reminderAt: LocalDateTime?,
     onSet: (LocalDateTime) -> Unit = {},
     onRemove: () -> Unit = {},
-    now: () -> LocalDateTime = LocalDateTime::now,
+    now: () -> LocalDateTime = ::clockNow,
+    is24Hour: Boolean = true,
     content: @Composable (bell: @Composable () -> Unit, row: @Composable () -> Unit) -> Unit,
 ) {
     var choosing by remember { mutableStateOf(false) }
@@ -70,6 +67,7 @@ fun ReminderSlots(
         ReminderSheet(
             current = reminderAt,
             now = remember { now() },
+            is24Hour = is24Hour,
             onPick = {
                 choosing = false
                 onSet(it)
@@ -85,7 +83,7 @@ fun ReminderSlots(
         { ReminderBell(active = reminderAt != null) { choosing = true } },
         {
             if (reminderAt != null) {
-                ReminderStatus(reminderAt, today = remember { now() }.toLocalDate()) { choosing = true }
+                ReminderStatus(reminderAt, today = remember { now() }.date) { choosing = true }
             }
         },
     )
@@ -96,7 +94,7 @@ fun ReminderSlots(
 fun ReminderBell(active: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.ic_shopping_reminder),
+            imageVector = PicfortIcons.Notifications,
             contentDescription = if (active) "Change reminder" else "Set reminder",
             tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -116,7 +114,7 @@ fun ReminderStatus(at: LocalDateTime, today: LocalDate, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_shopping_reminder),
+                imageVector = PicfortIcons.Notifications,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -135,6 +133,7 @@ fun ReminderStatus(at: LocalDateTime, today: LocalDate, onClick: () -> Unit) {
 fun ReminderSheet(
     current: LocalDateTime?,
     now: LocalDateTime,
+    is24Hour: Boolean,
     onPick: (LocalDateTime) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
@@ -148,8 +147,8 @@ fun ReminderSheet(
     }
     if (pickingDate) {
         ReminderDatePicker(
-            initial = (current ?: now).toLocalDate(),
-            today = now.toLocalDate(),
+            initial = (current ?: now).date,
+            today = now.date,
             onPick = {
                 pickingDate = false
                 pickedDate = it
@@ -159,10 +158,11 @@ fun ReminderSheet(
     }
     pickedDate?.let { date ->
         ReminderTimePicker(
-            initial = current?.toLocalTime() ?: LocalTime.of(17, 0),
+            initial = current?.time ?: LocalTime(17, 0),
+            is24Hour = is24Hour,
             onPick = { time ->
                 pickedDate = null
-                customReminderTime(date, time, LocalDateTime.now())?.let(onPick)
+                customReminderTime(date, time, clockNow())?.let(onPick)
             },
             onDismiss = { pickedDate = null },
         )
@@ -197,15 +197,18 @@ private fun ReminderDatePicker(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReminderTimePicker(initial: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val is24Hour = LocalInspectionMode.current || remember(context) { DateFormat.is24HourFormat(context) }
+private fun ReminderTimePicker(
+    initial: LocalTime,
+    is24Hour: Boolean,
+    onPick: (LocalTime) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = is24Hour)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Select time") },
         text = { TimePicker(state = state) },
-        confirmButton = { TextButton(onClick = { onPick(LocalTime.of(state.hour, state.minute)) }) { Text("Set") } },
+        confirmButton = { TextButton(onClick = { onPick(LocalTime(state.hour, state.minute)) }) { Text("Set") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
@@ -221,14 +224,14 @@ fun ReminderSheetContent(
 ) {
     Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp)) {
         Text(
-            text = current?.let { "Reminder · ${reminderLabel(it, now.toLocalDate())}" } ?: "Remind me",
+            text = current?.let { "Reminder · ${reminderLabel(it, now.date)}" } ?: "Remind me",
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
         reminderPresets(now).forEach { preset ->
             ListItem(
                 headlineContent = { Text(preset.label) },
-                supportingContent = { Text(reminderLabel(preset.at, now.toLocalDate())) },
+                supportingContent = { Text(reminderLabel(preset.at, now.date)) },
                 modifier = Modifier.clickable { onPick(preset.at) },
             )
         }
@@ -247,12 +250,6 @@ fun ReminderSheetContent(
 }
 
 /** The date picker works in UTC midnights. */
-private fun LocalDate.toPickerMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+private fun LocalDate.toPickerMillis(): Long = atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
 
-private fun Long.fromPickerMillis(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
-
-/** Epoch millis of a reminder time on this phone's clock, and back. */
-fun LocalDateTime.toEpochMillis(zone: ZoneId = ZoneId.systemDefault()): Long = atZone(zone).toInstant().toEpochMilli()
-
-fun Long.toLocalDateTime(zone: ZoneId = ZoneId.systemDefault()): LocalDateTime =
-    Instant.ofEpochMilli(this).atZone(zone).toLocalDateTime()
+private fun Long.fromPickerMillis(): LocalDate = Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.UTC).date

@@ -15,8 +15,8 @@ import com.github.ljarka.picfort.core.ui.avatar.avatarColor
 import com.github.ljarka.picfort.core.ui.theme.PicfortTheme
 import com.github.ljarka.picfort.ui.shopping.reminders.ReminderSheetContent
 import com.github.ljarka.picfort.ui.shopping.reminders.ReminderSlots
-import java.time.LocalDateTime
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import org.junit.Rule
 import org.junit.Test
 
@@ -35,7 +35,7 @@ class ShoppingScreenshotTest {
     }
 
     /** Thursday 26 Nov 2026, 14:00: every preset is still ahead. */
-    private val reminderNow = LocalDateTime.of(2026, 11, 26, 14, 0)
+    private val reminderNow = LocalDateTime(2026, 11, 26, 14, 0)
 
     /** One list as `ShoppingListScreen` shows it. */
     @Composable
@@ -148,7 +148,7 @@ class ShoppingScreenshotTest {
                 members = members,
                 myId = "mama",
             ),
-            reminderAt = LocalDateTime.of(2026, 11, 27, 17, 0),
+            reminderAt = LocalDateTime(2026, 11, 27, 17, 0),
         )
     }
 
@@ -159,7 +159,7 @@ class ShoppingScreenshotTest {
 
     @Test
     fun reminder_sheet_set_dark() = snap(dark = true) {
-        Surface { ReminderSheetContent(current = LocalDateTime.of(2026, 11, 27, 17, 0), now = reminderNow) }
+        Surface { ReminderSheetContent(current = LocalDateTime(2026, 11, 27, 17, 0), now = reminderNow) }
     }
 
     @Test
